@@ -208,6 +208,8 @@ export interface APIMethodInfo {
     printNode: APIMethod<PrintNodeParams, string>;
     emit: APIMethod<EmitParams, EmitResponse>;
     emitToString: APIMethod<EmitParams, EmitOutputResponse>;
+    getEmitOutput: APIMethod<GetEmitOutputParams, EmitOutputResponse>;
+    toLineColumnOffset: APIMethod<GetSymbolAtPositionParams, LineAndCharacter>;
     getJavaScriptEmit: APIMethod<SelectedFilesEmitParams, EmitOutputResponse>;
     getDeclarationEmit: APIMethod<SelectedFilesEmitParams, EmitOutputResponse>;
     getAnyType: APIMethod<GetIntrinsicTypeParams, TypeResponse>;
@@ -1147,6 +1149,19 @@ export interface EmitOutputResponse {
     outputFiles: EmitOutputFile[];
 }
 
+export interface GetEmitOutputParams {
+    snapshot: number;
+    project: number;
+    file: DocumentIdentifier;
+    emitOnlyDtsFiles?: boolean | undefined;
+    forceDtsEmit?: boolean | undefined;
+}
+
+export interface LineAndCharacter {
+    line: number;
+    character: number;
+}
+
 export interface SelectedFilesEmitParams {
     snapshot: number;
     project: number;
@@ -1258,6 +1273,7 @@ export interface BatchRequest {
         | "getDefaultProjectForFile"
         | "getDocumentationComment"
         | "getESSymbolType"
+        | "getEmitOutput"
         | "getExportSpecifierLocalTargetSymbol"
         | "getExportSymbolOfSymbol"
         | "getExportSymbolOfSymbolForChecker"
@@ -1390,6 +1406,7 @@ export interface BatchRequest {
         | "signatureToSignatureDeclaration"
         | "startCPUProfile"
         | "stopCPUProfile"
+        | "toLineColumnOffset"
         | "transpileDeclaration"
         | "transpileDeclarationFromFile"
         | "transpileModule"
@@ -1452,6 +1469,7 @@ export interface BatchResponse {
         | "getDefaultProjectForFile"
         | "getDocumentationComment"
         | "getESSymbolType"
+        | "getEmitOutput"
         | "getExportSpecifierLocalTargetSymbol"
         | "getExportSymbolOfSymbol"
         | "getExportSymbolOfSymbolForChecker"
@@ -1584,6 +1602,7 @@ export interface BatchResponse {
         | "signatureToSignatureDeclaration"
         | "startCPUProfile"
         | "stopCPUProfile"
+        | "toLineColumnOffset"
         | "transpileDeclaration"
         | "transpileDeclarationFromFile"
         | "transpileModule"
@@ -1772,6 +1791,7 @@ export interface ImportAdderAction {
 /** CompletionEntryResponse represents a single completion item. */
 export interface CompletionEntryResponse {
     name: string;
+    source?: string | undefined;
     kind?: number | undefined;
     sortText?: string | undefined;
     insertText?: string | undefined;

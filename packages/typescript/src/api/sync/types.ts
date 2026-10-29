@@ -533,6 +533,7 @@ export interface CompletionOptions {
 /** A single completion item returned by {@link LanguageService.getCompletionsAtPosition}. */
 export interface CompletionEntry {
     readonly name: string;
+    readonly source?: string | undefined;
     readonly kind?: CompletionItemKind | undefined;
     readonly sortText?: string | undefined;
     readonly insertText?: string | undefined;

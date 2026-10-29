@@ -1944,6 +1944,7 @@ type EmitOptions struct {
 	TargetSourceFiles []*ast.SourceFile // Source files to emit. If `nil`, emits all files
 	EmitOnly          EmitOnly
 	ForceEmit         bool
+	ForceDtsEmit      bool
 	WriteFile         WriteFile
 }
 
@@ -1965,7 +1966,7 @@ func (p *Program) Emit(ctx context.Context, options EmitOptions) *EmitResult {
 		defer tr.Push(tracing.PhaseEmit, "emit", nil, true)()
 	}
 
-	if !options.ForceEmit && options.EmitOnly != EmitOnlyBuilderSignature {
+	if !options.ForceEmit && !options.ForceDtsEmit && options.EmitOnly != EmitOnlyBuilderSignature {
 		result := HandleNoEmitOptions(
 			ctx,
 			p,
@@ -1985,18 +1986,19 @@ func (p *Program) Emit(ctx context.Context, options EmitOptions) *EmitResult {
 	}
 	wg := core.NewWorkGroup(core.WorkGroupConcurrency(p.SingleThreaded()))
 	var emitters []*emitter
-	forceDtsEmit := options.EmitOnly == EmitOnlyBuilderSignature || options.ForceEmit && options.EmitOnly == EmitOnlyDts
+	forceDtsEmit := options.ForceDtsEmit || options.EmitOnly == EmitOnlyBuilderSignature || options.ForceEmit && options.EmitOnly == EmitOnlyDts
 	forceJsEmit := options.ForceEmit && options.EmitOnly == EmitOnlyJs
 	sourceFiles := p.getSourceFilesToEmit(options.TargetSourceFiles, forceDtsEmit, forceJsEmit)
 
 	for _, sourceFile := range sourceFiles {
 		emitters = append(emitters, &emitter{
-			writer:     nil,
-			sourceFile: sourceFile,
-			emitOnly:   options.EmitOnly,
-			forceEmit:  options.ForceEmit,
-			writeFile:  options.WriteFile,
-			tr:         p.hosts.Tracing,
+			writer:       nil,
+			sourceFile:   sourceFile,
+			emitOnly:     options.EmitOnly,
+			forceEmit:    options.ForceEmit || options.ForceDtsEmit,
+			forceDtsEmit: forceDtsEmit,
+			writeFile:    options.WriteFile,
+			tr:           p.hosts.Tracing,
 		})
 	}
 	transformFile := func(emitter *emitter) {

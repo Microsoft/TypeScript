@@ -39,6 +39,7 @@ type emitter struct {
 	sourceFile         *ast.SourceFile
 	emitResult         EmitResult
 	forceEmit          bool
+	forceDtsEmit       bool
 	writeFile          WriteFile
 	tr                 *tracing.Tracing
 	prints             []func()
@@ -75,7 +76,7 @@ type declarationTransformer interface {
 }
 
 func (e *emitter) getDeclarationTransformers(emitResolver printer.EmitResolver, sourceFile *ast.SourceFile, declarationFilePath tspath.RootedFilePath) []declarationTransformer {
-	forceDtsEmit := e.emitOnly == EmitOnlyBuilderSignature || e.forceEmit && e.emitOnly == EmitOnlyDts
+	forceDtsEmit := e.forceDtsEmit
 	return []declarationTransformer{
 		declarations.NewDeclarationTransformer(e.host, emitResolver, e.host.Options(), declarationFilePath),
 		declarations.NewSupplementalReferencesTransformer(e.host, sourceFile, declarationFilePath, forceDtsEmit),

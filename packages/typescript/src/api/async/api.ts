@@ -26,6 +26,7 @@ import {
     type FileReference,
     type Identifier,
     type IndexSignatureDeclaration,
+    type LineAndCharacter,
     ModifierFlags,
     type NamedTupleMember,
     type Node,
@@ -1627,6 +1628,45 @@ export class LanguageService {
         this.objectRegistry = objectRegistry;
     }
 
+    async getProgram(): Promise<Program> {
+        return this.project.program;
+    }
+
+    async getSyntacticDiagnostics(file: DocumentIdentifier): Promise<readonly Diagnostic[]> {
+        return this.project.program.getSyntacticDiagnostics(file);
+    }
+
+    async getSemanticDiagnostics(file: DocumentIdentifier): Promise<readonly Diagnostic[]> {
+        const diagnostics = await this.project.program.getSemanticDiagnostics(file);
+        const options = this.project.parsedCommandLine.options;
+        if (!options.declaration && !options.composite) return diagnostics;
+        return [...diagnostics, ...await this.project.program.getDeclarationDiagnostics(file)];
+    }
+
+    async getSuggestionDiagnostics(file: DocumentIdentifier): Promise<readonly Diagnostic[]> {
+        return this.project.program.getSuggestionDiagnostics(file);
+    }
+
+    async getEmitOutput(file: DocumentIdentifier, emitOnlyDtsFiles?: boolean, forceDtsEmit?: boolean): Promise<EmitOutput> {
+        const response = await this.client.apiRequest("getEmitOutput", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            file,
+            emitOnlyDtsFiles,
+            forceDtsEmit,
+        });
+        return toEmitOutput(response);
+    }
+
+    async toLineColumnOffset(file: DocumentIdentifier, position: number): Promise<LineAndCharacter> {
+        return this.client.apiRequest("toLineColumnOffset", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            file,
+            position,
+        });
+    }
+
     async getImportAdderEdits(file: DocumentIdentifier, actions: readonly APIImportAdderAction[]): Promise<readonly TextEdit[]> {
         const requestActions: ImportAdderAction[] = actions.map(action => {
             switch (action.kind) {
@@ -1698,7 +1738,12 @@ export class LanguageService {
         }));
     }
 
-    async getCompletionsAtPosition(document: string, position: number, options?: CompletionOptions): Promise<CompletionInfo | undefined> {
+    async getCompletionEntrySymbol(file: DocumentIdentifier, position: number, name: string, source?: string): Promise<Symbol | undefined> {
+        const completions = await this.getCompletionsAtPosition(file, position, { includeSymbol: true });
+        return completions?.entries.find(entry => entry.name === name && (entry.source ?? "") === (source ?? ""))?.symbol;
+    }
+
+    async getCompletionsAtPosition(document: DocumentIdentifier, position: number, options?: CompletionOptions): Promise<CompletionInfo | undefined> {
         const data = await this.client.apiRequest("getCompletionsAtPosition", {
             snapshot: this.snapshotId,
             project: this.project.handle,

@@ -254,6 +254,8 @@ const (
 	MethodPrintNode          Method = "printNode"
 	MethodEmit               Method = "emit"
 	MethodEmitToString       Method = "emitToString"
+	MethodGetEmitOutput      Method = "getEmitOutput"
+	MethodToLineColumnOffset Method = "toLineColumnOffset"
 	MethodGetJavaScriptEmit  Method = "getJavaScriptEmit"
 	MethodGetDeclarationEmit Method = "getDeclarationEmit"
 
@@ -773,6 +775,8 @@ var unmarshalers = map[Method]func([]byte) (any, error){
 	MethodFormatNodeForInsertion:                     unmarshallerFor[FormatNodeForInsertionParams],
 	MethodEmit:                                       unmarshallerFor[EmitParams],
 	MethodEmitToString:                               unmarshallerFor[EmitParams],
+	MethodGetEmitOutput:                              unmarshallerFor[GetEmitOutputParams],
+	MethodToLineColumnOffset:                         unmarshallerFor[GetSymbolAtPositionParams],
 	MethodGetJavaScriptEmit:                          unmarshallerFor[SelectedFilesEmitParams],
 	MethodGetDeclarationEmit:                         unmarshallerFor[SelectedFilesEmitParams],
 	MethodGetAnyType:                                 unmarshallerFor[GetIntrinsicTypeParams],
@@ -1664,6 +1668,7 @@ type CompletionEntryLabelDetailsResponse struct {
 // CompletionEntryResponse represents a single completion item.
 type CompletionEntryResponse struct {
 	Name         string                               `json:"name"`
+	Source       string                               `json:"source,omitempty"`
 	Kind         uint32                               `json:"kind,omitempty"`
 	SortText     *string                              `json:"sortText,omitempty"`
 	InsertText   *string                              `json:"insertText,omitempty"`
@@ -1880,6 +1885,19 @@ type EmitParams struct {
 	Snapshot SnapshotID     `json:"snapshot"`
 	Project  project.Handle `json:"project"`
 	EmitOnly *uint32        `json:"emitOnly,omitempty"`
+}
+
+type GetEmitOutputParams struct {
+	Snapshot         SnapshotID         `json:"snapshot"`
+	Project          project.Handle     `json:"project"`
+	File             DocumentIdentifier `json:"file"`
+	EmitOnlyDtsFiles bool               `json:"emitOnlyDtsFiles,omitempty"`
+	ForceDtsEmit     bool               `json:"forceDtsEmit,omitempty"`
+}
+
+type LineAndCharacter struct {
+	Line      int `json:"line"`
+	Character int `json:"character"`
 }
 
 type SelectedFilesEmitParams struct {

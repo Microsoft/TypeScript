@@ -1119,6 +1119,10 @@ func (s *Session) HandleRequest(ctx context.Context, method string, params json.
 		return s.handleEmit(ctx, parsed.(*EmitParams))
 	case string(MethodEmitToString):
 		return s.handleEmitToString(ctx, parsed.(*EmitParams))
+	case string(MethodGetEmitOutput):
+		return s.handleGetEmitOutput(ctx, parsed.(*GetEmitOutputParams))
+	case string(MethodToLineColumnOffset):
+		return s.handleToLineColumnOffset(ctx, parsed.(*GetSymbolAtPositionParams))
 	case string(MethodGetJavaScriptEmit):
 		return s.handleSelectedFilesEmit(ctx, parsed.(*SelectedFilesEmitParams), compiler.EmitOnlyJs)
 	case string(MethodGetDeclarationEmit):
@@ -4221,6 +4225,58 @@ func (s *Session) handleEmitToString(ctx context.Context, params *EmitParams) (*
 	return emitToOutput(ctx, program, options)
 }
 
+func (s *Session) handleGetEmitOutput(ctx context.Context, params *GetEmitOutputParams) (*EmitOutputResponse, error) {
+	program, err := s.getEmitProgram(params.Snapshot, params.Project)
+	if err != nil {
+		return nil, err
+	}
+	file, err := s.resolveOptionalSourceFile(program, &params.File)
+	if err != nil {
+		return nil, err
+	}
+	emitOnly := compiler.EmitAll
+	if params.EmitOnlyDtsFiles {
+		emitOnly = compiler.EmitOnlyDts
+	}
+	return emitToOutput(ctx, program, compiler.EmitOptions{
+		TargetSourceFiles: []*ast.SourceFile{file},
+		EmitOnly:          emitOnly,
+		ForceDtsEmit:      params.ForceDtsEmit,
+	})
+}
+
+func (s *Session) handleToLineColumnOffset(ctx context.Context, params *GetSymbolAtPositionParams) (*LineAndCharacter, error) {
+	sd, err := s.getSnapshotData(params.Snapshot)
+	if err != nil {
+		return nil, err
+	}
+	proj, err := sd.getProject(params.Project)
+	if err != nil {
+		return nil, err
+	}
+	if params.Position == 0 {
+		return &LineAndCharacter{}, nil
+	}
+	fileName := params.File.ToFileName(proj.CurrentDirectory())
+	file := sd.snapshot.GetFile(fileName)
+	if file == nil {
+		return nil, fmt.Errorf("%w: source file not found: %s", ErrClientError, fileName)
+	}
+	text := file.Content()
+	positions := ast.ComputePositionMap(text)
+	starts := core.ComputeECMALineStarts(text)
+	line, found := slices.BinarySearchFunc(starts, int(params.Position), func(start core.TextPos, position int) int {
+		return cmp.Compare(positions.UTF8ToUTF16(int(start)), position)
+	})
+	if !found {
+		line--
+	}
+	return &LineAndCharacter{
+		Line:      line,
+		Character: int(params.Position) - positions.UTF8ToUTF16(int(starts[line])),
+	}, nil
+}
+
 func (s *Session) handleSelectedFilesEmit(ctx context.Context, params *SelectedFilesEmitParams, emitOnly compiler.EmitOnly) (*EmitOutputResponse, error) {
 	program, err := s.getEmitProgram(params.Snapshot, params.Project)
 	if err != nil {
@@ -5797,6 +5853,9 @@ func (s *Session) handleGetCompletionsAtPosition(ctx context.Context, params *Ge
 			InsertText: item.InsertText,
 			FilterText: item.FilterText,
 			Detail:     item.Detail,
+		}
+		if item.Data != nil {
+			entry.Source = item.Data.Source
 		}
 		if item.Kind != nil {
 			entry.Kind = uint32(*item.Kind)

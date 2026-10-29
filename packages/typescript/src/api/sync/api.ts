@@ -45,6 +45,7 @@ import {
     type FileReference,
     type Identifier,
     type IndexSignatureDeclaration,
+    type LineAndCharacter,
     ModifierFlags,
     type NamedTupleMember,
     type Node,
@@ -2650,6 +2651,138 @@ export class LanguageService {
         this.objectRegistry = objectRegistry;
     }
 
+    get getProgram(): {
+        (): Program;
+        gen(): Generator<ProtocolRequest, Program, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getProgram",
+            function (): Program {
+                return owner.project.program;
+            },
+            function* (): Generator<ProtocolRequest, Program, ProtocolResponse["result"]> {
+                return owner.project.program;
+            },
+        );
+    }
+
+    get getSyntacticDiagnostics(): {
+        (file: DocumentIdentifier): readonly Diagnostic[];
+        gen(file: DocumentIdentifier): Generator<ProtocolRequest, readonly Diagnostic[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getSyntacticDiagnostics",
+            function (file: DocumentIdentifier): readonly Diagnostic[] {
+                return owner.project.program.getSyntacticDiagnostics(file);
+            },
+            function* (file: DocumentIdentifier): Generator<ProtocolRequest, readonly Diagnostic[], ProtocolResponse["result"]> {
+                return yield* owner.project.program.getSyntacticDiagnostics.gen(file);
+            },
+        );
+    }
+
+    get getSemanticDiagnostics(): {
+        (file: DocumentIdentifier): readonly Diagnostic[];
+        gen(file: DocumentIdentifier): Generator<ProtocolRequest, readonly Diagnostic[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getSemanticDiagnostics",
+            function (file: DocumentIdentifier): readonly Diagnostic[] {
+                const diagnostics = owner.project.program.getSemanticDiagnostics(file);
+                const options = owner.project.parsedCommandLine.options;
+                if (!options.declaration && !options.composite) return diagnostics;
+                return [...diagnostics, ...owner.project.program.getDeclarationDiagnostics(file)];
+            },
+            function* (file: DocumentIdentifier): Generator<ProtocolRequest, readonly Diagnostic[], ProtocolResponse["result"]> {
+                const diagnostics = yield* owner.project.program.getSemanticDiagnostics.gen(file);
+                const options = owner.project.parsedCommandLine.options;
+                if (!options.declaration && !options.composite) return diagnostics;
+                return [...diagnostics, ...(yield* owner.project.program.getDeclarationDiagnostics.gen(file))];
+            },
+        );
+    }
+
+    get getSuggestionDiagnostics(): {
+        (file: DocumentIdentifier): readonly Diagnostic[];
+        gen(file: DocumentIdentifier): Generator<ProtocolRequest, readonly Diagnostic[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getSuggestionDiagnostics",
+            function (file: DocumentIdentifier): readonly Diagnostic[] {
+                return owner.project.program.getSuggestionDiagnostics(file);
+            },
+            function* (file: DocumentIdentifier): Generator<ProtocolRequest, readonly Diagnostic[], ProtocolResponse["result"]> {
+                return yield* owner.project.program.getSuggestionDiagnostics.gen(file);
+            },
+        );
+    }
+
+    get getEmitOutput(): {
+        (file: DocumentIdentifier, emitOnlyDtsFiles?: boolean, forceDtsEmit?: boolean): EmitOutput;
+        gen(file: DocumentIdentifier, emitOnlyDtsFiles?: boolean, forceDtsEmit?: boolean): Generator<ProtocolRequest, EmitOutput, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getEmitOutput",
+            function (file: DocumentIdentifier, emitOnlyDtsFiles?: boolean, forceDtsEmit?: boolean): EmitOutput {
+                const response = owner.client.apiRequest("getEmitOutput", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    file,
+                    emitOnlyDtsFiles,
+                    forceDtsEmit,
+                });
+                return toEmitOutput(response);
+            },
+            function* (file: DocumentIdentifier, emitOnlyDtsFiles?: boolean, forceDtsEmit?: boolean): Generator<ProtocolRequest, EmitOutput, ProtocolResponse["result"]> {
+                const response = yield* apiRequest("getEmitOutput", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    file,
+                    emitOnlyDtsFiles,
+                    forceDtsEmit,
+                });
+                return toEmitOutput(response);
+            },
+        );
+    }
+
+    get toLineColumnOffset(): {
+        (file: DocumentIdentifier, position: number): LineAndCharacter;
+        gen(file: DocumentIdentifier, position: number): Generator<ProtocolRequest, LineAndCharacter, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "toLineColumnOffset",
+            function (file: DocumentIdentifier, position: number): LineAndCharacter {
+                return owner.client.apiRequest("toLineColumnOffset", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    file,
+                    position,
+                });
+            },
+            function* (file: DocumentIdentifier, position: number): Generator<ProtocolRequest, LineAndCharacter, ProtocolResponse["result"]> {
+                return yield* apiRequest("toLineColumnOffset", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    file,
+                    position,
+                });
+            },
+        );
+    }
+
     get getImportAdderEdits(): {
         (file: DocumentIdentifier, actions: readonly APIImportAdderAction[]): readonly TextEdit[];
         gen(file: DocumentIdentifier, actions: readonly APIImportAdderAction[]): Generator<ProtocolRequest, readonly TextEdit[], ProtocolResponse["result"]>;
@@ -2828,15 +2961,34 @@ export class LanguageService {
         );
     }
 
+    get getCompletionEntrySymbol(): {
+        (file: DocumentIdentifier, position: number, name: string, source?: string): Symbol | undefined;
+        gen(file: DocumentIdentifier, position: number, name: string, source?: string): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getCompletionEntrySymbol",
+            function (file: DocumentIdentifier, position: number, name: string, source?: string): Symbol | undefined {
+                const completions = owner.getCompletionsAtPosition(file, position, { includeSymbol: true });
+                return completions?.entries.find(entry => entry.name === name && (entry.source ?? "") === (source ?? ""))?.symbol;
+            },
+            function* (file: DocumentIdentifier, position: number, name: string, source?: string): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
+                const completions = yield* owner.getCompletionsAtPosition.gen(file, position, { includeSymbol: true });
+                return completions?.entries.find(entry => entry.name === name && (entry.source ?? "") === (source ?? ""))?.symbol;
+            },
+        );
+    }
+
     get getCompletionsAtPosition(): {
-        (document: string, position: number, options?: CompletionOptions): CompletionInfo | undefined;
-        gen(document: string, position: number, options?: CompletionOptions): Generator<ProtocolRequest, CompletionInfo | undefined, ProtocolResponse["result"]>;
+        (document: DocumentIdentifier, position: number, options?: CompletionOptions): CompletionInfo | undefined;
+        gen(document: DocumentIdentifier, position: number, options?: CompletionOptions): Generator<ProtocolRequest, CompletionInfo | undefined, ProtocolResponse["result"]>;
     } {
         const owner = this;
         return cacheGeneratorMethod(
             owner,
             "getCompletionsAtPosition",
-            function (document: string, position: number, options?: CompletionOptions): CompletionInfo | undefined {
+            function (document: DocumentIdentifier, position: number, options?: CompletionOptions): CompletionInfo | undefined {
                 const data = owner.client.apiRequest("getCompletionsAtPosition", {
                     snapshot: owner.snapshotId,
                     project: owner.project.handle,
@@ -2854,7 +3006,7 @@ export class LanguageService {
                     })),
                 };
             },
-            function* (document: string, position: number, options?: CompletionOptions): Generator<ProtocolRequest, CompletionInfo | undefined, ProtocolResponse["result"]> {
+            function* (document: DocumentIdentifier, position: number, options?: CompletionOptions): Generator<ProtocolRequest, CompletionInfo | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getCompletionsAtPosition", {
                     snapshot: owner.snapshotId,
                     project: owner.project.handle,

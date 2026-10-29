@@ -2300,6 +2300,97 @@ describe("LanguageService - imports", { concurrency }, () => {
     });
 });
 
+describe("LanguageService - program accessors", { concurrency }, () => {
+    test("diagnostics delegate to the program and include declaration errors", () => {
+        using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { noLib: true, declaration: true } }),
+            "/src/main.ts": "export const value = new class { private member = 1; }(); export function suggestion() { const unused = 1; return 1; }",
+            "/src/broken.ts": "export const broken = ;",
+        });
+        const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const project = snapshot.getConfiguredProject("/tsconfig.json")!;
+        const service = project.languageService;
+        const program = service.getProgram();
+        assert.strictEqual(program, project.program);
+        assert.deepEqual(service.getSyntacticDiagnostics("/src/broken.ts"), program.getSyntacticDiagnostics("/src/broken.ts"));
+        assert.ok((service.getSyntacticDiagnostics("/src/broken.ts")).length > 0);
+        const declarations = program.getDeclarationDiagnostics("/src/main.ts");
+        assert.ok(declarations.length > 0);
+        assert.deepEqual(service.getSemanticDiagnostics("/src/main.ts"), [
+            ...program.getSemanticDiagnostics("/src/main.ts"),
+            ...declarations,
+        ]);
+        assert.deepEqual(service.getSuggestionDiagnostics("/src/main.ts"), program.getSuggestionDiagnostics("/src/main.ts"));
+        assert.ok((service.getSuggestionDiagnostics("/src/main.ts")).length > 0);
+    });
+
+    test("semantic diagnostics do not request declarations when disabled", () => {
+        using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { noLib: true } }),
+            "/src/main.ts": "export const value: string = 1;",
+        });
+        const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const project = snapshot.getConfiguredProject("/tsconfig.json")!;
+        const diagnostics = project.languageService.getSemanticDiagnostics("/src/main.ts");
+        assert.ok(diagnostics.some(diagnostic => diagnostic.code === 2322));
+        assert.deepEqual(diagnostics, project.program.getSemanticDiagnostics("/src/main.ts"));
+    });
+
+    test("line offsets use UTF-16 and ECMAScript line breaks, including files outside the program", () => {
+        using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ files: ["src/main.ts"] }),
+            "/src/main.ts": "a\uD83D\uDE00b\r\ncd\u2028ef",
+            "/outside.txt": "a\uD83D\uDE00b\r\ncd\u2028ef",
+        });
+        const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const service = snapshot.getConfiguredProject("/tsconfig.json")!.languageService;
+        for (const file of ["/src/main.ts", "/outside.txt"]) {
+            assert.deepEqual(service.toLineColumnOffset(file, 4), { line: 0, character: 4 });
+            assert.deepEqual(service.toLineColumnOffset(file, 6), { line: 1, character: 0 });
+            assert.deepEqual(service.toLineColumnOffset(file, 9), { line: 2, character: 0 });
+        }
+        assert.deepEqual(service.toLineColumnOffset("/missing.ts", 0), { line: 0, character: 0 });
+        assert.throws(() => service.toLineColumnOffset("/missing.ts", 1), /not found/);
+    });
+
+    test("emit output selects a single file and does not write to the filesystem", () => {
+        const { api: disposableAPI, fs } = spawnAPIWithFS({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { declaration: true } }),
+            "/src/main.ts": 'import { other } from "./other"; export const value = other;',
+            "/src/other.ts": "export const other = 1;",
+        });
+        using api = disposableAPI;
+        const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const service = snapshot.getConfiguredProject("/tsconfig.json")!.languageService;
+        const output = service.getEmitOutput("/src/main.ts");
+        assert.equal(output.emitSkipped, false);
+        assert.deepEqual([...output.outputFiles.keys()], ["/src/main.d.ts", "/src/main.js"]);
+        assert.equal(fs.readFile(toRootedFilePath("/src/main.js", undefined)), serverFS.useOS);
+        assert.deepEqual([...(service.getEmitOutput("/src/main.ts", true)).outputFiles.keys()], ["/src/main.d.ts"]);
+        assert.throws(() => service.getEmitOutput("/src/missing.ts"), /not found/);
+    });
+
+    test("emit output respects noEmit and noEmitOnError unless declarations are forced", () => {
+        for (const options of [{ noEmit: true }, { noEmitOnError: true }]) {
+            using api = spawnAPI({
+                "/tsconfig.json": JSON.stringify({ compilerOptions: { ...options, noLib: true } }),
+                "/src/main.ts": "export const value: string = 1;",
+            });
+            const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+            const service = snapshot.getConfiguredProject("/tsconfig.json")!.languageService;
+            const skipped = service.getEmitOutput("/src/main.ts");
+            assert.equal(skipped.emitSkipped, true);
+            assert.equal(skipped.outputFiles.size, 0);
+            const forced = service.getEmitOutput("/src/main.ts", true, true);
+            assert.equal(forced.emitSkipped, false);
+            assert.deepEqual([...forced.outputFiles.keys()], ["/src/main.d.ts"]);
+            const all = service.getEmitOutput("/src/main.ts", false, true);
+            assert.equal(all.emitSkipped, false);
+            assert.deepEqual([...all.outputFiles.keys()], ["/src/main.d.ts", "/src/main.js"]);
+        }
+    });
+});
+
 describe("LanguageService - getCompletionsAtPosition", { concurrency }, () => {
     test("returns member completions after a dot", () => {
         const src = `\nconst obj = { name: "hello", age: 42 };\nobj.\n`;
@@ -2364,6 +2455,9 @@ describe("LanguageService - getCompletionsAtPosition", { concurrency }, () => {
         assert.ok(nameEntry, "Expected 'name' entry");
         assert.ok(nameEntry.symbol, "Expected symbol to be set on 'name' entry when includeSymbol: true");
         assert.equal(nameEntry.symbol.name, "name", "Symbol name should match completion name");
+        assert.strictEqual(project.languageService.getCompletionEntrySymbol("/src/main.ts", pos, "name"), nameEntry.symbol);
+        assert.equal(project.languageService.getCompletionEntrySymbol("/src/main.ts", pos, "missing"), undefined);
+        assert.equal(project.languageService.getCompletionEntrySymbol("/src/main.ts", pos, "name", "another-module"), undefined);
     });
 
     test("auto-import completions with symbols require a prepared snapshot", () => {
