@@ -375,6 +375,11 @@ func (l *LanguageService) getNewFileNameForModuleRename(oldPath tspath.RootedPat
 }
 
 func (l *LanguageService) getTextForRename(originalNode *ast.Node, entry *ReferenceEntry, newText string, ch *checker.Checker, quotePreference lsutil.QuotePreference, useAliasesForRename bool) string {
+	prefix, suffix := l.getRenameAffixes(originalNode, entry, ch, quotePreference, useAliasesForRename)
+	return prefix + newText + suffix
+}
+
+func (l *LanguageService) getRenameAffixes(originalNode *ast.Node, entry *ReferenceEntry, ch *checker.Checker, quotePreference lsutil.QuotePreference, useAliasesForRename bool) (string, string) {
 	if useAliasesForRename && entry.kind != entryKindRange && (ast.IsIdentifier(originalNode) || ast.IsStringLiteralLike(originalNode)) {
 		node := ast.GetReparsedNodeForNode(entry.node)
 		kind := entry.kind
@@ -384,21 +389,21 @@ func (l *LanguageService) getTextForRename(originalNode *ast.Node, entry *Refere
 		switch {
 		case isShorthandAssignment || (isObjectBindingElementWithoutPropertyName(parent) && parent.Name() == node && parent.AsBindingElement().DotDotDotToken == nil):
 			if kind == entryKindSearchedLocalFoundProperty {
-				return name + ": " + newText
+				return name + ": ", ""
 			}
 			if kind == entryKindSearchedPropertyFoundLocal {
-				return newText + ": " + name
+				return "", ": " + name
 			}
 			// In `const o = { x }; o.x`, symbolAtLocation at `x` in `{ x }` is the property symbol.
 			// For a binding element `const { x } = o;`, symbolAtLocation at `x` is the property symbol.
 			if isShorthandAssignment {
 				grandParent := parent.Parent
 				if ast.IsObjectLiteralExpression(grandParent) && ast.IsBinaryExpression(grandParent.Parent) && ast.IsModuleExportsAccessExpression(grandParent.Parent.AsBinaryExpression().Left) {
-					return name + ": " + newText
+					return name + ": ", ""
 				}
-				return newText + ": " + name
+				return "", ": " + name
 			}
-			return name + ": " + newText
+			return name + ": ", ""
 		case ast.IsImportSpecifier(parent) && parent.PropertyName() == nil:
 			// If the original symbol was using this alias, just rename the alias.
 			var originalSymbol *ast.Symbol
@@ -408,25 +413,25 @@ func (l *LanguageService) getTextForRename(originalNode *ast.Node, entry *Refere
 				originalSymbol = ch.GetSymbolAtLocation(originalNode)
 			}
 			if originalSymbol != nil && slices.Contains(originalSymbol.Declarations(), parent) {
-				return name + " as " + newText
+				return name + " as ", ""
 			}
-			return newText
+			return "", ""
 		case ast.IsExportSpecifier(parent) && parent.PropertyName() == nil:
 			// If the symbol for the node is same as declared node symbol use prefix text
 			if originalNode == entry.node || ch.GetSymbolAtLocation(originalNode) == ch.GetSymbolAtLocation(entry.node) {
-				return name + " as " + newText
+				return name + " as ", ""
 			}
-			return newText + " as " + name
+			return "", " as " + name
 		}
 	}
 
 	// If the node is a numerical indexing literal, then add quotes around the property access.
 	if entry.kind != entryKindRange && ast.IsNumericLiteral(entry.node) && ast.IsAccessExpression(entry.node.Parent) {
 		quote := getQuoteFromPreference(quotePreference)
-		return quote + newText + quote
+		return quote, quote
 	}
 
-	return newText
+	return "", ""
 }
 
 func getQuoteFromPreference(quotePreference lsutil.QuotePreference) string {

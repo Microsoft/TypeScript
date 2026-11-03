@@ -1663,6 +1663,9 @@ func getPossibleSymbolReferencePositions(sourceFile *ast.SourceFile, symbolName 
 	}
 
 	position := strings.Index(text[container.Pos():], symbolName)
+	if position >= 0 {
+		position += container.Pos()
+	}
 	endPos := container.End()
 	for position >= 0 && position < endPos {
 		// We found a match.  Make sure it's not part of a larger word (i.e. the char
@@ -2223,14 +2226,18 @@ func (state *refState) getReferencesAtLocation(sourceFile *ast.SourceFile, posit
 		// match in a comment or string if that's what the caller is asking
 		// for.
 
-		// !!! not implemented
-		// if (!state.options.implementations && (state.options.findInStrings && isInString(sourceFile, position) || state.options.findInComments && isInNonReferenceComment(sourceFile, position))) {
-		// 	// In the case where we're looking inside comments/strings, we don't have
-		// 	// an actual definition.  So just use 'undefined' here.  Features like
-		// 	// 'Rename' won't care (as they ignore the definitions), and features like
-		// 	// 'FindReferences' will just filter out these results.
-		// 	state.addStringOrCommentReference(sourceFile.FileName, createTextSpan(position, search.text.length));
-		// }
+		inString := state.options.findInStrings && IsInString(sourceFile, position, referenceLocation)
+		inComment := false
+		if state.options.findInComments {
+			comment := isInComment(sourceFile, position, astnav.GetTokenAtPosition(sourceFile, position))
+			inComment = comment != nil && !hasTripleSlashPrefix(sourceFile.Text()[comment.Pos():comment.End()])
+		}
+		if !state.options.implementations && (inString || inComment) {
+			rng := core.NewTextRange(position, position+len(search.text))
+			state.result = append(state.result, &SymbolAndEntries{
+				references: []*ReferenceEntry{{kind: entryKindRange, sourceFile: sourceFile, textRange: &rng}},
+			})
+		}
 
 		return
 	}

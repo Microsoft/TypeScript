@@ -6,6 +6,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/internal/ast"
 	"github.com/microsoft/TypeScript/tsc/internal/core"
+	"github.com/microsoft/TypeScript/tsc/internal/ls/lsutil"
 	"github.com/microsoft/TypeScript/tsc/internal/lsp/lsproto"
 	"github.com/microsoft/TypeScript/tsc/internal/printer"
 	"github.com/microsoft/TypeScript/tsc/internal/stringutil"
@@ -19,6 +20,7 @@ var _ printer.EmitTextWriter = &displayPartsWriter{}
 type displayPartsWriter struct {
 	builder      strings.Builder
 	runs         []*lsproto.VSClassifiedTextRun
+	parts        []lsutil.SymbolDisplayPart
 	vsCapability bool
 	lastWritten  string
 }
@@ -36,6 +38,7 @@ func (w *displayPartsWriter) addRun(classification lsproto.ClassificationTypeNam
 			ClassificationTypeName: string(classification),
 			Text:                   text,
 		})
+		w.parts = append(w.parts, lsutil.SymbolDisplayPart{Text: text, Kind: apiDisplayPartKind(classification)})
 	}
 	w.lastWritten = text
 	w.builder.WriteString(text)
@@ -51,6 +54,7 @@ func (w *displayPartsWriter) WriteFrom(other *displayPartsWriter) {
 	w.builder.WriteString(other.String())
 	if w.vsCapability {
 		w.runs = append(w.runs, other.GetRuns()...)
+		w.parts = append(w.parts, other.parts...)
 	}
 	if other.lastWritten != "" {
 		w.lastWritten = other.lastWritten
@@ -69,6 +73,7 @@ func (w *displayPartsWriter) Clear() {
 	w.lastWritten = ""
 	w.builder.Reset()
 	w.runs = nil
+	w.parts = nil
 }
 
 func (w displayPartsWriter) DecreaseIndent() {}
@@ -119,10 +124,13 @@ func (w *displayPartsWriter) WriteKeyword(text string) {
 
 func (w *displayPartsWriter) WriteLine() {
 	w.addRun(lsproto.ClassificationTypeNameWhiteSpace, " ")
+	if w.vsCapability {
+		w.parts[len(w.parts)-1] = lsutil.SymbolDisplayPart{Text: "\n", Kind: "lineBreak"}
+	}
 }
 
 func (w *displayPartsWriter) WriteLineForce(force bool) {
-	w.addRun(lsproto.ClassificationTypeNameWhiteSpace, " ")
+	w.WriteLine()
 }
 
 func (w *displayPartsWriter) WriteLiteral(s string) {
@@ -157,6 +165,14 @@ func (w *displayPartsWriter) WriteStringLiteral(text string) {
 func (w *displayPartsWriter) WriteSymbol(text string, symbol *ast.Symbol) {
 	classification := classificationForSymbol(symbol)
 	w.addRun(classification, text)
+	if w.vsCapability && text != "" && symbol != nil {
+		flags := symbol.Flags()
+		if flags&ast.SymbolFlagsFunction != 0 && flags&(ast.SymbolFlagsVariable|ast.SymbolFlagsProperty|ast.SymbolFlagsAccessor|ast.SymbolFlagsEnumMember) == 0 {
+			w.parts[len(w.parts)-1].Kind = "functionName"
+		} else if flags&(ast.SymbolFlagsTypeAlias|ast.SymbolFlagsAlias) != 0 && classification == lsproto.ClassificationTypeNameIdentifier {
+			w.parts[len(w.parts)-1].Kind = "aliasName"
+		}
+	}
 }
 
 func (w *displayPartsWriter) WriteTrailingSemicolon(text string) {
