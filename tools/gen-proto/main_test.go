@@ -64,6 +64,11 @@ func TestGenerate(t *testing.T) {
     path: PathKey;`,
 		`import { SymbolOwnerKind } from "../../enums/symbolOwnerKind.js";`,
 		`kind: SymbolOwnerKind;`,
+		`import { OrganizeImportsMode } from "../../enums/organizeImportsMode.js";`,
+		`export { OrganizeImportsMode } from "../../enums/organizeImportsMode.js";`,
+		`export interface OrganizeImportsParams extends EditorFileParams {
+    mode?: OrganizeImportsMode | undefined;
+}`,
 		`/** InitializeResponse is returned by the initialize method. */
 export interface InitializeResponse`,
 		`/** CaseSensitivity determines how the host file system compares paths. */

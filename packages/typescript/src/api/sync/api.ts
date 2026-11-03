@@ -114,6 +114,7 @@ import type {
     LanguageServerSnapshotChanges as ProtocolLanguageServerSnapshotChanges,
     ModuleResolutionEntry,
     ModuleResolutionSpec,
+    OrganizeImportsMode,
     PackageId,
     ParsedCommandLine,
     ProgramStatisticsResponse,

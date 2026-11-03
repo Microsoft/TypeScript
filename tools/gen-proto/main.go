@@ -522,6 +522,8 @@ func (r *typeRenderer) namedType(named *types.Named) string {
 		return r.importTypeOnly("PluginImport", "./compilerOptions.generated.ts")
 	case "github.com/microsoft/TypeScript/tsc/internal/ls/lsutil.UserPreferences":
 		return r.importTypeOnly(obj.Name(), "./userPreferences.generated.ts")
+	case "github.com/microsoft/TypeScript/tsc/internal/ls/lsutil.OrganizeImportsMode":
+		return r.importType("OrganizeImportsMode", "../../enums/organizeImportsMode.js")
 	case "github.com/microsoft/TypeScript/tsc/internal/core.JsxEmit":
 		return r.importType("JsxEmit", "../../enums/jsxEmit.js")
 	case "github.com/microsoft/TypeScript/tsc/internal/core.ModuleDetectionKind":

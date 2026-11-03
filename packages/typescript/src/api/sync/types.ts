@@ -23,6 +23,7 @@ import type {
 } from "../../ast/ast.ts";
 import type { RootedFilePath } from "../../ast/index.ts";
 import type {
+    CompletionItemData,
     Diagnostic,
     RequestFileSystem,
 } from "../proto.ts";
@@ -534,6 +535,7 @@ export interface CompletionOptions {
 export interface CompletionEntry {
     readonly name: string;
     readonly source?: string | undefined;
+    readonly data?: CompletionItemData | undefined;
     readonly kind?: CompletionItemKind | undefined;
     readonly sortText?: string | undefined;
     readonly insertText?: string | undefined;

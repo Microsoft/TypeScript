@@ -95,6 +95,7 @@ import {
     type ModuleResolver,
     type NumberLiteralType,
     ObjectFlags,
+    OrganizeImportsMode,
     type Program,
     type Project,
     type ProjectId,
@@ -2574,6 +2575,185 @@ describe("LanguageService - program accessors", { concurrency }, () => {
             assert.equal(all.emitSkipped, false);
             assert.deepEqual([...all.outputFiles.keys()], ["/src/main.d.ts", "/src/main.js"]);
         }
+    });
+});
+
+describe("LanguageService - editor API", { concurrency }, () => {
+    test("navigation and references return named UTF-16 document spans", async () => {
+        const source = `// 😀\nexport interface Shape { size: number }\nexport class Box implements Shape { size = 1 }\nexport const box: Shape = new Box();\nbox.size;\n`;
+        await using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { noLib: true }, files: ["main.ts"] }),
+            "/main.ts": source,
+        });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        const position = source.lastIndexOf("box.size");
+        const definitions = await service.getDefinitionAtPosition("/main.ts", position);
+        assert.equal(definitions?.[0]?.name, "box");
+        assert.equal(definitions?.[0]?.kind, "const");
+        assert.deepEqual(definitions?.[0]?.textSpan, { start: source.indexOf("box:"), length: 3 });
+        const bound = await service.getDefinitionAndBoundSpan("/main.ts", position);
+        assert.deepEqual(bound?.textSpan, { start: position, length: 3 });
+        assert.deepEqual(bound?.definitions, definitions);
+        assert.equal((await service.getTypeDefinitionAtPosition("/main.ts", position))?.[0]?.name, "Shape");
+        const implementations = await service.getImplementationAtPosition("/main.ts", source.indexOf("Shape"));
+        assert.ok(implementations?.some(entry => entry.textSpan.start === source.indexOf("Box")));
+        const references = await service.getReferencesAtPosition("/main.ts", position);
+        assert.ok(references?.some(entry => entry.textSpan.start === source.indexOf("box:") && entry.isWriteAccess));
+        assert.ok(references?.some(entry => entry.textSpan.start === position && !entry.isWriteAccess));
+        const groups = await service.findReferences("/main.ts", position);
+        assert.equal(groups?.[0]?.definition.name, "box");
+        assert.ok(groups?.[0]?.definition.displayParts.length);
+        assert.ok(groups?.[0]?.references.some(entry => entry.isDefinition));
+        assert.equal(await service.getDefinitionAtPosition("/main.ts", source.length), undefined);
+    });
+
+    test("rename preserves shorthand prefixes and optional strings and comments", async () => {
+        const source = `const value = 1;\nconst object = { value };\n// value\nconst text = "value";\nvalue;\nexport {};\n`;
+        await using api = spawnAPI({ "/tsconfig.json": "{}", "/main.ts": source });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        const info = await service.getRenameInfo("/main.ts", source.indexOf("value"));
+        assert.equal(info.canRename, true);
+        if (info.canRename) {
+            assert.equal(info.displayName, "value");
+            assert.equal(info.kind, "const");
+            assert.deepEqual(info.triggerSpan, { start: source.indexOf("value"), length: 5 });
+        }
+        assert.equal((await service.getRenameInfo("/main.ts", source.indexOf("1;"))).canRename, false);
+        const locations = await service.findRenameLocations("/main.ts", source.indexOf("value"), false, false, { providePrefixAndSuffixTextForRename: true });
+        assert.equal(locations?.length, 3);
+        assert.equal(locations?.find(entry => entry.textSpan.start === source.indexOf("value }"))?.prefixText, "value: ");
+        const expanded = await service.findRenameLocations("/main.ts", source.indexOf("value"), true, true, true);
+        assert.equal(expanded?.length, 5);
+        assert.equal((await service.findRenameLocations("/main.ts", source.indexOf("value"), true, false))?.length, 4);
+        assert.equal((await service.findRenameLocations("/main.ts", source.indexOf("value"), false, true))?.length, 4);
+        assert.equal(await service.findRenameLocations("/main.ts", source.length, false, false), undefined);
+    });
+
+    test("rename text matches use absolute offsets within local scopes", async () => {
+        const source = `// ${" ".repeat(32)}value\nconst before = 0;\nfunction f() {\n const value = 1;\n // value\n const text = "value";\n return value;\n}\n// value\n`;
+        await using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { noLib: true } }),
+            "/main.ts": source,
+        });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        const locations = await service.findRenameLocations("/main.ts", source.indexOf("value ="), true, true);
+        assert.equal(locations?.length, 4);
+        assert.ok(locations?.every(location => location.textSpan.start > source.indexOf("function") && source.slice(location.textSpan.start, location.textSpan.start + location.textSpan.length) === "value"));
+    });
+
+    test("file references and file rename return file text changes", async () => {
+        const source = `import { value } from "./dependency";\nvalue;\n`;
+        await using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { moduleResolution: "node10" }, files: ["main.ts", "dependency.ts"] }),
+            "/main.ts": source,
+            "/dependency.ts": "export const value = 1;",
+        });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        const references = await service.getFileReferences("/dependency.ts");
+        assert.ok(references.some(entry => entry.fileName === "/main.ts" && source.slice(entry.textSpan.start, entry.textSpan.start + entry.textSpan.length) === "./dependency"));
+        const changes = await service.getEditsForFileRename("/dependency.ts", "/renamed.ts", {}, {});
+        assert.ok(changes.find(change => change.fileName === "/main.ts")?.textChanges.some(change => change.newText.includes("./renamed")));
+        assert.deepEqual(await service.getFileReferences("/absent.ts"), []);
+        const info = await service.getRenameInfo("/main.ts", source.indexOf("dependency"));
+        assert.equal(info.canRename, true);
+        if (info.canRename) {
+            assert.equal(info.kind, "module");
+            assert.equal(info.displayName, "/dependency.ts");
+            assert.equal(info.fullDisplayName, "./dependency");
+            assert.equal(info.fileToRename, "/dependency.ts");
+        }
+    });
+
+    test("quick info and completion details expose display parts and documentation", async () => {
+        const source = `/** Adds one.\n * @param value input\n */\nfunction increment(value: number): number { return value + 1; }\nincrement(1);\nconst item = { increment };\nitem.`;
+        await using api = spawnAPI({ "/tsconfig.json": "{}", "/main.ts": source });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        const quickInfo = await service.getQuickInfoAtPosition("/main.ts", source.indexOf("increment(1)"));
+        assert.equal(quickInfo?.kind, "function");
+        assert.ok(quickInfo?.displayParts?.map(part => part.text).join("").includes("increment(value: number): number"));
+        assert.ok(quickInfo?.displayParts?.some(part => part.text === "increment" && part.kind === "functionName"));
+        assert.ok(quickInfo?.documentation?.map(part => part.text).join("").includes("Adds one."));
+        assert.ok(quickInfo?.tags?.some(tag => tag.name === "param"));
+        const details = await service.getCompletionEntryDetails("/main.ts", source.length, "increment", {}, undefined, {});
+        assert.equal(details?.name, "increment");
+        assert.ok(details?.displayParts.map(part => part.text).join("").includes("increment"));
+        assert.equal(await service.getCompletionEntryDetails("/main.ts", source.length, "missing", {}, undefined, {}), undefined);
+    });
+
+    test("auto-import completion details retain data and import preferences", async () => {
+        const source = "someV";
+        const preferences = { includeCompletionsForModuleExports: true, quotePreference: "single" } satisfies UserPreferences;
+        await using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { module: "esnext" }, include: ["src"] }),
+            "/src/main.ts": source,
+            "/src/export.ts": "/** An exported value. */\nexport const someValue = 1;",
+        });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"], userPreferences: preferences })).getConfiguredProject("/tsconfig.json")!.languageService;
+        const entry = (await service.getCompletionsAtPosition("/src/main.ts", source.length))?.entries.find(entry => entry.name === "someValue");
+        assert.ok(entry?.data);
+        const details = await service.getCompletionEntryDetails("/src/main.ts", source.length, entry.name, {}, entry.source, preferences, entry.data);
+        assert.equal(details?.kind, "const");
+        assert.ok(details?.documentation?.some(part => part.text.includes("An exported value.")));
+        assert.ok(details?.codeActions?.some(action => action.changes.some(change => change.textChanges.some(edit => edit.newText.includes("from './export'")))));
+    });
+
+    test("formatting and organize imports return offset-based text changes", async () => {
+        const source = `// 😀\nimport { z, a } from "./dependency";\nconst pair={z,a};\n`;
+        const indentedSource = "function f(){\nreturn 1;\n}";
+        await using api = spawnAPI({
+            "/tsconfig.json": "{}",
+            "/main.ts": source,
+            "/dependency.ts": "export const a = 1, z = 2;",
+            "/indented.ts": indentedSource,
+        });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        const settings = { indentSize: 2, tabSize: 2, convertTabsToSpaces: true, newLineCharacter: "\n" };
+        const apply = (changes: readonly { span: { start: number; length: number; }; newText: string; }[], original = source) => [...changes].sort((a, b) => b.span.start - a.span.start).reduce((text, change) => text.slice(0, change.span.start) + change.newText + text.slice(change.span.start + change.span.length), original);
+        assert.ok(apply(await service.getFormattingEditsForDocument("/main.ts", settings)).includes("const pair = { z, a };"));
+        assert.ok(apply(await service.getFormattingEditsForRange("/main.ts", source.indexOf("const"), source.length, settings)).includes("const pair = { z, a };"));
+        assert.ok(apply(await service.getFormattingEditsAfterKeystroke("/main.ts", source.lastIndexOf(";") + 1, ";", settings)).includes("const pair = { z, a };"));
+        const organized = await service.organizeImports("/main.ts", undefined, settings, {});
+        assert.ok(apply(organized.find(change => change.fileName === "/main.ts")!.textChanges).includes("{ a, z }"));
+        const indented = await service.getFormattingEditsForDocument("/indented.ts", { ...settings, tabSize: 4, indentStyle: "smart" });
+        assert.ok(apply(indented, indentedSource).includes("\n  return 1;\n"));
+    });
+
+    test("organize imports modes preserve sorting and unused-import behavior", async () => {
+        const source = `import { z, unused, a } from "./dependency";\nexport const pair = { z, a };\n`;
+        await using api = spawnAPI({
+            "/tsconfig.json": "{}",
+            "/main.ts": source,
+            "/dependency.ts": "export const a = 1, unused = 2, z = 3;",
+        });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        const cases: readonly [OrganizeImportsMode, string][] = [
+            [OrganizeImportsMode.All, "{ a, z }"],
+            [OrganizeImportsMode.SortAndCombine, "{ a, unused, z }"],
+            [OrganizeImportsMode.RemoveUnused, "{ z, a }"],
+        ];
+        for (const [mode, expected] of cases) {
+            const changes = await service.organizeImports("/main.ts", mode);
+            const edits = changes.find(change => change.fileName === "/main.ts")!.textChanges;
+            const result = [...edits].sort((a, b) => b.span.start - a.span.start).reduce((text, edit) => text.slice(0, edit.span.start) + edit.newText + text.slice(edit.span.start + edit.span.length), source);
+            assert.ok(result.includes(`import ${expected} from "./dependency";`), mode);
+        }
+    });
+
+    test("JSX helpers return closing text and linked offset spans", async () => {
+        const source = "const element = <Panel></Panel>;\nconst unclosed = <Panel>";
+        await using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { jsx: "preserve" }, files: ["main.tsx", "namespaced.tsx", "fragment.tsx"] }),
+            "/main.tsx": source,
+            "/namespaced.tsx": "const element = <Panel . $Body>",
+            "/fragment.tsx": "const element = <>",
+        });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        assert.deepEqual(await service.getJsxClosingTagAtPosition("/main.tsx", source.length), { newText: "</Panel>" });
+        const linked = await service.getLinkedEditingRangeAtPosition("/main.tsx", source.indexOf("Panel") + 1);
+        assert.deepEqual(linked?.ranges, [{ start: source.indexOf("Panel"), length: 5 }, { start: source.indexOf("</Panel") + 2, length: 5 }]);
+        assert.equal(await service.getLinkedEditingRangeAtPosition("/main.tsx", 0), undefined);
+        assert.deepEqual(await service.getJsxClosingTagAtPosition("/namespaced.tsx", "const element = <Panel . $Body>".length), { newText: "</Panel . $Body>" });
+        assert.deepEqual(await service.getJsxClosingTagAtPosition("/fragment.tsx", "const element = <>".length), { newText: "</>" });
     });
 });
 
