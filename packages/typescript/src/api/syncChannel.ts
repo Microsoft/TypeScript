@@ -89,7 +89,7 @@ function trackChild(process: NodeJS.Process, child: ChildProcess): void {
 
 export function createPipePath(): string {
     const process = nodeProcess();
-    return `\\\\.\\pipe\\tsgo-sync-${process.pid}-${process.getBuiltinModule("node:crypto").randomBytes(16).toString("hex")}`;
+    return `\\\\.\\pipe\\typescript-sync-${process.pid}-${process.getBuiltinModule("node:crypto").randomBytes(16).toString("hex")}`;
 }
 
 /**
@@ -327,6 +327,10 @@ export class SyncRpcChannel {
                         );
                     }
                     if (this.collectTiming) {
+                        // A callback may have issued a nested request while waiting for this response.
+                        this.lastBytesSent = typeof payload === "string"
+                            ? Buffer.byteLength(payload, "utf-8")
+                            : payload.length;
                         this.lastBytesReceived = this._msgPayload.length;
                     }
                     return this._msgPayload;

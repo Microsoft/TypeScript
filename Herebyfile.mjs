@@ -29,6 +29,7 @@ import {
     ensureModel as ensureLSPModel,
     outputs as lspModelOutputs,
 } from "./tools/scripts/lsp/fetchModel.mts";
+import { outputs as contentMapperOutputs } from "./tools/scripts/tsc/generate-contentmapper.ts";
 import { outputs as encoderOutputs } from "./tools/scripts/tsc/generate-encoder.ts";
 import { outputs as enumOutputs } from "./tools/scripts/tsc/generate-enums.ts";
 import { outputs as goASTOutputs } from "./tools/scripts/tsc/generate-go-ast.ts";
@@ -76,7 +77,7 @@ function runOutput(command, args, options) {
  * @returns {boolean}
  */
 function parseEnvBoolean(name, defaultValue = false) {
-    name = "TSGO_HEREBY_" + name.toUpperCase();
+    name = "TS_HEREBY_" + name.toUpperCase();
 
     const value = process.env[name];
     if (!value) {
@@ -103,6 +104,7 @@ const { values: rawOptions } = parseArgs({
         tests: { type: "string", short: "t" },
         fix: { type: "boolean" },
         force: { type: "boolean", default: parseEnvBoolean("FORCE") },
+        generate: { type: "boolean", default: !isCI },
         api: { type: "boolean" },
         all: { type: "boolean" },
         debug: { type: "boolean" },
@@ -113,6 +115,7 @@ const { values: rawOptions } = parseArgs({
         forRelease: { type: "boolean" },
         respectGoEnv: { type: "boolean" },
         vscodeTypescriptRelease: { type: "boolean" },
+        prBuild: { type: "boolean" },
         platform: { type: "string" },
 
         race: { type: "boolean", default: parseEnvBoolean("RACE") },
@@ -131,22 +134,26 @@ const { values: rawOptions } = parseArgs({
  */
 const options = /** @type {Options} */ (rawOptions);
 
-// Native release branches can edit these constants to publish a fixed stable version.
+// Release branches can edit this constant to publish a fixed stable version.
 // Main publishes prerelease builds of the TypeScript package.
-const nativePreviewReleaseProfile = /** @type {"native-preview" | "typescript"} */ ("typescript");
-const nativePreviewReleaseVersion = /** @type {string | undefined} */ (undefined);
+const typeScriptReleaseVersion = /** @type {string | undefined} */ (undefined);
 const releaseVscodeTypescript = !!options.vscodeTypescriptRelease;
-const produceNativePreviewVsix = releaseVscodeTypescript;
-const produceTypeScriptNightlyVsix = !nativePreviewReleaseVersion && !releaseVscodeTypescript;
+const produceVscodeTypescriptVsix = releaseVscodeTypescript;
+// PR builds are published under a separate package name so that unreviewed
+// code never ends up in the real TypeScript packages.
+const prBuild = !!options.prBuild;
+const prBuildScope = "@typescript-deploys";
+const prBuildBaseName = "pr-build";
+const prBuildPrereleasePattern = /^pr\.[1-9]\d*\.[1-9]\d*$/;
+const produceTypeScriptNightlyVsix = !typeScriptReleaseVersion && !releaseVscodeTypescript && !prBuild;
 const usePublishedPlatformPackagesForVsix = releaseVscodeTypescript;
-const produceAnyVsix = produceNativePreviewVsix || produceTypeScriptNightlyVsix;
-const publishAsTypescript = nativePreviewReleaseProfile === "typescript";
+const produceAnyVsix = produceVscodeTypescriptVsix || produceTypeScriptNightlyVsix;
 
 if (releaseVscodeTypescript && options.setPrerelease) {
     throw new Error("vscode-typescript releases use the extension's package.json version and do not accept setPrerelease");
 }
-if (!releaseVscodeTypescript && options.forRelease && !options.setPrerelease && (!nativePreviewReleaseVersion || produceAnyVsix)) {
-    throw new Error("forRelease requires setPrerelease unless nativePreviewReleaseVersion is hardcoded and VSIX production is disabled");
+if (!releaseVscodeTypescript && options.forRelease && !options.setPrerelease && (!typeScriptReleaseVersion || produceAnyVsix)) {
+    throw new Error("forRelease requires setPrerelease unless typeScriptReleaseVersion is hardcoded and VSIX production is disabled");
 }
 if (options.respectGoEnv && options.forRelease) {
     throw new Error("respectGoEnv cannot be combined with forRelease");
@@ -154,8 +161,16 @@ if (options.respectGoEnv && options.forRelease) {
 if (options.respectGoEnv && options.setPrerelease) {
     throw new Error("respectGoEnv requires the version declared in the source");
 }
-if (releaseVscodeTypescript && !publishAsTypescript) {
-    throw new Error("vscode-typescript releases require nativePreviewReleaseProfile to be 'typescript'");
+if (prBuild) {
+    if (releaseVscodeTypescript) {
+        throw new Error("prBuild cannot be combined with vscodeTypescriptRelease");
+    }
+    if (typeof options.setPrerelease !== "string" || !prBuildPrereleasePattern.test(options.setPrerelease)) {
+        throw new Error("prBuild requires --setPrerelease pr.<PR number>.<build number>");
+    }
+}
+else if (typeof options.setPrerelease === "string" && options.setPrerelease.startsWith("pr.")) {
+    throw new Error("pr.* prereleases are only published as PR builds; pass --prBuild");
 }
 
 const defaultGoBuildTags = [
@@ -305,6 +320,8 @@ export const cleanBuilt = task({
 const goGenerateActions = [];
 
 async function runGenerateGo() {
+    // Some Go generators load packages that depend on the generated content mapper types.
+    await runGenerateContentMapper();
     for (const generate of goGenerateActions) {
         await generate();
     }
@@ -493,8 +510,9 @@ export const generateTristate = goGenerateTask("generate:tristate", [
     stringerGenerator("tsc/internal/core/tristate.go", "Tristate", "tristate_stringer_generated.go"),
 ]);
 
-export const generateDiagnostics = goGenerateTask("generate:diagnostics", [
-    {
+export const generateDiagnostics = goGenerateTask(
+    "generate:diagnostics",
+    [{
         file: "tsc/internal/diagnostics/diagnostics.go",
         inputs: ["generate.go", "diagnosticMessages.json", "../../../tools/LocProject.json", "../{collections,json}/*.go", "loc/*.generated.json"],
         exclude: ["**/*_test.go"],
@@ -517,9 +535,9 @@ export const generateDiagnostics = goGenerateTask("generate:diagnostics", [
             ],
             ["dprint", "fmt", "diagnostics_generated.go", "loc_generated.go"],
         ],
-    },
-    stringerGenerator("tsc/internal/diagnostics/diagnostics.go", "Category", "stringer_generated.go"),
-], ["tsc/internal/diagnostics/loc"]);
+    }, stringerGenerator("tsc/internal/diagnostics/diagnostics.go", "Category", "stringer_generated.go")],
+    ["tsc/internal/diagnostics/loc"],
+);
 
 export const generateAutoImport = goGenerateTask("generate:autoimport", [
     stringerGenerator("tsc/internal/ls/autoimport/export.go", "ExportSyntax", "export_stringer_generated.go"),
@@ -565,7 +583,7 @@ async function runGenerateExtension() {
         cwd: __dirname,
         inputs: [__filename, "tools/scripts/gen/extensionLocalization.mts", "packages/vscode-typescript/package.json", "packages/vscode-typescript/src/**/*"],
         outputs: extensionOutputs,
-        commands: [["npm", "run", "-w", "native-preview", "generateLocBundle"]],
+        commands: [["npm", "run", "-w", "packages/vscode-typescript", "generateLocBundle"]],
         envInputs: [],
         force: !!options.force,
     });
@@ -584,7 +602,7 @@ async function runGenerateExtensionTest() {
         cwd: __dirname,
         inputs: [__filename, "tools/scripts/gen/extensionLocalization.mts", "packages/vscode-typescript/package.json", "packages/vscode-typescript/l10n/bundle.l10n.json", "packages/vscode-typescript/package.nls.json"],
         outputs: extensionTestOutputs,
-        commands: [["npm", "run", "-w", "native-preview", "generateLocTest"]],
+        commands: [["npm", "run", "-w", "packages/vscode-typescript", "generateLocTest"]],
         envInputs: [],
         force: !!options.force,
     });
@@ -661,6 +679,18 @@ export const generateAST = task({
     description: "Generates AST, kind stringer, and encoder files from ast.json. Pass --force to regenerate unchanged files.",
     outputs: [...goASTOutputs, ...tsASTOutputs, ...encoderOutputs],
     run: runGenerateAST,
+});
+
+async function runGenerateContentMapper() {
+    const { default: generate } = await import("./tools/scripts/tsc/generate-contentmapper.ts");
+    generate(!!options.force);
+}
+
+export const generateContentMapper = task({
+    name: "generate:contentmapper",
+    description: "Generates content mapper protocol and Go/TypeScript span map types from the JSON schema.",
+    outputs: contentMapperOutputs,
+    run: runGenerateContentMapper,
 });
 
 async function runGenerateSync() {
@@ -797,23 +827,26 @@ export const generate = task({
     run: runGenerate,
 });
 
+const generateDependencies = options.generate ? [generate] : [];
+
 export const tscBuild = task({
     name: "tsc:build",
-    description: "Generates sources and builds the tsc binary.",
-    dependencies: [generate],
+    description: "Builds the tsc binary, generating sources by default outside CI. Pass --generate or --no-generate to override.",
+    dependencies: generateDependencies,
     run: async () => {
         await buildTsc({ extraFlags: options.release ? getReleaseBuildFlags() : [] });
     },
 });
 
-export const tsgo = task({
-    name: "tsgo",
+export const local = task({
+    name: "local",
     dependencies: [lib, tscBuild],
 });
 
-export const local = task({
-    name: "local",
-    dependencies: [tsgo],
+export const tsgo = task({
+    name: "tsgo",
+    description: "Alias for local.",
+    dependencies: [local],
 });
 
 export const build = task({
@@ -837,11 +870,13 @@ export const buildWatch = task({
         await watchDebounced("build:watch", async (_paths, abortSignal) => {
             abortSignal.throwIfAborted();
             invalidateFileFingerprints();
-            await runGenerate();
+            if (options.generate) {
+                await runGenerate();
+            }
             abortSignal.throwIfAborted();
             await generateLibs(builtLocal);
             abortSignal.throwIfAborted();
-            console.log("Building tsgo...");
+            console.log("Building tsc...");
             await buildTsc({ abortSignal });
         }, {
             paths: [
@@ -851,6 +886,7 @@ export const buildWatch = task({
                 "tools/gen-proto",
                 "tools/gen-preferences",
                 "tools/userPreferences.schema.json",
+                "packages/typescript/schemas/contentmapper.schema.json",
                 "packages/typescript/src/api/async",
                 "packages/typescript/test/async",
                 "packages/vscode-typescript/src",
@@ -893,9 +929,9 @@ function goTestFlags(taskName) {
         ...goBuildFlags,
         ...goBuildTags(),
         ...(options.tests ? [`-run=${options.tests}`] : []),
-        // Go 1.27 duplicates promoted AST wrappers, exhausting CI disk under coverage.
+        // Go 1.27 duplicates promoted AST wrappers, exhausting CI disk under coverage and the race detector.
         // Tests strip DWARF when linking; omit it earlier to shrink temporary and cached archives.
-        ...(options.coverage && !options.debug ? ["-gcflags=all=-dwarf=false"] : []),
+        ...((options.coverage || options.race) && !options.debug ? ["-gcflags=all=-dwarf=false"] : []),
         ...(options.coverage ? [`-coverprofile=${path.join(coverageDir, "coverage." + taskName + ".out")}`, "-coverpkg=./..."] : []),
     ];
 }
@@ -1007,7 +1043,7 @@ async function runTests() {
     let cleanupTracking;
 
     if (baselineTrackingEnabled) {
-        const tempTrackingDir = fs.mkdtempSync(path.join(os.tmpdir(), "tsgo-baseline-tracking-"));
+        const tempTrackingDir = fs.mkdtempSync(path.join(os.tmpdir(), "typescript-baseline-tracking-"));
         trackingDir = tempTrackingDir;
         cleanupTracking = () => rimraf(tempTrackingDir);
     }
@@ -1015,7 +1051,7 @@ async function runTests() {
     try {
         const testEnv = {
             ...goTestEnv,
-            ...(trackingDir ? { TSGO_BASELINE_TRACKING_DIR: trackingDir } : {}),
+            ...(trackingDir ? { TS_BASELINE_TRACKING_DIR: trackingDir } : {}),
         };
         await gotestsumTool.run([...gotestsumArgs("tests"), "./...", ...(isCI ? ["--timeout=45m"] : [])], {
             env: testEnv,
@@ -1054,7 +1090,7 @@ async function runTests() {
 }
 
 async function runTestExtension() {
-    await run("npm", ["test", "-w", "native-preview"]);
+    await run("npm", ["test", "-w", "packages/vscode-typescript"]);
 }
 
 export const testTsc = task({
@@ -1158,15 +1194,17 @@ export const testTools = task({
 export const testCodegen = task({
     name: "test:codegen",
     description: "Runs codegen tests without regenerating sources.",
-    run: async () => {
-        await run("node", ["--test", "--test-concurrency=1", "./tools/scripts/gen/*.test.mts", "./tools/scripts/tsc/*.test.ts"]);
-    },
+    run: runTestCodegen,
 });
+
+async function runTestCodegen() {
+    await run("node", ["--test", "--test-concurrency=1", "./tools/scripts/gen/*.test.mts", "./tools/scripts/tsc/*.test.ts"]);
+}
 
 export const buildAPI = task({
     name: "build:api",
     description: "Builds @typescript/typescript JS API.",
-    dependencies: [generate],
+    dependencies: generateDependencies,
     run: async () => {
         await run("npm", ["run", "-w", "@typescript/typescript", "build"]);
     },
@@ -1274,14 +1312,14 @@ export const buildWasi = task({
 export const buildAPITests = task({
     name: "build:api:test",
     description: "Builds the @typescript/typescript JS API tests.",
-    dependencies: [generate, lib],
+    dependencies: [...generateDependencies, lib],
     run: runBuildAPITests,
 });
 
 export const testAPI = task({
     name: "test:api",
     description: "Runs the @typescript/typescript JS API tests.",
-    dependencies: [tsgo, buildAPITests],
+    dependencies: [local, buildAPITests],
     run: runTestAPI,
 });
 
@@ -1295,7 +1333,7 @@ export const testAPIWasm = task({
 export const testAPIBenchmarks = task({
     name: "test:benchmarks:api",
     description: "Runs async, sync, and generator API benchmarks once; excluded from validate.",
-    dependencies: [tsgo, buildAPITests],
+    dependencies: [local, buildAPITests],
     run: runTestAPIBenchmarks,
 });
 
@@ -1309,7 +1347,7 @@ export const testAPIBrowserSmoke = task({
 export const testAll = task({
     name: "test:all",
     description: "Runs compiler, extension, benchmark, tools, and API tests. Codegen tests are opt-in via test:codegen.",
-    dependencies: [tsgo, buildAPITests],
+    dependencies: [local, buildAPITests],
     run: async () => {
         // Prevent interleaving by running these directly instead of in parallel.
         await runTests();
@@ -1514,9 +1552,7 @@ export const validate = task({
         if (options.all) {
             await runValidation("check:herebyfile", runCheckHerebyfile);
             await runValidation("test:tools", runTestTools);
-            await runValidation("test:options", async () => {
-                await run("node", ["--test", "./tools/scripts/tsc/options.test.ts"]);
-            });
+            await runValidation("test:codegen", runTestCodegen);
             await runValidation("test:smoke", runSmokeTest); // in CI this is run with `--race`
         }
         await runValidation("lint", runLint);
@@ -1891,8 +1927,8 @@ export class Debouncer {
 }
 
 const getVersion = memoize(() => {
-    if (nativePreviewReleaseVersion) {
-        return nativePreviewReleaseVersion;
+    if (typeScriptReleaseVersion && !prBuild) {
+        return typeScriptReleaseVersion;
     }
 
     const f = fs.readFileSync("./tsc/internal/core/version.go", "utf8");
@@ -1914,17 +1950,17 @@ const getVersion = memoize(() => {
 });
 
 function getPublishTag() {
-    if (publishAsTypescript) {
-        const version = getVersion();
-        if (!version) {
-            throw new Error("Publishing as 'typescript' requires a version before selecting an npm tag.");
-        }
-        const match = version.match(/-(dev|beta|rc)(?:[.-]|$)/);
-        if (match?.[1]) return match[1] === "dev" ? "next" : match[1];
-        if (version === nativePreviewReleaseVersion && stableThreeComponentVersionPattern.test(version)) return "latest";
-        throw new Error(`Refusing to publish 'typescript' with the latest tag from non-release version ${version}.`);
+    if (prBuild) {
+        return "pr";
     }
-    return "latest";
+    const version = getVersion();
+    if (!version) {
+        throw new Error("Publishing 'typescript' requires a version before selecting an npm tag.");
+    }
+    const match = version.match(/-(dev|beta|rc)(?:[.-]|$)/);
+    if (match?.[1]) return match[1] === "dev" ? "next" : match[1];
+    if (version === typeScriptReleaseVersion && stableThreeComponentVersionPattern.test(version)) return "latest";
+    throw new Error(`Refusing to publish 'typescript' with the latest tag from non-release version ${version}.`);
 }
 
 const extensionDir = path.resolve("./packages/vscode-typescript");
@@ -1936,10 +1972,6 @@ const builtPublishedPlatformPackages = path.resolve("./built/published-platform-
 const builtSignTmp = path.resolve("./built/sign-tmp");
 const publishedTypeScriptAliasPackageName = "@typescript/bundled-typescript";
 const releasePackageEnv = { COREPACK_ENABLE_STRICT: "0" };
-const getReleasePackageRegistry = memoize(async () => {
-    const { stdout } = await runOutput("npm", ["config", "get", "registry"], { env: releasePackageEnv });
-    return stdout.trim();
-});
 
 const getVscodeTypeScriptExtensionPackageJson = memoize(() => JSON.parse(fs.readFileSync(path.join(extensionDir, "package.json"), "utf8")));
 
@@ -2101,15 +2133,13 @@ async function sign(filelist, unchangedOutputOkay = false) {
     const tmp = await getSignTempDir();
     const propsPath = path.resolve(tmp, `signing-items-${signCount++}.props`);
     const signingItems = signingFilelist.SignFileRecordList.flatMap(record => record.SignFileList.map(file => ({ path: file.SrcPath, cert: record.Certs, macAppName: record.MacAppName })));
-    const items = signingItems.map(({ path: filePath, cert, macAppName }) =>
-        `    <FilesToSign Include="${assertMsbuildXmlValue(filePath)}">
+    const items = signingItems.map(({ path: filePath, cert, macAppName }) => `    <FilesToSign Include="${assertMsbuildXmlValue(filePath)}">
       <Authenticode>${assertMsbuildXmlValue(cert)}</Authenticode>
       <StrongName>None</StrongName>${
-            macAppName ? `
+          macAppName ? `
       <MacAppName>${assertMsbuildXmlValue(macAppName)}</MacAppName>` : ""
-        }
-    </FilesToSign>`
-    ).join("\n");
+      }
+    </FilesToSign>`).join("\n");
     await fs.promises.writeFile(
         propsPath,
         `<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -2212,17 +2242,18 @@ function cpWithoutNodeModulesOrTsconfig(src, dest) {
     return cpRecursive(src, dest, p => !p.endsWith("/node_modules") && !p.endsWith("/tsconfig.json"));
 }
 
-const mainNativePreviewPackage = {
-    npmPackageName: publishAsTypescript ? "typescript" : "@typescript/typescript",
-    npmDir: path.join(builtNpm, publishAsTypescript ? "typescript" : "native-preview"),
-    npmTarball: path.join(builtNpm, publishAsTypescript ? "typescript.tgz" : "native-preview.tgz"),
+const mainTypeScriptPackage = {
+    npmPackageName: prBuild ? `${prBuildScope}/${prBuildBaseName}` : "typescript",
+    npmDir: path.join(builtNpm, prBuild ? prBuildBaseName : "typescript"),
+    npmTarball: path.join(builtNpm, prBuild ? `${prBuildBaseName}.tgz` : "typescript.tgz"),
 };
 
+const wasip1PackageDirName = prBuild ? `${prBuildBaseName}-wasip1-wasm` : "typescript-wasip1-wasm";
 const wasip1Package = {
-    npmPackageName: "@typescript/typescript-wasip1-wasm",
-    npmDirName: "typescript-wasip1-wasm",
-    npmDir: path.join(builtNpm, "typescript-wasip1-wasm"),
-    npmTarball: path.join(builtNpm, "typescript-wasip1-wasm.tgz"),
+    npmPackageName: `${prBuild ? prBuildScope : "@typescript"}/${wasip1PackageDirName}`,
+    npmDirName: wasip1PackageDirName,
+    npmDir: path.join(builtNpm, wasip1PackageDirName),
+    npmTarball: path.join(builtNpm, `${wasip1PackageDirName}.tgz`),
 };
 
 const typescriptMacEntitlements = [
@@ -2256,7 +2287,7 @@ void 0;
 
 /** @type {VsixExtensionPackage[]} */
 const vsixExtensionPackages = [
-    ...(produceNativePreviewVsix ? [{ name: "native-preview", sourceDir: extensionDir }] : []),
+    ...(produceVscodeTypescriptVsix ? [{ name: "native-preview", sourceDir: extensionDir }] : []),
     ...(produceTypeScriptNightlyVsix ? [{ name: "vscode-typescript-nightly", sourceDir: nightlyExtensionDir }] : []),
 ];
 
@@ -2291,9 +2322,9 @@ function getLocalWebVsixExtensions() {
 }
 
 /**
- * npm package platforms supported by the native release.
- * The native-preview package publishes only the entries with vsix: true;
- * the typescript package publishes the full list.
+ * npm package platforms supported by the release.
+ * Nightly (next) builds and VS Code extension releases use only the entries
+ * with vsix: true; other typescript releases publish the full list.
  * BSD targets that are not in Node's supported-platforms table are best-effort
  * and limited to mainstream 64-bit x64/arm64 architectures.
  * alpine is set only for the subset that also produces Alpine VSIXes.
@@ -2394,7 +2425,7 @@ function nodeToGOARCH(arch, os) {
 
 const getPlatforms = memoize(() => {
     const publishTag = releaseVscodeTypescript ? undefined : getPublishTag();
-    let supportedPlatforms = !releaseVscodeTypescript && publishAsTypescript && publishTag !== "next"
+    let supportedPlatforms = !releaseVscodeTypescript && !prBuild && publishTag !== "next"
         ? platforms
         : platforms.filter(({ vsix }) => vsix);
 
@@ -2404,11 +2435,10 @@ const getPlatforms = memoize(() => {
     }
 
     return supportedPlatforms.map(({ os, arch, cert = "LinuxSign", vsix, alpine }) => {
-        const packageBaseName = publishAsTypescript ? "typescript" : "native-preview";
-        const npmDirName = `${packageBaseName}-${os}-${arch}`;
+        const npmDirName = `${prBuild ? prBuildBaseName : "typescript"}-${os}-${arch}`;
         const npmDir = path.join(builtNpm, npmDirName);
         const npmTarball = `${npmDir}.tgz`;
-        const npmPackageName = `@typescript/${npmDirName}`;
+        const npmPackageName = `${prBuild ? prBuildScope : "@typescript"}/${npmDirName}`;
 
         /** @type {VsixExtension[]} */
         let extensions = [];
@@ -2536,7 +2566,7 @@ async function runCheckPlatforms() {
     }
 
     if (errors.length) {
-        throw new Error(`native-preview platform list is out of sync with 'go tool dist list':\n${errors.map(e => `  - ${e}`).join("\n")}`);
+        throw new Error(`TypeScript platform list is out of sync with 'go tool dist list':\n${errors.map(e => `  - ${e}`).join("\n")}`);
     }
 }
 
@@ -2575,11 +2605,11 @@ function stripConditionsFromValue(value) {
     return value;
 }
 
-export const buildNativePreviewPackages = task({
+export const buildTypeScriptPackages = task({
     name: "typescript:build",
     description: "Builds TypeScript npm packages for the current platform. Pass --respectGoEnv to preserve caller-provided Go build settings.",
-    dependencies: usePublishedPlatformPackagesForVsix ? undefined : [generate],
-    run: runBuildNativePreviewPackages,
+    dependencies: usePublishedPlatformPackagesForVsix ? undefined : generateDependencies,
+    run: runBuildTypeScriptPackages,
 });
 
 export const writeTypeScriptReleaseInfo = task({
@@ -2594,7 +2624,7 @@ export const writeTypeScriptReleaseInfo = task({
     },
 });
 
-async function runBuildNativePreviewPackages() {
+async function runBuildTypeScriptPackages() {
     if (usePublishedPlatformPackagesForVsix) {
         checkPublishedPlatformPackagesForVsix();
         await rimraf(builtNpm);
@@ -2605,23 +2635,23 @@ async function runBuildNativePreviewPackages() {
     await rimraf(builtNpm);
 
     const platforms = getPlatforms();
-    await buildMainNativePreviewPackage(platforms);
+    await buildMainTypeScriptPackage(platforms);
     await buildWasip1Package();
 
     if (isCI) {
         for (const platform of platforms) {
-            await buildNativePreviewPlatform(platform);
+            await buildTypeScriptPlatform(platform);
             // Build machines have too little space.
             // Clear the Go build cache between platforms.
             await run("go", ["clean", "-cache"]);
         }
     }
     else {
-        await runWithConcurrencyLimit(platforms.map(platform => () => buildNativePreviewPlatform(platform)), os.availableParallelism());
+        await runWithConcurrencyLimit(platforms.map(platform => () => buildTypeScriptPlatform(platform)), os.availableParallelism());
     }
 }
 
-export const buildMainNativePreviewPackageTask = task({
+export const buildMainTypeScriptPackageTask = task({
     name: "typescript:build-main",
     hiddenFromTaskList: true,
     run: async () => {
@@ -2633,11 +2663,11 @@ export const buildMainNativePreviewPackageTask = task({
         }
 
         await rimraf(builtNpm);
-        await buildMainNativePreviewPackage(getPlatforms());
+        await buildMainTypeScriptPackage(getPlatforms());
     },
 });
 
-export const buildNativePreviewPlatformTask = task({
+export const buildTypeScriptPlatformTask = task({
     name: "typescript:build-platform",
     hiddenFromTaskList: true,
     run: async () => {
@@ -2660,11 +2690,11 @@ export const buildNativePreviewPlatformTask = task({
         }
 
         await rimraf(platform.npmDir);
-        await buildNativePreviewPlatform(platform);
+        await buildTypeScriptPlatform(platform);
     },
 });
 
-export const buildNativePreviewPlatformMatrix = task({
+export const buildTypeScriptPlatformMatrix = task({
     name: "typescript:build-platform-matrix",
     hiddenFromTaskList: true,
     run: () => {
@@ -2678,39 +2708,60 @@ export const buildNativePreviewPlatformMatrix = task({
             ],
         );
         console.log(`##vso[task.setvariable variable=matrix;isOutput=true]${JSON.stringify(matrix)}`);
-        console.log(`##vso[task.setvariable variable=packageBaseName;isOutput=true]${path.basename(mainNativePreviewPackage.npmDir)}`);
+        if (process.env.GITHUB_OUTPUT) {
+            const packages = {
+                main: mainTypeScriptPackage.npmPackageName,
+                platforms: getPlatforms().map(p => p.npmPackageName),
+                wasm: wasip1Package.npmPackageName,
+            };
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `matrix=${JSON.stringify({ include: Object.values(matrix) })}\npackages=${JSON.stringify(packages)}\n`);
+        }
     },
 });
 
 /**
  * @param {ReturnType<typeof getPlatforms>} platforms
  */
-async function buildMainNativePreviewPackage(platforms) {
+async function buildMainTypeScriptPackage(platforms) {
     const inputDir = "./packages/typescript";
-    const inputPackageJson = await createNativePreviewInputPackageJson();
+    const inputPackageJson = await createTypeScriptInputPackageJson();
 
     const mainPackage = {
         ...inputPackageJson,
-        name: mainNativePreviewPackage.npmPackageName,
+        name: mainTypeScriptPackage.npmPackageName,
         optionalDependencies: Object.fromEntries(platforms.map(p => [p.npmPackageName, getVersion()])),
     };
 
-    const mainPackageDir = mainNativePreviewPackage.npmDir;
+    const mainPackageDir = mainTypeScriptPackage.npmDir;
 
     await fs.promises.mkdir(mainPackageDir, { recursive: true });
 
     // Copy package contents excluding node_modules and dist (dist is copied separately after build).
     // The package.json "files" field controls what npm pack actually includes.
     await cpRecursive(inputDir, mainPackageDir, p => !p.endsWith("/node_modules") && !p.includes("/dist"));
-    if (publishAsTypescript) {
-        await fs.promises.writeFile(path.join(mainPackageDir, "bin", "tsc"), '#!/usr/bin/env node\nimport "../lib/tsc.js";\n');
-        await fs.promises.chmod(path.join(mainPackageDir, "bin", "tsc"), 0o755);
-        await fs.promises.copyFile(path.join(inputDir, "typescript-package-readme.md"), path.join(mainPackageDir, "README.md"));
-    }
 
     await fs.promises.writeFile(path.join(mainPackageDir, "package.json"), JSON.stringify(mainPackage, undefined, 4));
     await fs.promises.copyFile("LICENSE.txt", path.join(mainPackageDir, "LICENSE"));
     await fs.promises.copyFile("NOTICE.txt", path.join(mainPackageDir, "NOTICE.txt"));
+    if (prBuild) {
+        const prNumber = getVersion().match(/-pr\.(\d+)\./)?.[1];
+        const readme = [
+            `# \`${mainTypeScriptPackage.npmPackageName}\``,
+            "",
+            `This package is an unofficial, unsigned build of TypeScript, built from microsoft/TypeScript#${prNumber}.`,
+            "It is published for testing only and must not be used in production.",
+            "",
+            "To try it, install it under the \`typescript\` name:",
+            "",
+            "```sh",
+            `npm install typescript@npm:${mainTypeScriptPackage.npmPackageName}@${getVersion()}`,
+            "```",
+        ];
+        await fs.promises.writeFile(path.join(mainPackageDir, "README.md"), readme.join("\n") + "\n");
+    }
+    else {
+        await fs.promises.copyFile("README.md", path.join(mainPackageDir, "README.md"));
+    }
 
     // Build the JS API and copy dist into the main package.
     await run("npm", ["run", "-w", "@typescript/typescript", "build"]);
@@ -2743,12 +2794,13 @@ async function buildMainNativePreviewPackage(platforms) {
 }
 
 async function buildWasip1Package() {
-    const inputPackageJson = await createNativePreviewInputPackageJson();
+    const inputPackageJson = await createTypeScriptInputPackageJson();
     const wasmInputDir = "./packages/typescript-wasip1-wasm";
     const extraFlags = options.respectGoEnv
         ? []
-        : getReleaseBuildFlags(options.setPrerelease || nativePreviewReleaseVersion ? getVersion() : undefined);
+        : getReleaseBuildFlags(options.setPrerelease || typeScriptReleaseVersion ? getVersion() : undefined);
     const wasmPackageJson = JSON.parse(fs.readFileSync(path.join(wasmInputDir, "package.json"), "utf8"));
+    wasmPackageJson.name = wasip1Package.npmPackageName;
     wasmPackageJson.version = getVersion();
     wasmPackageJson.gitHead = inputPackageJson.gitHead;
     wasmPackageJson.publishConfig = {
@@ -2773,8 +2825,8 @@ async function buildWasip1Package() {
 /**
  * @param {ReturnType<typeof getPlatforms>[number]} platform
  */
-async function buildNativePreviewPlatform({ npmDir, npmPackageName, nodeOs, nodeArch, goos, goarch }) {
-    const inputPackageJson = await createNativePreviewInputPackageJson();
+async function buildTypeScriptPlatform({ npmDir, npmPackageName, nodeOs, nodeArch, goos, goarch }) {
+    const inputPackageJson = await createTypeScriptInputPackageJson();
 
     const packageJson = {
         ...inputPackageJson,
@@ -2799,16 +2851,16 @@ async function buildNativePreviewPlatform({ npmDir, npmPackageName, nodeOs, node
     const readme = [
         `# \`${npmPackageName}\``,
         "",
-        `This package provides ${nodeOs}-${nodeArch} support for [${mainNativePreviewPackage.npmPackageName}](https://www.npmjs.com/package/${mainNativePreviewPackage.npmPackageName}).`,
+        `This package provides ${nodeOs}-${nodeArch} support for [${mainTypeScriptPackage.npmPackageName}](https://www.npmjs.com/package/${mainTypeScriptPackage.npmPackageName}).`,
     ];
 
     await fs.promises.writeFile(path.join(npmDir, "README.md"), readme.join("\n") + "\n");
 
     await generateLibs(out);
 
-    const exeName = nativePreviewExeName(nodeOs);
+    const exeName = typeScriptExeName(nodeOs);
     await buildTsc({
-        out: publishAsTypescript ? path.join(out, exeName) : out,
+        out: path.join(out, exeName),
         env: {
             GOOS: goos,
             GOARCH: goarch,
@@ -2816,38 +2868,17 @@ async function buildNativePreviewPlatform({ npmDir, npmPackageName, nodeOs, node
         },
         extraFlags: options.respectGoEnv
             ? []
-            : getReleaseBuildFlags(options.setPrerelease || nativePreviewReleaseVersion ? getVersion() : undefined),
+            : getReleaseBuildFlags(options.setPrerelease || typeScriptReleaseVersion ? getVersion() : undefined),
     });
 }
 
-async function createNativePreviewInputPackageJson() {
+async function createTypeScriptInputPackageJson() {
     const inputPackageJson = JSON.parse(fs.readFileSync("./packages/typescript/package.json", "utf8"));
     inputPackageJson.version = getVersion();
     delete inputPackageJson.private;
     inputPackageJson.files = [...new Set([...(inputPackageJson.files ?? []), "NOTICE.txt"])];
-    if (publishAsTypescript) {
-        inputPackageJson.bin = {
-            tsc: "./bin/tsc",
-        };
-        inputPackageJson.description = "TypeScript is a language for application scale JavaScript development";
-        inputPackageJson.homepage = "https://www.typescriptlang.org/";
-        inputPackageJson.keywords = [
-            "TypeScript",
-            "Microsoft",
-            "compiler",
-            "language",
-            "javascript",
-        ];
-        inputPackageJson.bugs = {
-            url: "https://github.com/microsoft/TypeScript/issues",
-        };
-        inputPackageJson.repository = {
-            type: "git",
-            url: "https://github.com/microsoft/TypeScript.git",
-        };
-        delete inputPackageJson.scripts;
-        delete inputPackageJson.devDependencies;
-    }
+    delete inputPackageJson.scripts;
+    delete inputPackageJson.devDependencies;
     stripSourceConditions(inputPackageJson);
 
     if (fs.existsSync(".git")) {
@@ -2865,20 +2896,20 @@ async function createNativePreviewInputPackageJson() {
 /**
  * @param {ReturnType<typeof getPlatforms>} platforms
  */
-async function testNativePreviewPackage(platforms) {
+async function testTypeScriptPackage(platforms) {
     const hostPlatform = platforms.find(({ nodeOs, nodeArch }) => nodeOs === process.platform && nodeArch === process.arch);
     assert(hostPlatform, `No package was built for the host platform ${process.platform}-${process.arch}`);
 
     const testRoot = path.resolve("built/package-test");
     const nodeModules = path.join(testRoot, "node_modules");
-    const mainPackageDir = path.join(nodeModules, ...mainNativePreviewPackage.npmPackageName.split("/"));
+    const mainPackageDir = path.join(nodeModules, ...mainTypeScriptPackage.npmPackageName.split("/"));
     const platformPackageDir = path.join(nodeModules, ...hostPlatform.npmPackageName.split("/"));
     const wasmPackageDir = path.join(nodeModules, ...wasip1Package.npmPackageName.split("/"));
     const sourceFile = path.join(testRoot, "index.ts");
 
     await rimraf(testRoot);
     try {
-        await cpRecursive(mainNativePreviewPackage.npmDir, mainPackageDir);
+        await cpRecursive(mainTypeScriptPackage.npmDir, mainPackageDir);
         await cpRecursive(hostPlatform.npmDir, platformPackageDir);
         await cpRecursive(wasip1Package.npmDir, wasmPackageDir);
         await fs.promises.writeFile(sourceFile, 'export const value: string = "value";\n');
@@ -2891,14 +2922,14 @@ async function testNativePreviewPackage(platforms) {
             packed[0].files.some(file => file.path === "dist/wasm/index.js"),
             "Main package is missing the WASM host entrypoint",
         );
-        for (const name of ["tsconfig", "jsconfig"]) {
+        for (const name of ["tsconfig", "jsconfig", "contentmapper"]) {
             const schemaPath = `schemas/${name}.schema.json`;
             assert(packed[0].files.some(file => file.path === schemaPath), `Package is missing ${schemaPath}`);
             assert.deepEqual(
                 await fs.promises.readFile(path.join(mainPackageDir, schemaPath)),
                 await fs.promises.readFile(path.join("packages/typescript", schemaPath)),
             );
-            assert.equal(require.resolve(`${mainNativePreviewPackage.npmPackageName}/${schemaPath}`), path.join(mainPackageDir, schemaPath));
+            assert.equal(require.resolve(`${mainTypeScriptPackage.npmPackageName}/${schemaPath}`), path.join(mainPackageDir, schemaPath));
         }
 
         const wasmPackageJson = JSON.parse(await fs.promises.readFile(path.join(wasmPackageDir, "package.json"), "utf8"));
@@ -2917,8 +2948,7 @@ async function testNativePreviewPackage(platforms) {
         assert(wasmFiles.has("dist/index.js"), "WASI artifact package is missing its URL helper");
         assert(wasmFiles.has("lib/libFiles.json"), "WASI artifact package is missing its library file list");
 
-        const binName = publishAsTypescript ? "tsc" : "tsgo";
-        const binPath = path.join(mainPackageDir, "bin", binName);
+        const binPath = path.join(mainPackageDir, "bin", "tsc");
         const { stdout: versionOutput } = await runOutput(process.execPath, [binPath, "--version"]);
         assert.equal(versionOutput.trim(), `Version ${getVersion()}`);
 
@@ -2937,30 +2967,32 @@ async function testNativePreviewPackage(platforms) {
     }
 }
 
-export const testNativePreviewPackageTask = task({
+export const testTypeScriptPackageTask = task({
     name: "typescript:test-package",
     description: "Tests the TypeScript npm package for the current platform.",
-    dependencies: options.forRelease ? undefined : [buildNativePreviewPackages],
-    run: () => testNativePreviewPackage(getPlatforms()),
+    dependencies: options.forRelease ? undefined : [buildTypeScriptPackages],
+    run: () => testTypeScriptPackage(getPlatforms()),
 });
 
-export const signNativePreviewPackages = task({
+export const signTypeScriptPackages = task({
     name: "typescript:sign",
     hiddenFromTaskList: true,
-    run: runSignNativePreviewPackages,
+    run: runSignTypeScriptPackages,
 });
 
 /**
  * @param {string} nodeOs
  */
-function nativePreviewExeName(nodeOs) {
-    const baseName = publishAsTypescript ? "tsc" : "tsgo";
-    return nodeOs === "win32" ? `${baseName}.exe` : baseName;
+function typeScriptExeName(nodeOs) {
+    return nodeOs === "win32" ? "tsc.exe" : "tsc";
 }
 
-async function runSignNativePreviewPackages() {
+async function runSignTypeScriptPackages() {
     if (!options.forRelease) {
         throw new Error("This task should not be run in non-release builds.");
+    }
+    if (prBuild) {
+        throw new Error("PR builds contain unreviewed code and must never be signed.");
     }
     if (usePublishedPlatformPackagesForVsix) {
         checkPublishedPlatformPackagesForVsix();
@@ -2979,7 +3011,7 @@ async function runSignNativePreviewPackages() {
         }
         certFilelist.push({
             tmpName: npmDirName,
-            path: path.join(npmDir, "lib", nativePreviewExeName(nodeOs)),
+            path: path.join(npmDir, "lib", typeScriptExeName(nodeOs)),
         });
     }
 
@@ -3084,14 +3116,14 @@ async function runSignNativePreviewPackages() {
     }
 }
 
-export const packNativePreviewPackages = task({
+export const packTypeScriptPackages = task({
     name: "typescript:pack",
     hiddenFromTaskList: true,
-    dependencies: options.forRelease ? undefined : [buildNativePreviewPackages, cleanSignTempDirectory],
-    run: runPackNativePreviewPackages,
+    dependencies: options.forRelease ? undefined : [buildTypeScriptPackages, cleanSignTempDirectory],
+    run: runPackTypeScriptPackages,
 });
 
-async function runPackNativePreviewPackages() {
+async function runPackTypeScriptPackages() {
     if (usePublishedPlatformPackagesForVsix) {
         checkPublishedPlatformPackagesForVsix();
         await rimraf(builtNpm);
@@ -3100,7 +3132,7 @@ async function runPackNativePreviewPackages() {
     }
 
     const platforms = getPlatforms();
-    await Promise.all([mainNativePreviewPackage, wasip1Package, ...platforms].map(async ({ npmDir, npmTarball }) => {
+    await Promise.all([mainTypeScriptPackage, wasip1Package, ...platforms].map(async ({ npmDir, npmTarball }) => {
         const { stdout } = await runOutput("npm", ["pack", "--json", npmDir]);
         const filename = JSON.parse(stdout)[0].filename.replace("@", "").replace("/", "-");
         await fs.promises.rename(filename, npmTarball);
@@ -3117,7 +3149,7 @@ async function runPackNativePreviewPackages() {
             })),
             [
                 {
-                    filename: path.basename(mainNativePreviewPackage.npmTarball),
+                    filename: path.basename(mainTypeScriptPackage.npmTarball),
                 },
             ],
         ],
@@ -3130,7 +3162,7 @@ async function runPackNativePreviewPackages() {
 export const packVsixExtensions = task({
     name: "vscode-typescript:pack",
     hiddenFromTaskList: true,
-    dependencies: options.forRelease || usePublishedPlatformPackagesForVsix ? undefined : [packNativePreviewPackages],
+    dependencies: options.forRelease || usePublishedPlatformPackagesForVsix ? undefined : [packTypeScriptPackages],
     run: runPackVsixExtensions,
 });
 
@@ -3222,38 +3254,24 @@ async function getPublishedPlatformPackageDirWorker(npmPackageName) {
     if (lockEntry.version !== version) {
         throw new Error(`package-lock.json has ${npmPackageName}@${lockEntry.version}, but ${publishedTypeScriptAliasPackageName} depends on ${version}.`);
     }
-    if (!lockEntry.resolved || typeof lockEntry.resolved !== "string") {
-        throw new Error(`package-lock.json entry for ${npmPackageName}@${version} does not contain a tarball URL.`);
-    }
     if (!lockEntry.integrity || typeof lockEntry.integrity !== "string") {
         throw new Error(`package-lock.json entry for ${npmPackageName}@${version} does not contain an integrity hash.`);
     }
 
-    const resolved = new URL(lockEntry.resolved);
-    if (resolved.origin === "https://registry.npmjs.org") {
-        const registry = new URL(await getReleasePackageRegistry());
-        resolved.protocol = registry.protocol;
-        resolved.host = registry.host;
-        resolved.pathname = path.posix.join(registry.pathname, resolved.pathname);
-    }
-
-    console.log(`Fetching locked ${npmPackageName}@${version} tarball from ${resolved}.`);
-    const response = await fetch(resolved);
-    if (!response.ok) {
-        throw new Error(`Failed to fetch ${npmPackageName}@${version}: ${response.status} ${response.statusText}.`);
-    }
-    const tarball = Buffer.from(await response.arrayBuffer());
-    const integrityMatch = /^sha512-(.+)$/.exec(lockEntry.integrity);
-    if (!integrityMatch) {
-        throw new Error(`Unsupported integrity hash for ${npmPackageName}@${version}: ${lockEntry.integrity}.`);
-    }
-    const expectedIntegrity = Buffer.from(integrityMatch[1], "base64");
-    const actualIntegrity = crypto.createHash("sha512").update(tarball).digest();
-    if (expectedIntegrity.length !== actualIntegrity.length || !crypto.timingSafeEqual(expectedIntegrity, actualIntegrity)) {
+    const { stdout } = await runOutput("npm", [
+        "pack",
+        `${npmPackageName}@${version}`,
+        "--ignore-scripts",
+        "--json",
+        "--pack-destination",
+        tarballDestination,
+    ], { env: releasePackageEnv });
+    /** @type {{ filename: string; integrity: string }[]} */
+    const [packed] = JSON.parse(stdout);
+    if (packed.integrity !== lockEntry.integrity) {
         throw new Error(`Integrity check failed for ${npmPackageName}@${version}.`);
     }
-    const tarballPath = path.join(tarballDestination, path.basename(resolved.pathname));
-    await fs.promises.writeFile(tarballPath, tarball);
+    const tarballPath = path.join(tarballDestination, packed.filename);
     await tar.x({ file: tarballPath, cwd: dest, strip: 1 });
 
     if (!fs.existsSync(lib)) {
@@ -3344,9 +3362,9 @@ async function runPackVsixExtensions() {
                 await fs.promises.mkdir(embeddedPlatformPackageDir, { recursive: true });
                 await fs.promises.mkdir(embeddedTypeScriptDir, { recursive: true });
                 await tar.x({ file: npmTarball, cwd: embeddedPlatformPackageDir, strip: 1 });
-                await tar.x({ file: mainNativePreviewPackage.npmTarball, cwd: embeddedTypeScriptDir, strip: 1 });
+                await tar.x({ file: mainTypeScriptPackage.npmTarball, cwd: embeddedTypeScriptDir, strip: 1 });
             }
-            await fs.promises.chmod(path.join(embeddedPlatformPackageDir, "lib", nativePreviewExeName(nodeOs)), 0o755);
+            await fs.promises.chmod(path.join(embeddedPlatformPackageDir, "lib", typeScriptExeName(nodeOs)), 0o755);
             const embeddedTypeScriptPackageJson = JSON.parse(await fs.promises.readFile(path.join(embeddedTypeScriptDir, "package.json"), "utf8"));
             packageJsonDependencies = {
                 typescript: embeddedTypeScriptPackageJson.name === "typescript"
@@ -3423,7 +3441,7 @@ async function testVsixPackage(vsixPath, extensionPath, platformPackageName, nod
     try {
         zip.extractAllTo(directory);
         const platformPath = path.join(directory, "extension", "node_modules", ...platformPackageName.split("/"));
-        await fs.promises.chmod(path.join(platformPath, "lib", nativePreviewExeName(nodeOs)), 0o755);
+        await fs.promises.chmod(path.join(platformPath, "lib", typeScriptExeName(nodeOs)), 0o755);
         await fs.promises.writeFile(path.join(directory, "tsconfig.json"), '{"files": []}\n');
         await run(process.execPath, [
             "--input-type=module",
@@ -3540,30 +3558,30 @@ export const vscodeTypescriptRelease = task({
     },
 });
 
-export const nativePreviewRelease = task({
+export const typeScriptRelease = task({
     name: "typescript:release",
     hiddenFromTaskList: true,
-    dependencies: [generate],
+    dependencies: generateDependencies,
     run: async () => {
         if (releaseVscodeTypescript) {
             throw new Error("typescript:release cannot be used with --vscodeTypescriptRelease; use vscode-typescript:release");
         }
-        if (!options.forRelease || !options.setPrerelease && (!nativePreviewReleaseVersion || produceAnyVsix)) {
-            throw new Error("typescript:release requires --forRelease and --setPrerelease flags, unless nativePreviewReleaseVersion is hardcoded and VSIX production is disabled. Example: npx hereby typescript:release --forRelease --setPrerelease=dev.1.0");
+        if (!options.forRelease || !options.setPrerelease && (!typeScriptReleaseVersion || produceAnyVsix)) {
+            throw new Error("typescript:release requires --forRelease and --setPrerelease flags, unless typeScriptReleaseVersion is hardcoded and VSIX production is disabled. Example: npx hereby typescript:release --forRelease --setPrerelease=dev.1.0");
         }
-        await runBuildNativePreviewPackages();
-        await runSignNativePreviewPackages();
-        await runPackNativePreviewPackages();
+        await runBuildTypeScriptPackages();
+        await runSignTypeScriptPackages();
+        await runPackTypeScriptPackages();
         await runPackVsixExtensions();
         await runSignVsixExtensions();
         await runCleanSignTempDirectory();
     },
 });
 
-export const nativePreview = task({
-    name: "native-preview",
+export const pack = task({
+    name: "pack",
     hiddenFromTaskList: true,
-    dependencies: options.forRelease ? undefined : [packNativePreviewPackages, packVsixExtensions],
+    dependencies: options.forRelease ? undefined : [packTypeScriptPackages, packVsixExtensions],
     run: options.forRelease ? async () => {
         throw new Error("This task should not be run in release builds.");
     } : undefined,
