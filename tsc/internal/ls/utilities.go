@@ -17,11 +17,18 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/ls/lsconv"
 	"github.com/microsoft/TypeScript/tsc/internal/ls/lsutil"
 	"github.com/microsoft/TypeScript/tsc/internal/lsp/lsproto"
+	"github.com/microsoft/TypeScript/tsc/internal/printer"
 	"github.com/microsoft/TypeScript/tsc/internal/scanner"
 	"github.com/microsoft/TypeScript/tsc/internal/spanmap"
 	"github.com/microsoft/TypeScript/tsc/internal/stringutil"
 	"github.com/microsoft/TypeScript/tsc/internal/tspath"
 )
+
+var quoteReplacer = strings.NewReplacer("'", `\'`, `\"`, `"`)
+
+// JSON leaves line and paragraph separators raw, but they are invisible in
+// source and terminate string literals before ES2019.
+var lineSeparatorReplacer = strings.NewReplacer("\u2028", `\u2028`, "\u2029", `\u2029`)
 
 func IsInString(sourceFile *ast.SourceFile, position int, previousToken *ast.Node) bool {
 	if previousToken != nil && ast.IsStringTextContainingNode(previousToken) {
@@ -310,6 +317,20 @@ func (l *LanguageService) createLspPosition(position int, file *ast.SourceFile) 
 func quote(file *ast.SourceFile, preferences lsutil.UserPreferences, text string) string {
 	// Editors can pass in undefined or empty string - we want to infer the preference in those cases.
 	return lsutil.QuoteString(text, lsutil.GetQuotePreference(file, preferences).QuoteChar())
+}
+
+// escapeJSONString escapes text for a string literal delimited by quoteChar
+// using only escapes that both JSON and JavaScript accept, for JSON files
+// such as tsconfig.json.
+func escapeJSONString(text string, quoteChar printer.QuoteChar) string {
+	escaped := mapLoneSurrogates(text, func(s string) string {
+		quoted, _ := core.StringifyJson(s, "" /*prefix*/, "" /*indent*/)
+		return lineSeparatorReplacer.Replace(stringutil.StripQuotes(quoted))
+	})
+	if quoteChar == printer.QuoteCharSingleQuote {
+		escaped = quoteReplacer.Replace(escaped)
+	}
+	return escaped
 }
 
 // mapLoneSurrogates applies f to the text between the lone surrogates in s and
