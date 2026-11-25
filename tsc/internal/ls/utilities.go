@@ -23,8 +23,6 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/tspath"
 )
 
-var quoteReplacer = strings.NewReplacer("'", `\'`, `\"`, `"`)
-
 func IsInString(sourceFile *ast.SourceFile, position int, previousToken *ast.Node) bool {
 	if previousToken != nil && ast.IsStringTextContainingNode(previousToken) {
 		start := astnav.GetStartOfNode(previousToken, sourceFile, false /*includeJSDoc*/)
@@ -311,15 +309,7 @@ func (l *LanguageService) createLspPosition(position int, file *ast.SourceFile) 
 
 func quote(file *ast.SourceFile, preferences lsutil.UserPreferences, text string) string {
 	// Editors can pass in undefined or empty string - we want to infer the preference in those cases.
-	quotePreference := lsutil.GetQuotePreference(file, preferences)
-	quoted := `"` + mapLoneSurrogates(text, func(s string) string {
-		quoted, _ := core.StringifyJson(s, "" /*prefix*/, "" /*indent*/)
-		return stringutil.StripQuotes(quoted)
-	}) + `"`
-	if quotePreference == lsutil.QuotePreferenceSingle {
-		quoted = "'" + quoteReplacer.Replace(stringutil.StripQuotes(quoted)) + "'"
-	}
-	return quoted
+	return lsutil.QuoteString(text, lsutil.GetQuotePreference(file, preferences).QuoteChar())
 }
 
 // mapLoneSurrogates applies f to the text between the lone surrogates in s and
