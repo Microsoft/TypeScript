@@ -34,7 +34,7 @@ func verifyImportStatementFilterText(t *testing.T, typed string) {
 				&lsproto.CompletionItem{
 					Label:      "foo",
 					InsertText: new(text),
-					FilterText: new(text),
+					FilterText: new(`import { foo } from "./mod";`),
 					Data: &lsproto.CompletionItemData{
 						AutoImport: &lsproto.AutoImportFix{ModuleSpecifier: "./mod"},
 					},
@@ -83,7 +83,7 @@ func TestImportStatementCompletions_dollarName(t *testing.T) {
 				&lsproto.CompletionItem{
 					Label:      "$foo",
 					InsertText: new(text),
-					FilterText: new(`import { \$foo$1 } from "./mod";`),
+					FilterText: new(`import { $foo } from "./mod";`),
 					Data: &lsproto.CompletionItemData{
 						AutoImport: &lsproto.AutoImportFix{ModuleSpecifier: "./mod"},
 					},

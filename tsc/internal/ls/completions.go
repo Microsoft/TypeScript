@@ -2062,8 +2062,19 @@ func (l *LanguageService) getCompletionEntriesFromSymbols(
 				isSnippet,
 			)
 			// The edit range covers the whole import statement typed so far, and clients match that text against the
-			// filter text, so it has to be the statement being inserted (as in Strada), not just the bare name.
+			// filter text, so it has to be the statement being inserted (as in Strada) without any snippet syntax.
 			filterText = insertText
+			if isSnippet {
+				filterText, _ = getInsertTextAndReplacementSpanForImportCompletion(
+					autoImport.Fix,
+					autoimport.GetImportKindForImportStatement(file, autoImport.Export, l.GetProgram()),
+					data.importStatementCompletion,
+					useSemicolons,
+					file,
+					preferences,
+					false, /*isSnippet*/
+				)
+			}
 			sortText = SortTextLocationPriority
 		}
 
