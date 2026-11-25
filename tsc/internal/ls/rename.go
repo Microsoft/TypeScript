@@ -16,6 +16,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/ls/lsutil"
 	"github.com/microsoft/TypeScript/tsc/internal/lsp/lsproto"
 	"github.com/microsoft/TypeScript/tsc/internal/module"
+	"github.com/microsoft/TypeScript/tsc/internal/scanner"
 	"github.com/microsoft/TypeScript/tsc/internal/spanmap"
 	"github.com/microsoft/TypeScript/tsc/internal/tspath"
 )
@@ -420,13 +421,27 @@ func (l *LanguageService) getTextForRename(originalNode *ast.Node, entry *Refere
 		}
 	}
 
+	if entry.kind != entryKindRange && ast.IsStringLiteralLike(entry.node) {
+		return stringLiteralRenameText(entry.node, lsutil.EscapeString(newText, lsutil.QuoteCharOfLiteral(entry.node)))
+	}
+
 	// If the node is a numerical indexing literal, then add quotes around the property access.
 	if entry.kind != entryKindRange && ast.IsNumericLiteral(entry.node) && ast.IsAccessExpression(entry.node.Parent) {
-		quote := string(quotePreference.QuoteChar())
-		return quote + newText + quote
+		return lsutil.QuoteString(newText, quotePreference.QuoteChar())
 	}
 
 	return newText
+}
+
+// stringLiteralRenameText returns the edit text that gives a string literal the
+// already escaped contents. The rename range of an empty literal includes its
+// quotes, so the text includes them too.
+func stringLiteralRenameText(node *ast.StringLiteralLike, contents string) string {
+	if node.End()-scanner.GetTokenPosOfNode(node, ast.GetSourceFileOfNode(node), false /*includeJSDoc*/) <= 2 {
+		quoteChar := string(lsutil.QuoteCharOfLiteral(node))
+		return quoteChar + contents + quoteChar
+	}
+	return contents
 }
 
 func getRenameInfoError(ctx context.Context, message *diagnostics.Message) RenameInfo {
