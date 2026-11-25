@@ -430,7 +430,18 @@ func (l *LanguageService) getTextForRename(originalNode *ast.Node, entry *Refere
 			return newText
 		case ast.IsExportSpecifier(parent) && parent.PropertyName() == nil:
 			// If the symbol for the node is same as declared node symbol use prefix text
-			if originalNode == entry.node || ch.GetSymbolAtLocation(originalNode) == ch.GetSymbolAtLocation(entry.node) {
+			usePrefix := originalNode == entry.node || ch.GetSymbolAtLocation(originalNode) == ch.GetSymbolAtLocation(entry.node)
+			if ast.IsStringLiteralLike(node) {
+				// For `export { "a b" } from "m"`, the edit range covers the literal's contents
+				// between its quotes, so the text closes and reopens them around " as ".
+				quoteChar := lsutil.QuoteCharOfLiteral(node)
+				exportName, localName := newText, name
+				if usePrefix {
+					exportName, localName = name, newText
+				}
+				return stringLiteralRenameText(node, lsutil.EscapeString(exportName, quoteChar)+string(quoteChar)+" as "+string(quoteChar)+lsutil.EscapeString(localName, quoteChar))
+			}
+			if usePrefix {
 				return name + " as " + propertyText
 			}
 			return propertyText + " as " + name
