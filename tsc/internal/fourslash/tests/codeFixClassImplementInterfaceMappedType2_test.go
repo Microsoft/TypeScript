@@ -46,23 +46,24 @@ class C implements I {}`
 		Description: "Implement interface 'I'",
 		NewFileContent: `import { I } from "dep";
 class C implements I {
-    c\u0064: number;
+    "c\\u0064": number;
 }`,
 		Index: 0,
 	})
 }
 
-func TestCodeFixClassImplementInterfaceMappedNumericKey(t *testing.T) {
+func TestCodeFixClassImplementInterfaceMappedNumericKeys(t *testing.T) {
 	t.Parallel()
 	defer testutil.RecoverAndFail(t, "Panic on fourslash test")
-	const content = `type I = { [K in 0]: number };
+	const content = `type I = { [K in 0 | -1]: number };
 class C implements I {}`
 	f, done := fourslash.NewFourslash(t, nil /*capabilities*/, content)
 	defer done()
 	f.VerifyCodeFix(t, fourslash.VerifyCodeFixOptions{
 		Description: "Implement interface 'I'",
-		NewFileContent: `type I = { [K in 0]: number };
+		NewFileContent: `type I = { [K in 0 | -1]: number };
 class C implements I {
+    [-1]: number;
     0: number;
 }`,
 		Index: 0,
