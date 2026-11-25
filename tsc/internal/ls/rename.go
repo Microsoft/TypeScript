@@ -11,6 +11,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/compiler"
 	"github.com/microsoft/TypeScript/tsc/internal/core"
 	"github.com/microsoft/TypeScript/tsc/internal/diagnostics"
+	"github.com/microsoft/TypeScript/tsc/internal/jsnum"
 	"github.com/microsoft/TypeScript/tsc/internal/locale"
 	"github.com/microsoft/TypeScript/tsc/internal/ls/lsconv"
 	"github.com/microsoft/TypeScript/tsc/internal/ls/lsutil"
@@ -443,6 +444,15 @@ func (l *LanguageService) getTextForRename(originalNode *ast.Node, entry *Refere
 	// If the node is a numerical indexing literal, then add quotes around the property access.
 	if entry.kind != entryKindRange && ast.IsNumericLiteral(entry.node) && ast.IsAccessExpression(entry.node.Parent) {
 		return lsutil.QuoteString(newText, quotePreference.QuoteChar())
+	}
+
+	// A numeric property name, as in `{ 0: x }`, keeps a new name that is a non-negative number
+	// and must be quoted when the new name is not an identifier.
+	if entry.kind != entryKindRange && ast.IsNumericLiteral(entry.node) && ast.IsDeclarationName(entry.node) {
+		if !strings.HasPrefix(newText, "-") && jsnum.IsNumericLiteralName(newText) {
+			return newText
+		}
+		return quoteNonIdentifierName(newText, quotePreference)
 	}
 
 	if entry.kind != entryKindRange && ast.IsIdentifier(entry.node) && isModuleExportNameOfSpecifier(entry.node) {
