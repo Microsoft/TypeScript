@@ -30,10 +30,11 @@ type Options struct {
 	Testing tsc.CommandLineTesting
 }
 type OrchestratorResult struct {
-	Result        tsc.CommandLineResult
-	Errors        []*ast.Diagnostic
-	Statistics    tsc.Statistics
-	FilesToDelete []tspath.RootedFilePath
+	Result             tsc.CommandLineResult
+	Errors             []*ast.Diagnostic
+	successfulProjects int
+	Statistics         tsc.Statistics
+	FilesToDelete      []tspath.RootedFilePath
 }
 
 func (b *OrchestratorResult) report(o *Orchestrator) {
@@ -1016,6 +1017,14 @@ func (o *Orchestrator) buildOrCleanOrder(ctx context.Context, order []*BuildTask
 		buildResult.Result.Status = tsc.ExitStatusCancelled
 	} else {
 		buildResult.report(o)
+		if buildResult.Result.Status == tsc.ExitStatusDiagnosticsPresent_OutputsSkipped ||
+			buildResult.Result.Status == tsc.ExitStatusDiagnosticsPresent_OutputsGenerated {
+			buildResult.Result.Status = core.IfElse(
+				buildResult.successfulProjects > 0,
+				tsc.ExitStatusDiagnosticsPresent_OutputsGenerated,
+				tsc.ExitStatusDiagnosticsPresent_OutputsSkipped,
+			)
+		}
 	}
 	return buildResult
 }
