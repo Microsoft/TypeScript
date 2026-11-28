@@ -587,18 +587,20 @@ func TestBuildExitStatusForTypeErrors(t *testing.T) {
 		assert.Equal(t, result.Status, tsc.ExitStatusSuccess)
 	})
 
-	t.Run("build reports outputs generated if any project builds", func(t *testing.T) {
-		t.Parallel()
-		sys := newTestSys(&tscInput{files: FileMap{
-			"/home/src/workspaces/project/tsconfig.json":      `{ "files": [], "references": [{ "path": "./good" }, { "path": "./bad" }] }`,
-			"/home/src/workspaces/project/good/tsconfig.json": `{ "compilerOptions": { "composite": true } }`,
-			"/home/src/workspaces/project/good/index.ts":      cleanCode,
-			"/home/src/workspaces/project/bad/tsconfig.json":  `{ "compilerOptions": { "composite": true } }`,
-			"/home/src/workspaces/project/bad/index.ts":       typeError,
-		}}, false)
-		result := execute.CommandLine(t.Context(), sys, []string{"--build"}, sys)
-		assert.Equal(t, result.Status, tsc.ExitStatusDiagnosticsPresent_OutputsGenerated)
-	})
+	for _, noEmitOnError := range []bool{false, true} {
+		t.Run(fmt.Sprintf("build reports outputs generated if any project builds/noEmitOnError=%t", noEmitOnError), func(t *testing.T) {
+			t.Parallel()
+			sys := newTestSys(&tscInput{files: FileMap{
+				"/home/src/workspaces/project/tsconfig.json":      `{ "files": [], "references": [{ "path": "./good" }, { "path": "./bad" }] }`,
+				"/home/src/workspaces/project/good/tsconfig.json": `{ "compilerOptions": { "composite": true } }`,
+				"/home/src/workspaces/project/good/index.ts":      cleanCode,
+				"/home/src/workspaces/project/bad/tsconfig.json":  fmt.Sprintf(`{ "compilerOptions": { "composite": true, "noEmitOnError": %t } }`, noEmitOnError),
+				"/home/src/workspaces/project/bad/index.ts":       typeError,
+			}}, false)
+			result := execute.CommandLine(t.Context(), sys, []string{"--build"}, sys)
+			assert.Equal(t, result.Status, tsc.ExitStatusDiagnosticsPresent_OutputsGenerated)
+		})
+	}
 
 	t.Run("build reports outputs skipped if every project reports diagnostics", func(t *testing.T) {
 		t.Parallel()
