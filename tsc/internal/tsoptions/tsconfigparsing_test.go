@@ -1422,46 +1422,38 @@ func TestContentMapperOptionDiagnosticLocationInheritedFromExtendedConfig(t *tes
 	assert.Equal(t, len(parsed.Errors), 0)
 	assert.Equal(t, len(parsed.ContentMappers()), 1)
 
+	// The project's own config file has no "contentMappers" syntax, so the diagnostic has no location,
+	// like other program-time config errors from an extended config.
 	for name, test := range map[string]struct {
 		mapper *contentmapper.Mapper
 		path   []contentmapper.OptionPathSegment
-		want   string
 	}{
 		"nested option": {
 			mapper: parsed.ContentMappers()[0],
 			path:   []contentmapper.OptionPathSegment{{Property: "plugins"}, {Index: 0, IsIndex: true}, {Property: "name"}},
-			want:   "1",
 		},
 		"array element": {
 			mapper: parsed.ContentMappers()[0],
 			path:   []contentmapper.OptionPathSegment{{Property: "plugins"}, {Index: 0, IsIndex: true}},
-			want:   `{ "name": 1 }`,
 		},
 		"options object": {
 			mapper: parsed.ContentMappers()[0],
-			want:   `{ "plugins": [{ "name": 1 }] }`,
 		},
 		"unknown mapper": {
 			mapper: &contentmapper.Mapper{},
 			path:   []contentmapper.OptionPathSegment{{Property: "plugins"}},
-			want: `[{
-					"package": "mapper",
-					"extensions": [".vue"],
-					"options": { "plugins": [{ "name": 1 }] }
-				}]`,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			file, loc := tsoptions.GetContentMapperOptionDiagnosticLocation(parsed, test.mapper, test.path)
-			assert.Assert(t, file != nil)
-			assert.Equal(t, file.FileName(), tspath.RootedFilePath("/base/tsconfig.base.json"))
-			assert.Equal(t, file.Text()[loc.Pos():loc.End()], test.want)
+			assert.Assert(t, file == nil)
+			assert.Equal(t, loc, core.UndefinedTextRange())
 		})
 	}
 }
 
-func TestContentMapperOptionDiagnosticLocationIsInDeclaringConfig(t *testing.T) {
+func TestContentMapperOptionDiagnosticLocationWithExtends(t *testing.T) {
 	t.Parallel()
 	contentMappers := func(name string) string {
 		return `"contentMappers": [{ "package": "mapper", "extensions": [".vue"], "options": { "plugins": [{ "name": "` + name + `" }] } }]`
@@ -1478,8 +1470,6 @@ func TestContentMapperOptionDiagnosticLocationIsInDeclaringConfig(t *testing.T) 
 				"/config/middle.json": `{ "extends": "./base.json" }`,
 				"/config/base.json":   `{ ` + contentMappers("base") + ` }`,
 			},
-			wantFile: "/config/base.json",
-			want:     `"base"`,
 		},
 		"earlier entry of an extends list": {
 			jsonText: `{ "extends": ["../config/base.json", "../config/other.json"] }`,
@@ -1487,8 +1477,6 @@ func TestContentMapperOptionDiagnosticLocationIsInDeclaringConfig(t *testing.T) 
 				"/config/base.json":  `{ ` + contentMappers("base") + ` }`,
 				"/config/other.json": `{ "compilerOptions": { "strict": true } }`,
 			},
-			wantFile: "/config/base.json",
-			want:     `"base"`,
 		},
 		"overridden in the child": {
 			jsonText: `{ "extends": "../config/base.json", ` + contentMappers("child") + ` }`,
@@ -1521,6 +1509,11 @@ func TestContentMapperOptionDiagnosticLocationIsInDeclaringConfig(t *testing.T) 
 				{Index: 0, IsIndex: true},
 				{Property: "name"},
 			})
+			if test.wantFile == "" {
+				assert.Assert(t, file == nil)
+				assert.Equal(t, loc, core.UndefinedTextRange())
+				return
+			}
 			assert.Assert(t, file != nil)
 			assert.Equal(t, file.FileName(), test.wantFile)
 			assert.Equal(t, file.Text()[loc.Pos():loc.End()], test.want)

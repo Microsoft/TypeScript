@@ -1615,8 +1615,6 @@ func parseJsonConfigFileContentWorker(
 		baseDirectory:       basePathForFileNames,
 		caseSensitivity:     fs.CaseSensitivity(),
 		literalFileNamesLen: literalFileNamesLen,
-
-		contentMapperSourceFile: contentMapperSourceFile,
 	}
 }
 
@@ -1803,18 +1801,14 @@ func GetContentMapperOptionDiagnosticLocation(config *ParsedCommandLine, mapper 
 	if config == nil || config.ConfigFile == nil {
 		return nil, core.UndefinedTextRange()
 	}
-	// The "contentMappers" setting may be inherited through "extends", so look for its syntax in the
-	// config file that declared it, as the diagnostics reported while parsing it do.
-	file := config.contentMapperSourceFile
-	if file == nil {
-		file = config.ConfigFile.SourceFile
-	}
 	index := slices.Index(config.ContentMappers(), mapper)
-	mapperNode := getContentMapperSyntax(file, index, "")
-	node := getContentMapperSyntax(file, index, "options")
+	mapperNode := getContentMapperSyntax(config.ConfigFile.SourceFile, index, "")
+	node := getContentMapperSyntax(config.ConfigFile.SourceFile, index, "options")
 	if node == nil {
 		node = mapperNode
 	}
+	// An entry inherited through "extends" has no syntax in this config file, so its diagnostic has
+	// no location, like other program-time config errors.
 	if node == nil {
 		return nil, core.UndefinedTextRange()
 	}
@@ -1836,6 +1830,7 @@ func GetContentMapperOptionDiagnosticLocation(config *ParsedCommandLine, mapper 
 		}
 		node = next
 	}
+	file := config.ConfigFile.SourceFile
 	return file, core.NewTextRange(scanner.SkipTrivia(file.Text(), node.Pos()), node.End())
 }
 
