@@ -7,13 +7,13 @@ betterErrorForAccidentalCallLineSeparator.ts(6,1): error TS2349: This expression
 ==== betterErrorForAccidentalCallLineSeparator.ts (2 errors) ====
     declare function foo(): string;
     
-    const a = (x: number) => x (1);
+    const a = (x: number) => x  (1);
                              ~
 !!! error TS2349: This expression is not callable.
 !!! error TS2349:   Type 'Number' has no call signatures.
 !!! related TS2734 betterErrorForAccidentalCallLineSeparator.ts:3:26: Are you missing a semicolon?
     
-    foo() (1 as number).toString();
+    foo()  (1 as number).toString();
     
     
 !!! error TS2349: This expression is not callable.

@@ -3,9 +3,9 @@
 //// [betterErrorForAccidentalCallLineSeparator.ts]
 declare function foo(): string;
 
-const a = (x: number) => x (1);
+const a = (x: number) => x  (1);
 
-foo() (1 as number).toString();
+foo()  (1 as number).toString();
 
 
 //// [betterErrorForAccidentalCallLineSeparator.js]

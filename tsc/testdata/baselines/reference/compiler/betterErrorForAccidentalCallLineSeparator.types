@@ -6,22 +6,22 @@ declare function foo(): string;
 
 const a = (x: number) => x
 >a : (x: number) => any
->(x: number) => x (1) : (x: number) => any
+>(x: number) => x  (1) : (x: number) => any
 >x : number
->x (1) : any
+>x  (1) : any
 >x : number
 
-(1);
+ (1);
 >1 : 1
 
 foo()
->foo() (1 as number).toString() : any
->foo() (1 as number).toString : any
->foo() (1 as number) : any
+>foo()  (1 as number).toString() : any
+>foo()  (1 as number).toString : any
+>foo()  (1 as number) : any
 >foo() : string
 >foo : () => string
 
-(1 as number).toString();
+ (1 as number).toString();
 >1 as number : number
 >1 : 1
 >toString : any
