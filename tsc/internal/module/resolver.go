@@ -553,6 +553,10 @@ func (r *DefaultResolver) ResolvePackageDirectory(moduleName string, containingF
 		}
 		return nil
 	}
+	// Match resolveNodeLikeWorker: URI-like names (e.g. node:fs) are never packages on disk.
+	if moduleNameLooksLikeAbsoluteURI(moduleName) {
+		return nil
+	}
 	state.resolvePackageDirectoryOnly = true
 	if result := state.loadModuleFromNearestNodeModulesDirectory(false /*typesScopeOnly*/); result != nil && result.path != "" {
 		return state.createResolvedModuleHandlingSymlink(result)
@@ -563,6 +567,7 @@ func (r *DefaultResolver) ResolvePackageDirectory(moduleName string, containingF
 func (r *DefaultResolver) tryResolveFromTypingsLocation(moduleName string, containingDirectory tspath.RootedDirectoryPath, originalResult *ResolvedModule, traceBuilder *tracer) *ResolvedModule {
 	if r.typingsLocation == "" ||
 		tspath.IsExternalModuleNameRelative(moduleName) ||
+		moduleNameLooksLikeAbsoluteURI(moduleName) ||
 		(originalResult.ResolvedFileName != "" && tspath.ExtensionIsOneOf(originalResult.Extension, tspath.SupportedTSExtensionsWithJsonFlat)) {
 		return originalResult
 	}
@@ -619,6 +624,14 @@ func (r *tracer) traceTypeReferenceDirectiveResult(typeReferenceDirectiveName st
 }
 
 func (r *resolutionState) resolveTypeReferenceDirective(typeRoots []tspath.RootedDirectoryPath, fromConfig bool, fromInferredTypesContainingFile bool) *ResolvedTypeReferenceDirective {
+	// URI-like names are never type packages on disk (e.g. node:fs under @types).
+	if moduleNameLooksLikeAbsoluteURI(r.name) {
+		if r.tracer != nil {
+			r.tracer.write(diagnostics.Skipping_module_0_that_looks_like_an_absolute_URI_target_file_types_Colon_1, r.name, extensionsDeclaration.String())
+		}
+		return r.createResolvedTypeReferenceDirective(nil, false /*primary*/)
+	}
+
 	// Primary lookup
 	if len(typeRoots) > 0 {
 		if r.tracer != nil {
@@ -780,7 +793,7 @@ func (r *resolutionState) resolveNodeLikeWorker() *ResolvedModule {
 				return r.createResolvedModuleHandlingSymlink(resolved)
 			}
 		}
-		if strings.Contains(r.name, ":") {
+		if moduleNameLooksLikeAbsoluteURI(r.name) {
 			if r.tracer != nil {
 				r.tracer.write(diagnostics.Skipping_module_0_that_looks_like_an_absolute_URI_target_file_types_Colon_1, r.name, r.extensions.String())
 			}
@@ -1189,6 +1202,16 @@ func (r *resolutionState) getOutputDirectories() []tspath.RootedDirectoryPath {
 }
 
 func (r *resolutionState) loadModuleFromNearestNodeModulesDirectory(typesScopeOnly bool) *resolved {
+	// URI-like names (e.g. node:fs) are never packages under node_modules.
+	// Skip the entire ancestor walk once (covers type-reference secondary
+	// lookup and any other caller that bypasses resolveNodeLikeWorker).
+	if moduleNameLooksLikeAbsoluteURI(r.name) {
+		if r.tracer != nil {
+			r.tracer.write(diagnostics.Skipping_module_0_that_looks_like_an_absolute_URI_target_file_types_Colon_1, r.name, r.extensions.String())
+		}
+		return continueSearching()
+	}
+
 	mode := core.ResolutionModeCommonJS
 	if r.esmMode || r.conditionMatches("import") {
 		mode = core.ResolutionModeESM
@@ -1235,6 +1258,12 @@ func (r *resolutionState) loadModuleFromNearestNodeModulesDirectoryWorker(ext ex
 }
 
 func (r *resolutionState) loadModuleFromImmediateNodeModulesDirectory(extensions extensions, directory tspath.RootedDirectoryPath, typesScopeOnly bool) *resolved {
+	// Silent defense in depth for callers that bypass
+	// loadModuleFromNearestNodeModulesDirectory (e.g. typings ATA).
+	if moduleNameLooksLikeAbsoluteURI(r.name) {
+		return continueSearching()
+	}
+
 	nodeModulesFolder := directory.ResolveDirectory("node_modules")
 	if !r.resolver.fs.DirectoryExists(nodeModulesFolder) {
 		if r.tracer != nil {
