@@ -1,17 +1,5 @@
 adjacent.tsx(1,18): error TS2657: JSX expressions must have one parent element.
 adjacent.tsx(2,19): error TS2657: JSX expressions must have one parent element.
-inline.jsx(1,9): error TS1005: ';' expected.
-inline.jsx(1,10): error TS2364: The left-hand side of an assignment expression must be a variable or a property access.
-inline.jsx(2,21): error TS1005: ';' expected.
-inline.jsx(3,6): error TS1005: ';' expected.
-multiline.tsx(8,19): error TS2657: JSX expressions must have one parent element.
-multiline.tsx(8,27): error TS2339: Property 'number' does not exist on type 'JSX.IntrinsicElements'.
-multiline.tsx(8,28): error TS17008: JSX element 'number' has no corresponding closing tag.
-multiline.tsx(10,5): error TS1109: Expression expected.
-multiline.tsx(10,21): error TS2339: Property 'other' does not exist on type 'JSX.IntrinsicElements'.
-multiline.tsx(10,28): error TS1003: Identifier expected.
-multiline.tsx(11,1): error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
-multiline.tsx(16,1): error TS1005: '</' expected.
 
 
 ==== globals.d.ts (0 errors) ====
@@ -25,7 +13,7 @@ multiline.tsx(16,1): error TS1005: '</' expected.
         }
     }
     
-==== multiline.tsx (8 errors) ====
+==== multiline.tsx (0 errors) ====
     let key = 0;
     const assigned = <item />
         [key] = [1];
@@ -34,50 +22,18 @@ multiline.tsx(16,1): error TS1005: '</' expected.
     const tagged = <></>
         `text`;
     const typedCall = <item /><number>(1);
-                      ~~~~~~~~~~~~~~~~~~~~
-                              ~~~~~~~~
-!!! error TS2339: Property 'number' does not exist on type 'JSX.IntrinsicElements'.
-                               ~~~~~~
-!!! error TS17008: JSX element 'number' has no corresponding closing tag.
     function precedes(other: JSX.Element) {
-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         return <item /> < other;
-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ~~~~~~
-!!! error TS1109: Expression expected.
-                        ~~~~~~~
-!!! error TS2339: Property 'other' does not exist on type 'JSX.IntrinsicElements'.
-                               ~
-!!! error TS1003: Identifier expected.
     }
-    ~
-    ~
-!!! error TS1381: Unexpected token. Did you mean `{'}'}` or `&rbrace;`?
     class Derived extends <item />.Base {}
-    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    
     
     <item />;
-    ~~~~~~~~~
     [key] = [2];
-    ~~~~~~~~~~~~
     
-    
-!!! error TS2657: JSX expressions must have one parent element.
-    
-!!! error TS1005: '</' expected.
-==== inline.jsx (4 errors) ====
+==== inline.jsx (0 errors) ====
     <item />[0] = [1];
-            ~
-!!! error TS1005: ';' expected.
-             ~
-!!! error TS2364: The left-hand side of an assignment expression must be a variable or a property access.
     typeof <item></item>(1);
-                        ~
-!!! error TS1005: ';' expected.
     <></>`text`;
-         ~~~~~~
-!!! error TS1005: ';' expected.
     
 ==== adjacent.tsx (2 errors) ====
     const callLike = <item /><item>(text)</item>;

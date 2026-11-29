@@ -43,32 +43,22 @@ const multiline = <item /><item>
 //// [multiline.js]
 "use strict";
 let key = 0;
-const assigned = React.createElement("item", null);
-[key] = [1];
-const called = React.createElement("item", null);
-(1);
-const tagged = React.createElement(React.Fragment, null);
-`text`;
-const typedCall = (React.createElement("item", null), React.createElement("number", null,
-    "(1); function precedes(other: JSX.Element) ",
-,
-    "return ",
-    React.createElement("item", null),
-    " ",
-    React.createElement("other", null),
-    "; } class Derived extends ",
-    React.createElement("item", null),
-    ".Base ",
-    React.createElement("item", null),
-    "; [key] = [2];"));
+const assigned = React.createElement("item", null)[key] = [1];
+const called = React.createElement("item", null)(1);
+const tagged = React.createElement(React.Fragment, null) `text`;
+const typedCall = React.createElement("item", null)(1);
+function precedes(other) {
+    return React.createElement("item", null) < other;
+}
+class Derived extends React.createElement("item", null).Base {
+}
+React.createElement("item", null);
+[key] = [2];
 //// [inline.js]
 "use strict";
-React.createElement("item", null);
-[0] = [1];
-typeof React.createElement("item", null);
-(1);
-React.createElement(React.Fragment, null);
-`text`;
+React.createElement("item", null)[0] = [1];
+typeof React.createElement("item", null)(1);
+React.createElement(React.Fragment, null) `text`;
 //// [adjacent.js]
 "use strict";
 const callLike = (React.createElement("item", null), React.createElement("item", null, "(text)"));
