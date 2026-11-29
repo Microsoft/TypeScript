@@ -43,13 +43,13 @@ func newURIProbeFixture(t *testing.T) (*uriProbeFS, *resolutionTestInputs, *core
 	base := vfstest.FromMap(map[string]string{
 		"/project/main.ts": "",
 		"/project/node_modules/@types/node/package.json": `{"name":"@types/node","version":"1.0.0","types":"index.d.ts"}`,
-		"/project/node_modules/@types/node/index.d.ts":    "declare module \"fs\" {}\ndeclare module \"node:fs\" { export * from \"fs\"; }\n",
-		"/project/node_modules/@types/node/fs.d.ts":       "export const chmod: number;",
+		"/project/node_modules/@types/node/index.d.ts":   "declare module \"fs\" {}\ndeclare module \"node:fs\" { export * from \"fs\"; }\n",
+		"/project/node_modules/@types/node/fs.d.ts":      "export const chmod: number;",
 		// Linux-style colon package that must NOT be used for node: resolution.
-		"/project/node_modules/node:fs/package.json": `{"name":"node:fs","types":"index.d.ts"}`,
-		"/project/node_modules/node:fs/index.d.ts":   "export const fromDisk: number;",
+		"/project/node_modules/node:fs/package.json":     `{"name":"node:fs","types":"index.d.ts"}`,
+		"/project/node_modules/node:fs/index.d.ts":       "export const fromDisk: number;",
 		"/typings/node_modules/@types/node/package.json": `{"name":"@types/node","version":"1.0.0","types":"index.d.ts"}`,
-		"/typings/node_modules/@types/node/index.d.ts":    "declare module \"fs\" {}\ndeclare module \"node:fs\" { export * from \"fs\"; }\n",
+		"/typings/node_modules/@types/node/index.d.ts":   "declare module \"fs\" {}\ndeclare module \"node:fs\" { export * from \"fs\"; }\n",
 	}, tspath.CaseSensitive)
 	fs := &uriProbeFS{FS: base}
 	host := &resolutionTestInputs{fs: fs, cwd: "/project"}
@@ -158,6 +158,38 @@ func TestNodeColonModuleSkipsNodeModulesProbes(t *testing.T) {
 			t.Fatalf("expected absolute-URI skip trace, got %#v", traces)
 		}
 		assertNoURIProbes(t, fs)
+	})
+
+	t.Run("ResolveTypeReferenceDirectiveRelativeWithColon", func(t *testing.T) {
+		t.Parallel()
+		base := vfstest.FromMap(map[string]string{
+			"/project/main.ts":             "",
+			"/project/foo:bar.d.ts":        "export const fromRelative: number;",
+			"/types/disk:pkg/index.d.ts":   "export const fromDiskRoot: number;",
+			"/types/disk:pkg/package.json": `{"name":"disk:pkg","types":"index.d.ts"}`,
+		}, tspath.CaseSensitive)
+		host := &resolutionTestInputs{fs: base, cwd: "/project"}
+		opts := &core.CompilerOptions{
+			ModuleResolution: core.ModuleResolutionKindNodeNext,
+			Module:           core.ModuleKindNodeNext,
+		}
+		resolver := NewResolver(ResolverOptions{Host: host, CompilerOptions: opts})
+
+		relative, _ := resolver.ResolveTypeReferenceDirective("./foo:bar", "/project/main.ts", core.ResolutionModeNone, nil)
+		if !relative.IsResolved() {
+			t.Fatal("expected relative type reference with colon to resolve from disk")
+		}
+		if relative.ResolvedFileName.AsString() != "/project/foo:bar.d.ts" {
+			t.Fatalf("unexpected relative resolution: %q", relative.ResolvedFileName)
+		}
+
+		rooted, _ := resolver.ResolveTypeReferenceDirective("/types/disk:pkg", "/project/main.ts", core.ResolutionModeNone, nil)
+		if !rooted.IsResolved() {
+			t.Fatal("expected rooted disk-path type reference with colon to resolve")
+		}
+		if rooted.ResolvedFileName.AsString() != "/types/disk:pkg/index.d.ts" {
+			t.Fatalf("unexpected rooted resolution: %q", rooted.ResolvedFileName)
+		}
 	})
 
 	t.Run("UnprefixedFsStillSearchesNodeModules", func(t *testing.T) {

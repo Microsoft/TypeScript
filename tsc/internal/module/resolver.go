@@ -625,7 +625,9 @@ func (r *tracer) traceTypeReferenceDirectiveResult(typeReferenceDirectiveName st
 
 func (r *resolutionState) resolveTypeReferenceDirective(typeRoots []tspath.RootedDirectoryPath, fromConfig bool, fromInferredTypesContainingFile bool) *ResolvedTypeReferenceDirective {
 	// URI-like names are never type packages on disk (e.g. node:fs under @types).
-	if moduleNameLooksLikeAbsoluteURI(r.name) {
+	// Match resolveNodeLikeWorker: leave relative / rooted disk paths alone so
+	// names like C:/types/foo.d.ts and ./foo:bar.d.ts still resolve from disk.
+	if !tspath.IsExternalModuleNameRelative(r.name) && moduleNameLooksLikeAbsoluteURI(r.name) {
 		if r.tracer != nil {
 			r.tracer.write(diagnostics.Skipping_module_0_that_looks_like_an_absolute_URI_target_file_types_Colon_1, r.name, extensionsDeclaration.String())
 		}
