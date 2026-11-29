@@ -2369,6 +2369,54 @@ func (c *Checker) templateLiteralTypesDefinitelyUnrelated(source *TemplateLitera
 	return sourceStart[:startLen] != targetStart[:startLen] || sourceEnd[len(sourceEnd)-endLen:] != targetEnd[len(targetEnd)-endLen:]
 }
 
+// isDefinitelyNotRelatedToTemplateLiteral reports whether source cannot be related to the
+// template literal type target, using only the literal text spans of both types. It must
+// return true only when isTypeMatchedByTemplateLiteralType(source, target) would return false
+// and no other branch of the relation could succeed.
+func (c *Checker) isDefinitelyNotRelatedToTemplateLiteral(source *Type, target *TemplateLiteralType, relation *Relation) bool {
+	targetTexts := target.texts
+	last := len(targetTexts) - 1
+	targetStart := targetTexts[0]
+	targetEnd := targetTexts[last]
+	switch {
+	case source.flags&TypeFlagsStringLiteral != 0:
+		value := getStringLiteralValue(source)
+		if len(value) < len(targetStart)+len(targetEnd) || !strings.HasPrefix(value, targetStart) || !strings.HasSuffix(value, targetEnd) {
+			return true
+		}
+		// Each non-empty middle text span of the target must occur, in order, in the
+		// remaining source text.
+		middle := value[len(targetStart) : len(value)-len(targetEnd)]
+		pos := 0
+		for _, delim := range targetTexts[1:last] {
+			if len(delim) > 0 {
+				d := strings.Index(middle[pos:], delim)
+				if d < 0 {
+					return true
+				}
+				pos += d + len(delim)
+			}
+		}
+		return false
+	case source.flags&TypeFlagsTemplateLiteral != 0:
+		s := source.AsTemplateLiteralType()
+		if relation == c.comparableRelation {
+			return c.templateLiteralTypesDefinitelyUnrelated(s, target)
+		}
+		sourceStart := s.texts[0]
+		sourceEnd := s.texts[len(s.texts)-1]
+		if strings.HasPrefix(sourceStart, targetStart) && strings.HasSuffix(sourceEnd, targetEnd) {
+			return false
+		}
+		// Only reject concrete sources; placeholders that are type variables or other
+		// instantiable types can relate through other paths.
+		return core.Every(s.types, func(t *Type) bool {
+			return t.flags&TypeFlagsPrimitive != 0 && t.flags&TypeFlagsInstantiable == 0
+		})
+	}
+	return false
+}
+
 func (c *Checker) isTypeMatchedByTemplateLiteralType(source *Type, target *TemplateLiteralType, compareTypes TypeComparer) bool {
 	inferences := c.inferTypesFromTemplateLiteralType(source, target, compareTypes)
 	if inferences != nil {
@@ -2650,6 +2698,14 @@ func (r *Relater) isRelatedToEx(originalSource *Type, originalTarget *Type, recu
 		}
 		if reportErrors {
 			r.reportErrorResults(originalSource, originalTarget, originalSource, originalTarget, headMessage)
+		}
+		return TernaryFalse
+	}
+	if originalTarget.flags&TypeFlagsTemplateLiteral != 0 && r.relation != r.c.identityRelation &&
+		r.c.isDefinitelyNotRelatedToTemplateLiteral(originalSource, originalTarget.AsTemplateLiteralType(), r.relation) {
+		if reportErrors {
+			source := r.c.getNormalizedType(originalSource, false /*writing*/)
+			r.reportErrorResults(originalSource, originalTarget, source, originalTarget, headMessage)
 		}
 		return TernaryFalse
 	}
