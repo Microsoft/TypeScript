@@ -746,7 +746,7 @@ func (p *Parser) parseDelimitedList(kind ParsingContext, parseElement func(p *Pa
 				p.nextToken()
 			}
 			if startPos == p.nodePos() {
-				// What we're parsing isn't actually remotely recognizable as a element and we've consumed no tokens whatsoever
+				// What we're parsing isn't actually remotely recognizable as an element and we've consumed no tokens whatsoever
 				// Consume a token to advance the parser in some way and avoid an infinite loop
 				// This can happen when we're speculatively parsing parenthesized expressions which we think may be arrow functions,
 				// or when a modifier keyword which is disallowed as a parameter name (ie, `static` in strict mode) is supplied
