@@ -1,6 +1,6 @@
 // @target: ES5, ES2015
 // @sourcemap: true
-var endsWithlineSeparator = 10;  var endsWithParagraphSeparator = 10;  var endsWithNextLine = 1;var endsWithLineFeed = 1;
+var endsWithlineSeparator = 10;  var endsWithParagraphSeparator = 10;  var endsWithNbspChar = 1; var endsWithLineFeed = 1;
 var endsWithCarriageReturnLineFeed = 1;
 var endsWithCarriageReturn = 1;
 var endsWithLineFeedCarriageReturn = 1;

@@ -50,7 +50,7 @@ sourceFile:sourceMap-LineBreaks.ts
 5 >Emitted(3, 36) Source(2, 36) + SourceIndex(0)
 6 >Emitted(3, 37) Source(2, 37) + SourceIndex(0)
 ---
->>>var endsWithNextLine = 1;
+>>>var endsWithNbspChar = 1;
 1 >
 2 >^^^^
 3 >    ^^^^^^^^^^^^^^^^
@@ -60,7 +60,7 @@ sourceFile:sourceMap-LineBreaks.ts
 7 >                         ^->
 1 >    >
 2 >var 
-3 >    endsWithNextLine
+3 >    endsWithNbspChar
 4 >                     = 
 5 >                       1
 6 >                        ;
@@ -79,7 +79,7 @@ sourceFile:sourceMap-LineBreaks.ts
 5 >                       ^
 6 >                        ^
 7 >                         ^^^^^^^^^^^^^^^->
-1->
+1-> 
 2 >var 
 3 >    endsWithLineFeed
 4 >                     = 

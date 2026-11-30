@@ -9,8 +9,8 @@ var endsWithParagraphSeparator = 10;
 >endsWithParagraphSeparator : number
 >10 : 10
 
-var endsWithNextLine = 1;var endsWithLineFeed = 1;
->endsWithNextLine : number
+var endsWithNbspChar = 1; var endsWithLineFeed = 1;
+>endsWithNbspChar : number
 >1 : 1
 >endsWithLineFeed : number
 >1 : 1

@@ -1,0 +1,29 @@
+separators.js(1,4): error TS1127: Invalid character.
+separators.js(2,4): error TS1127: Invalid character.
+separators.ts(1,4): error TS1127: Invalid character.
+separators.ts(2,4): error TS1127: Invalid character.
+
+
+==== separators.ts (2 errors) ====
+    varnelTs; // U+0085
+       ~
+!!! error TS1127: Invalid character.
+    var​zwspTs; // U+200B
+       ~
+!!! error TS1127: Invalid character.
+    var hairSpaceTs; // U+200A
+    var﻿bomTs; // U+FEFF
+    // U+2028 ends this comment var lsTs = 1;
+    lsTs;
+    
+==== separators.js (2 errors) ====
+    varnelJs; // U+0085
+       ~
+!!! error TS1127: Invalid character.
+    var​zwspJs; // U+200B
+       ~
+!!! error TS1127: Invalid character.
+    var nbspJs; // U+00A0
+    // U+2029 ends this comment var psJs = 1;
+    psJs;
+    

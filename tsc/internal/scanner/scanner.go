@@ -528,6 +528,11 @@ func (s *Scanner) scanASCIIWhile(pred func(byte) bool) {
 	s.pos += i
 }
 
+// ECMAScript WhiteSpace excludes NEXT LINE and ZERO WIDTH SPACE.
+func isSourceWhiteSpaceSingleLine(ch rune) bool {
+	return ch != 0x0085 && ch != 0x200B && stringutil.IsWhiteSpaceSingleLine(ch)
+}
+
 func (s *Scanner) Scan() ast.Kind {
 	s.fullStartPos = s.pos
 	s.tokenFlags = ast.TokenFlagsNone
@@ -543,7 +548,7 @@ func (s *Scanner) Scan() ast.Kind {
 			}
 			for {
 				ch, size := s.charAndSize()
-				if !stringutil.IsWhiteSpaceSingleLine(ch) {
+				if !isSourceWhiteSpaceSingleLine(ch) {
 					break
 				}
 				s.pos += size
@@ -989,18 +994,16 @@ func (s *Scanner) Scan() ast.Kind {
 				s.token = ast.KindNonTextFileMarkerTrivia
 				break
 			}
-			if stringutil.IsWhiteSpaceSingleLine(ch) {
+			if isSourceWhiteSpaceSingleLine(ch) {
 				s.pos += size
 
-				// If we get here and it's not 0x0085 (nextLine), then we're handling non-ASCII whitespace.
-				// Handle skipTrivia like we do in the space case above.
-				if ch == 0x0085 || s.skipTrivia {
+				if s.skipTrivia {
 					continue
 				}
 
 				for {
 					ch, size = s.charAndSize()
-					if !stringutil.IsWhiteSpaceSingleLine(ch) {
+					if !isSourceWhiteSpaceSingleLine(ch) {
 						break
 					}
 					s.pos += size
@@ -2441,7 +2444,7 @@ func SkipTriviaEx(text string, pos int, options *SkipTriviaOptions) int {
 				continue
 			}
 		default:
-			if ch > rune(maxAsciiCharacter) && stringutil.IsWhiteSpaceLike(ch) {
+			if ch > rune(maxAsciiCharacter) && (isSourceWhiteSpaceSingleLine(ch) || stringutil.IsLineBreak(ch)) {
 				pos += size
 				continue
 			}
@@ -2980,7 +2983,7 @@ func iterateCommentRanges(f *ast.NodeFactory, text string, pos int, trailing boo
 				}
 				break scan
 			default:
-				if ch > unicode.MaxASCII && stringutil.IsWhiteSpaceLike(ch) {
+				if ch > unicode.MaxASCII && (isSourceWhiteSpaceSingleLine(ch) || stringutil.IsLineBreak(ch)) {
 					if hasPendingCommentRange && stringutil.IsLineBreak(ch) {
 						pendingHasTrailingNewLine = true
 					}

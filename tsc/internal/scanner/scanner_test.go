@@ -24,6 +24,51 @@ func TestScanStringPreservesLoneSurrogates(t *testing.T) {
 		"🦀")
 }
 
+func TestScanInvalidUnicodeWhitespaceAfterTrivia(t *testing.T) {
+	t.Parallel()
+
+	for name, separator := range map[string]string{"U+0085": "\u0085", "U+200B": "\u200B"} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := NewScanner()
+			s.SetSkipTrivia(false)
+			s.SetText("var " + separator + "x")
+
+			var errors int
+			s.SetOnError(func(message *diagnostics.Message, start, length int, args ...any) {
+				errors++
+				assert.Equal(t, message.Code(), diagnostics.Invalid_character.Code())
+				assert.Equal(t, start, len("var "))
+				assert.Equal(t, length, len(separator))
+			})
+
+			assert.Equal(t, s.Scan(), ast.KindVarKeyword)
+			assert.Equal(t, s.Scan(), ast.KindWhitespaceTrivia)
+			assert.Equal(t, s.Scan(), ast.KindUnknown)
+			assert.Equal(t, errors, 1)
+			assert.Equal(t, s.Scan(), ast.KindIdentifier)
+			assert.Equal(t, SkipTrivia(" "+separator+"x", 0), 1)
+		})
+	}
+}
+
+func TestScanECMAScriptWhitespaceAndLineTerminators(t *testing.T) {
+	t.Parallel()
+
+	s := NewScanner()
+	s.SetText("var \t\v\f\u00a0\u200a\ufeffx")
+	assert.Equal(t, s.Scan(), ast.KindVarKeyword)
+	assert.Equal(t, s.Scan(), ast.KindIdentifier)
+	assert.Assert(t, !s.HasPrecedingLineBreak())
+
+	for _, lineTerminator := range []string{"\r", "\n", "\r\n", "\u2028", "\u2029"} {
+		s.SetText("var" + lineTerminator + "x")
+		assert.Equal(t, s.Scan(), ast.KindVarKeyword)
+		assert.Equal(t, s.Scan(), ast.KindIdentifier)
+		assert.Assert(t, s.HasPrecedingLineBreak(), "%q", lineTerminator)
+	}
+}
+
 func TestNormalizeJSDocTypeSourceText(t *testing.T) {
 	t.Parallel()
 
