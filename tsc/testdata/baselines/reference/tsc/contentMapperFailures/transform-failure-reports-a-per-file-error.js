@@ -18,7 +18,7 @@ import "./app.vue";
     ]
 }
 
-tsgo --runExternalCode
+tsc --runExternalCode
 ExitStatus:: DiagnosticsPresent_OutputsGenerated
 Output::
 [96mapp.vue[0m:[93m1[0m:[93m1[0m - [91merror[0m[90m TS18069: [0mThe content mapper 'fail' failed to transform this file.
@@ -30,7 +30,7 @@ Output::
 
 Found 1 error in app.vue[90m:1[0m
 
-//// [/home/src/tslibs/TS/Lib/lib.es2025.full.d.ts] *Lib*
+//// [/home/src/tslibs/TS/Lib/lib.es2026.full.d.ts] *Lib*
 /// <reference no-default-lib="true"/>
 interface Boolean {}
 interface Function {}

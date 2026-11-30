@@ -1,35 +1,65 @@
 // ast.ts — Hand-written AST type definitions
 // Generated types are in ast.generated.ts
 
-import type { DiagnosticDirectivePolicy } from "#enums/diagnosticDirectivePolicy";
-import type { InternalSymbolName } from "#enums/internalSymbolName";
-import type { LanguageVariant } from "#enums/languageVariant";
-import type { NodeFlags } from "#enums/nodeFlags";
-import type { ScriptKind } from "#enums/scriptKind";
-import { SyntaxKind } from "#enums/syntaxKind";
+import type { DiagnosticDirectivePolicy } from "../../enums/diagnosticDirectivePolicy.js";
+import type { InternalSymbolName } from "../../enums/internalSymbolName.js";
+import type { LanguageVariant } from "../../enums/languageVariant.js";
+import type { NodeFlags } from "../../enums/nodeFlags.js";
+import type { ScriptKind } from "../../enums/scriptKind.js";
+import { SyntaxKind } from "../../enums/syntaxKind.js";
 import type {
+    ArrowFunction,
     AssertionExpression,
     BindingElement,
+    BindingPattern,
+    CallExpression,
     CaseClause,
+    ClassDeclaration,
+    ClassExpression,
     ComputedPropertyName,
+    ConstructorDeclaration,
+    ConstructorTypeNode,
     Decorator,
-    DefaultClause,
     DoStatement,
+    ElementAccessExpression,
     EndOfFile,
     EntityName,
+    EnumDeclaration,
     EnumMember,
+    ExportAssignment,
+    ExportDeclaration,
+    ExportSpecifier,
     Expression,
     ExpressionStatement,
     ForInStatement,
     ForOfStatement,
     ForStatement,
+    FunctionDeclaration,
+    FunctionExpression,
+    GetAccessorDeclaration,
     Identifier,
     IfStatement,
+    ImportClause,
+    ImportDeclaration,
+    ImportEqualsDeclaration,
+    ImportSpecifier,
+    IndexSignatureDeclaration,
+    InterfaceDeclaration,
+    JSDoc,
     JsxAttribute,
     JsxExpression,
     JsxSpreadAttribute,
     KeywordSyntaxKind,
+    MethodDeclaration,
+    MethodSignatureDeclaration,
+    Modifier,
     ModifierSyntaxKind,
+    ModuleDeclaration,
+    NamedExports,
+    NamedImports,
+    NamespaceExport,
+    NamespaceImport,
+    NonNullExpression,
     ParameterDeclaration,
     PropertyAccessExpression,
     PropertyAssignment,
@@ -38,6 +68,7 @@ import type {
     PunctuationSyntaxKind,
     ReturnStatement,
     SatisfiesExpression,
+    SetAccessorDeclaration,
     ShorthandPropertyAssignment,
     SpreadAssignment,
     Statement,
@@ -46,20 +77,163 @@ import type {
     ThisExpression,
     ThrowStatement,
     Token,
+    TypeAliasDeclaration,
+    TypeParameterDeclaration,
     VariableDeclaration,
+    VariableStatement,
     WhileStatement,
     WithStatement,
 } from "./ast.generated.ts";
 import type { SpanMap } from "./spanMap.ts";
 
-export { SyntaxKind } from "#enums/syntaxKind";
-export { TokenFlags } from "#enums/tokenFlags";
+export { SyntaxKind } from "../../enums/syntaxKind.js";
+export { TokenFlags } from "../../enums/tokenFlags.js";
 
 export * from "./ast.generated.ts";
+export * as factory from "./factory.generated.ts";
+
+export type CanHaveDecorators =
+    | ParameterDeclaration
+    | PropertyDeclaration
+    | MethodDeclaration
+    | GetAccessorDeclaration
+    | SetAccessorDeclaration
+    | ClassExpression
+    | ClassDeclaration;
+
+export type CanHaveModifiers =
+    | TypeParameterDeclaration
+    | ParameterDeclaration
+    | PropertySignatureDeclaration
+    | PropertyDeclaration
+    | MethodSignatureDeclaration
+    | MethodDeclaration
+    | ConstructorDeclaration
+    | GetAccessorDeclaration
+    | SetAccessorDeclaration
+    | IndexSignatureDeclaration
+    | ConstructorTypeNode
+    | FunctionExpression
+    | ArrowFunction
+    | ClassExpression
+    | VariableStatement
+    | FunctionDeclaration
+    | ClassDeclaration
+    | InterfaceDeclaration
+    | TypeAliasDeclaration
+    | EnumDeclaration
+    | ModuleDeclaration
+    | ImportEqualsDeclaration
+    | ImportDeclaration
+    | (Omit<ImportDeclaration, "kind"> & { readonly kind: SyntaxKind.JSImportDeclaration; })
+    | ExportAssignment
+    | ExportDeclaration;
+
+declare const autoAccessorBrand: unique symbol;
+export interface AutoAccessorPropertyDeclaration extends PropertyDeclaration {
+    readonly [autoAccessorBrand]: void;
+}
+
+declare const optionalChainBrand: unique symbol;
+export interface CallChain extends CallExpression {
+    readonly [optionalChainBrand]: void;
+}
+
+export interface ElementAccessChain extends ElementAccessExpression {
+    readonly [optionalChainBrand]: void;
+}
+
+declare const emptyBindingPatternBrand: unique symbol;
+export type EmptyBindingPattern = BindingPattern & { readonly [emptyBindingPatternBrand]: void; };
+
+export interface NonNullChain extends NonNullExpression {
+    readonly [optionalChainBrand]: void;
+}
+
+export interface PropertyAccessChain extends PropertyAccessExpression {
+    readonly [optionalChainBrand]: void;
+}
+
+export type OptionalChain = PropertyAccessChain | ElementAccessChain | CallChain | NonNullChain;
+
+declare const parameterPropertyBrand: unique symbol;
+export interface ParameterPropertyDeclaration extends ParameterDeclaration {
+    readonly [parameterPropertyBrand]: void;
+}
+
+export type TypeOnlyImportDeclaration =
+    | ImportClause & { readonly phaseModifier: SyntaxKind.TypeKeyword; }
+    | ImportEqualsDeclaration & { readonly isTypeOnly: true; }
+    | NamespaceImport & { readonly parent: ImportClause & { readonly phaseModifier: SyntaxKind.TypeKeyword; }; }
+    | ImportSpecifier
+        & (
+            | { readonly isTypeOnly: true; }
+            | { readonly parent: NamedImports & { readonly parent: ImportClause & { readonly phaseModifier: SyntaxKind.TypeKeyword; }; }; }
+        );
+
+export type TypeOnlyExportDeclaration =
+    | ExportSpecifier
+        & (
+            | { readonly isTypeOnly: true; }
+            | { readonly parent: NamedExports & { readonly parent: ExportDeclaration & { readonly isTypeOnly: true; }; }; }
+        )
+    | ExportDeclaration & { readonly isTypeOnly: true; readonly moduleSpecifier: Expression; readonly exportClause?: undefined; }
+    | NamespaceExport & { readonly parent: ExportDeclaration & { readonly isTypeOnly: true; }; };
+
+export type TypeOnlyAliasDeclaration = TypeOnlyImportDeclaration | TypeOnlyExportDeclaration;
 
 // ── Core types ──
 
-export type Path = string & { __pathBrand: any; };
+declare const rootedPathBrand: unique symbol;
+declare const rootedFilePathBrand: unique symbol;
+declare const rootedDirectoryPathBrand: unique symbol;
+declare const pathKeyBrand: unique symbol;
+
+/**
+ * A rooted, slash-normalized, lexically normalized path that may represent
+ * either a file or a directory. It preserves path casing.
+ *
+ * Rooted path types and canonical path keys are related as follows:
+ *
+ * ```text
+ *                        RootedFilePath
+ *                       /
+ * string --> RootedPath
+ *                       \
+ *                        RootedDirectoryPath
+ *
+ * RootedPath + CaseSensitivity --> PathKey
+ * ```
+ *
+ * Use `toRootedPath`, `toRootedFilePath`, or `toRootedDirectoryPath` for a
+ * path that may be relative and needs resolution against a current directory.
+ * Use `rootedPathFromNormalized` only when the input is already rooted and
+ * normalized. Use `pathKey` only when a canonical key is needed for a
+ * comparison, set, or map lookup.
+ */
+export type RootedPath = string & { readonly [rootedPathBrand]: void; };
+
+/**
+ * A {@link RootedPath} intended to be used as a file path. It does not assert
+ * that the path exists or is a file on a filesystem.
+ */
+export type RootedFilePath = RootedPath & { readonly [rootedFilePathBrand]: void; };
+
+/**
+ * A {@link RootedPath} intended to be used as a directory path. It does not
+ * assert that the path exists or is a directory on a filesystem, and does not
+ * guarantee a trailing directory separator.
+ */
+export type RootedDirectoryPath = RootedPath & { readonly [rootedDirectoryPathBrand]: void; };
+
+/**
+ * A canonical key for a rooted, normalized path under a caller-selected
+ * `CaseSensitivity`. Keys are comparable only when they use the same
+ * `CaseSensitivity`. A `PathKey` is for comparison and lookup, and must not be
+ * used as a {@link RootedPath} because canonicalization may have changed its
+ * casing. It does not assert that the path exists.
+ */
+export type PathKey = string & { readonly [pathKeyBrand]: void; };
 
 /**
  * The escaped form of a symbol/identifier name. Internal compiler names are
@@ -89,7 +263,7 @@ export interface Node extends ReadonlyTextRange {
     readonly kind: SyntaxKind;
     readonly flags: NodeFlags;
     readonly parent: Node;
-    readonly jsDoc?: readonly Node[] | undefined;
+    readonly jsDoc?: readonly JSDoc[] | undefined;
     childrenIter<TNext = void>(): Generator<Node, TNext | undefined, TNext>;
     forEachChild<T>(visitor: (node: Node) => T, visitArray?: (nodes: NodeArray<Node>) => T): T | undefined;
     getSourceFile(): SourceFile;
@@ -106,6 +280,8 @@ export interface Node extends ReadonlyTextRange {
     getChildren(sourceFile?: SourceFile): readonly Node[];
     getFirstToken(sourceFile?: SourceFile): Node | undefined;
     getLastToken(sourceFile?: SourceFile): Node | undefined;
+    /** Gets syntactic modifiers without decorators, or `undefined` if there are none. */
+    getModifiers(): readonly Modifier[] | undefined;
 }
 
 export interface FileReference extends TextRange {
@@ -138,15 +314,15 @@ export interface SourceFile extends Node {
     /** Identity of the content mapper that produced this source file. */
     readonly contentMapper?: string;
     /** Filename used to determine the syntax and module semantics of the transformed content. */
-    readonly virtualFileName?: string;
+    readonly virtualFileName?: RootedFilePath;
     /** Framework-specific diagnostic directives applied to the transformed content. */
     readonly diagnosticDirectives?: readonly MappedDiagnosticDirective[];
     /** Compiler-assigned filenames of supplemental outputs associated with this canonical source file. */
-    readonly supplementalSourceFileNames?: readonly string[];
+    readonly supplementalSourceFileNames?: readonly RootedFilePath[];
     /** Canonical source filename associated with this supplemental output, if this is supplemental. */
-    readonly canonicalSourceFileName?: string;
-    readonly fileName: string;
-    readonly path: Path;
+    readonly canonicalSourceFileName?: RootedFilePath;
+    readonly fileName: RootedFilePath;
+    readonly path: PathKey;
     readonly languageVariant: LanguageVariant;
     readonly scriptKind: ScriptKind;
     readonly isDeclarationFile: boolean;
@@ -215,7 +391,6 @@ export type HasExpression =
     | WithStatement
     | SwitchStatement
     | CaseClause
-    | DefaultClause
     | ThrowStatement
     | AssertionExpression
     | TemplateSpan

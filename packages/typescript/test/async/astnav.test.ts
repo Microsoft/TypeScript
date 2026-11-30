@@ -1,19 +1,18 @@
-import { API } from "@typescript/typescript/unstable/async"; // @sync-skip
+import { API } from "@typescript/typescript/async"; // @sync-skip
 // @sync-only-start
-// import { API } from "@typescript/typescript/unstable/sync";
+// import { API } from "@typescript/typescript/sync";
 // @sync-only-end
+import type {
+    Node,
+    SourceFile,
+} from "@typescript/typescript/ast";
 import {
     findNextToken,
     findPrecedingToken,
     formatSyntaxKind,
     getTokenAtPosition,
     getTouchingPropertyName,
-} from "@typescript/typescript/unstable/ast";
-import type {
-    Node,
-    SourceFile,
-} from "@typescript/typescript/unstable/ast";
-import { createVirtualFileSystem } from "@typescript/typescript/unstable/fs";
+} from "@typescript/typescript/ast";
 import assert from "node:assert";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -24,7 +23,10 @@ import {
     test,
 } from "node:test";
 import { fileURLToPath } from "node:url";
-import { areTestsFiltered } from "../testUtils.ts";
+import {
+    areTestsFiltered,
+    createVirtualFileSystem,
+} from "../testUtils.ts";
 
 // ---------------------------------------------------------------------------
 // Go JSON baseline format
@@ -69,7 +71,7 @@ function toTokenInfo(node: Node): { kind: string; pos: number; end: number; } {
 // Test configuration
 // ---------------------------------------------------------------------------
 
-const repoRoot = resolve(import.meta.dirname!, "..", "..", "..", "..");
+const repoRoot = resolve(import.meta.dirname, "..", "..", "..", "..");
 const testFile = resolve(repoRoot, "tsc/testdata/fixtures/services/mapCode.ts");
 const baselineDir = resolve(repoRoot, "tsc/testdata/baselines/reference/astnav");
 
@@ -104,7 +106,7 @@ describe("astnav", { concurrency: areTestsFiltered() }, () => {
             }),
         });
 
-        const snapshot = await api.createSnapshot({ openProject: "/tsconfig.json" });
+        const snapshot = await api.createSnapshot({ openProjects: ["/tsconfig.json"] });
         const project = snapshot.getConfiguredProject("/tsconfig.json")!;
         const sf = await project.program.getSourceFile("/src/testFile.ts");
         assert.ok(sf, "Failed to get source file from API");

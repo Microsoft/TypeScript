@@ -36,7 +36,7 @@ import "./g.vue";
     ]
 }
 
-tsgo --runExternalCode --singleThreaded
+tsc --runExternalCode --singleThreaded
 ExitStatus:: DiagnosticsPresent_OutputsGenerated
 Output::
 [91merror[0m[90m TS18070: [0mThe content mapper 'fail' failed 5 times and will not be used.
@@ -80,7 +80,7 @@ Errors  Files
      1  f.vue[90m:1[0m
      1  g.vue[90m:1[0m
 
-//// [/home/src/tslibs/TS/Lib/lib.es2025.full.d.ts] *Lib*
+//// [/home/src/tslibs/TS/Lib/lib.es2026.full.d.ts] *Lib*
 /// <reference no-default-lib="true"/>
 interface Boolean {}
 interface Function {}

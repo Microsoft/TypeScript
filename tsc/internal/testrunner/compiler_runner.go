@@ -1,6 +1,7 @@
 package testrunner
 
 import (
+	"flag"
 	"fmt"
 	"math/rand/v2"
 	"os"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/internal/ast"
 	"github.com/microsoft/TypeScript/tsc/internal/checker"
+	"github.com/microsoft/TypeScript/tsc/internal/collections"
 	"github.com/microsoft/TypeScript/tsc/internal/core"
 	"github.com/microsoft/TypeScript/tsc/internal/repo"
 	"github.com/microsoft/TypeScript/tsc/internal/testutil"
@@ -31,7 +33,7 @@ var (
 )
 
 // Posix-style path to sources under test
-var srcFolder = "/.src"
+var srcFolder = tspath.RootedDirectoryPathFromNormalized("/.src")
 
 type CompilerTestType int
 
@@ -126,9 +128,13 @@ var skippedTests = []string{
 func (r *CompilerBaselineRunner) RunTests(t *testing.T) {
 	r.cleanUpLocal(t)
 	files := r.EnumerateTestFiles()
+	filter := compilerTestFileFilter(flag.Lookup("test.run").Value.String())
 
 	for _, filename := range files {
 		if slices.Contains(skippedTests, tspath.GetBaseFileName(filename)) {
+			continue
+		}
+		if !filter(tspath.GetBaseFileName(filename)) {
 			continue
 		}
 		r.runTest(t, filename)
@@ -143,37 +149,6 @@ func (r *CompilerBaselineRunner) cleanUpLocal(t *testing.T) {
 	if err != nil {
 		panic("Could not clean up local compiler tests: " + err.Error())
 	}
-}
-
-// Set of compiler options for which we allow variations to be specified in the test file,
-// for instance `// @strict: true, false`.
-var compilerVaryBy map[string]struct{} = getCompilerVaryByMap()
-
-func getCompilerVaryByMap() map[string]struct{} {
-	varyByOptions := append(
-		core.Map(core.Filter(tsoptions.OptionsDeclarations, func(option *tsoptions.CommandLineOption) bool {
-			return !option.IsCommandLineOnly &&
-				(option.Kind == tsoptions.CommandLineOptionTypeBoolean || option.Kind == tsoptions.CommandLineOptionTypeEnum) &&
-				(option.AffectsProgramStructure ||
-					option.AffectsEmit ||
-					option.AffectsModuleResolution ||
-					option.AffectsBindDiagnostics ||
-					option.AffectsSemanticDiagnostics ||
-					option.AffectsSourceFile ||
-					option.AffectsDeclarationPath ||
-					option.AffectsBuildInfo)
-		}), func(option *tsoptions.CommandLineOption) string {
-			return option.Name
-		}),
-		// explicit variations that do not match above conditions
-		"noEmit",
-		"isolatedModules",
-	)
-	varyByMap := make(map[string]struct{})
-	for _, option := range varyByOptions {
-		varyByMap[strings.ToLower(option)] = struct{}{}
-	}
-	return varyByMap
 }
 
 func (r *CompilerBaselineRunner) runTest(t *testing.T, filename string) {
@@ -192,8 +167,21 @@ func (r *CompilerBaselineRunner) runTest(t *testing.T, filename string) {
 	}
 }
 
+// When a program checks its files on several checkers, these tests can see different results depending on which
+// checker answers a query first.
+var concurrentSkippedTests = map[string]string{
+	"checkOrderCircularDefaults.ts":          "Circular default results depend on which checker resolves the cycle first.",
+	"checkOrderSpreadCycle.ts":               "Spread cycle results depend on which checker resolves the cycle first.",
+	"checkOrderStableInstantiationErrors.ts": "Instantiation limit errors depend on which checker instantiates first.",
+}
+
 func (r *CompilerBaselineRunner) runSingleConfigTest(t *testing.T, testName string, test *compilerFileBasedTest, config *harnessutil.NamedTestConfiguration) {
 	t.Parallel()
+	if !testutil.TestProgramIsSingleThreaded() {
+		if msg, ok := concurrentSkippedTests[tspath.GetBaseFileName(test.filename)]; ok {
+			t.Skipf("Skipping in concurrent mode: %s", msg)
+		}
+	}
 	defer testutil.RecoverAndFail(t, "Panic on compiler test "+test.filename)
 
 	payload := makeUnitsFromTest(test.content, test.filename)
@@ -212,6 +200,14 @@ func (r *CompilerBaselineRunner) runSingleConfigTest(t *testing.T, testName stri
 	compilerTest.verifyParentPointers(t)
 }
 
+// compilerTestVaryBy adds harness options that may vary to the compiler options
+// that may vary.
+var compilerTestVaryBy = func() *collections.Set[string] {
+	s := compilerVaryBy.Clone()
+	s.Add("checkorder")
+	return s
+}()
+
 type compilerFileBasedTest struct {
 	filename       string
 	content        string
@@ -219,12 +215,12 @@ type compilerFileBasedTest struct {
 }
 
 func getCompilerFileBasedTest(t *testing.T, filename string) *compilerFileBasedTest {
-	content, ok := osvfs.FS().ReadFile(filename)
+	content, ok := osvfs.FS().ReadFile(tspath.RootedFilePathFromNormalized(filename))
 	if !ok {
 		panic("Could not read test file: " + filename)
 	}
 	settings := extractCompilerSettings(content)
-	configurations := harnessutil.GetFileBasedTestConfigurations(t, settings, compilerVaryBy)
+	configurations := harnessutil.GetFileBasedTestConfigurations(t, settings, compilerTestVaryBy)
 	return &compilerFileBasedTest{
 		filename:       filename,
 		content:        content,
@@ -237,7 +233,7 @@ type compilerTest struct {
 	filename         string
 	basename         string
 	configuredName   string // name with configuration description, e.g. `file`
-	currentDirectory string
+	currentDirectory tspath.RootedDirectoryPath
 	options          *core.CompilerOptions
 	harnessOptions   *harnessutil.HarnessOptions
 	result           *harnessutil.CompilationResult
@@ -262,7 +258,7 @@ func newCompilerTest(
 	basename := tspath.GetBaseFileName(filename)
 	configuredName := basename
 	if namedConfiguration != nil && namedConfiguration.Name != "" {
-		extname := tspath.GetAnyExtensionFromPath(basename, nil, false)
+		extname := tspath.GetAnyExtensionFromPath(basename, nil, tspath.CaseSensitive)
 		extensionlessBasename := basename[:len(basename)-len(extname)]
 		configuredName = fmt.Sprintf("%s(%s)%s", extensionlessBasename, namedConfiguration.Name, extname)
 	}
@@ -277,7 +273,10 @@ func newCompilerTest(
 	}
 
 	harnessConfig := testCaseContentWithConfig.configuration
-	currentDirectory := tspath.GetNormalizedAbsolutePath(harnessConfig["currentdirectory"], srcFolder)
+	currentDirectory := srcFolder
+	if rawCurrentDirectory := harnessConfig["currentdirectory"]; rawCurrentDirectory != "" {
+		currentDirectory = tspath.ToRootedDirectoryPath(rawCurrentDirectory, srcFolder)
+	}
 
 	units := testCaseContentWithConfig.testUnitData
 	var toBeCompiled []*harnessutil.TestFile
@@ -296,7 +295,7 @@ func newCompilerTest(
 		for _, unit := range units {
 			if slices.Contains(
 				tsConfig.ParsedConfig.FileNames,
-				tspath.GetNormalizedAbsolutePath(unit.name, currentDirectory),
+				tspath.ToRootedFilePath(unit.name, currentDirectory),
 			) {
 				toBeCompiled = append(toBeCompiled, createHarnessTestFile(unit, currentDirectory))
 			} else {
@@ -306,7 +305,7 @@ func newCompilerTest(
 	} else {
 		baseUrl, ok := harnessConfig["baseurl"]
 		if ok && !tspath.IsRootedDiskPath(baseUrl) {
-			harnessConfig["baseurl"] = tspath.GetNormalizedAbsolutePath(baseUrl, currentDirectory)
+			harnessConfig["baseurl"] = tspath.ToRootedDirectoryPath(baseUrl, currentDirectory).AsString()
 		}
 
 		lastUnit := units[len(units)-1]
@@ -339,11 +338,16 @@ func newCompilerTest(
 	// Content-mapped files are transformed during program construction; the transformed text is what the
 	// compiler actually parses and reports positions against. Baseline that text (rather than the original
 	// foreign source) so the type, symbol, and error baselines line up with the compiler's positions.
-	for _, file := range core.Concatenate(toBeCompiled, otherFiles) {
-		if sf := result.Program.GetSourceFile(file.UnitName); sf != nil && sf.ContentMapper() != "" {
-			file.Content = sf.Text()
+	withContentMappedText := func(file *harnessutil.TestFile) *harnessutil.TestFile {
+		if sf := result.Program.GetSourceFile(tspath.ToRootedFilePath(file.UnitName, currentDirectory)); sf != nil && sf.ContentMapper() != "" {
+			baselineFile := *file
+			baselineFile.Content = sf.Text()
+			return &baselineFile
 		}
+		return file
 	}
+	toBeCompiled = core.Map(toBeCompiled, withContentMappedText)
+	otherFiles = core.Map(otherFiles, withContentMappedText)
 
 	return &compilerTest{
 		testName:         testName,
@@ -370,10 +374,10 @@ func (c *compilerTest) verifyDiagnostics(t *testing.T, suiteName string) {
 		// be rendered against the correct text; the squiggle renderer here assumes a single coordinate space.
 		if contentMapped := c.contentMappedFileNames(); len(contentMapped) > 0 {
 			files = core.Filter(files, func(f *harnessutil.TestFile) bool {
-				return !contentMapped[tspath.GetNormalizedAbsolutePath(f.UnitName, c.currentDirectory)]
+				return !contentMapped[f.UnitName]
 			})
 			diagnostics = core.Filter(diagnostics, func(d *ast.Diagnostic) bool {
-				return d.File() == nil || !contentMapped[d.File().FileName()]
+				return d.File() == nil || !contentMapped[d.File().FileName().AsString()]
 			})
 		}
 		tsbaseline.DoErrorBaseline(t, c.configuredName, files, diagnostics, c.result.Options.Pretty.IsTrue(), baseline.Options{
@@ -420,7 +424,7 @@ func (c *compilerTest) contentMappedFileNames() map[string]bool {
 			if mapped == nil {
 				mapped = make(map[string]bool)
 			}
-			mapped[file.FileName()] = true
+			mapped[file.FileName().AsString()] = true
 		}
 	}
 	return mapped
@@ -448,7 +452,7 @@ func (c *compilerTest) verifyJavaScriptOutput(t *testing.T, suiteName string) {
 		}
 
 		defer testutil.RecoverAndFail(t, "Panic on creating js output for test "+c.filename)
-		headerComponents := tspath.GetPathComponentsRelativeTo(repo.TestDataPath(), c.filename, tspath.ComparePathsOptions{})
+		headerComponents := tspath.GetPathComponentsRelativeTo(repo.TestDataPath(), c.filename, tspath.CaseInsensitive)
 		header := tspath.GetPathFromPathComponents(headerComponents)
 		tsbaseline.DoJSEmitBaseline(
 			t,
@@ -468,7 +472,7 @@ func (c *compilerTest) verifyJavaScriptOutput(t *testing.T, suiteName string) {
 func (c *compilerTest) verifySourceMapOutput(t *testing.T, suiteName string) {
 	t.Run("sourcemap", func(t *testing.T) {
 		defer testutil.RecoverAndFail(t, "Panic on creating source map output for test "+c.filename)
-		headerComponents := tspath.GetPathComponentsRelativeTo(repo.TestDataPath(), c.filename, tspath.ComparePathsOptions{})
+		headerComponents := tspath.GetPathComponentsRelativeTo(repo.TestDataPath(), c.filename, tspath.CaseInsensitive)
 		header := tspath.GetPathFromPathComponents(headerComponents)
 		tsbaseline.DoSourcemapBaseline(
 			t,
@@ -485,7 +489,7 @@ func (c *compilerTest) verifySourceMapOutput(t *testing.T, suiteName string) {
 func (c *compilerTest) verifySourceMapRecord(t *testing.T, suiteName string) {
 	t.Run("sourcemap record", func(t *testing.T) {
 		defer testutil.RecoverAndFail(t, "Panic on creating source map record for test "+c.filename)
-		headerComponents := tspath.GetPathComponentsRelativeTo(repo.TestDataPath(), c.filename, tspath.ComparePathsOptions{})
+		headerComponents := tspath.GetPathComponentsRelativeTo(repo.TestDataPath(), c.filename, tspath.CaseInsensitive)
 		header := tspath.GetPathFromPathComponents(headerComponents)
 		tsbaseline.DoSourcemapRecordBaseline(
 			t,
@@ -508,11 +512,11 @@ func (c *compilerTest) verifyTypesAndSymbols(t *testing.T, suiteName string) {
 	allFiles := core.Filter(
 		core.Concatenate(c.toBeCompiled, c.otherFiles),
 		func(f *harnessutil.TestFile) bool {
-			return program.GetSourceFile(f.UnitName) != nil
+			return program.GetSourceFile(tspath.ToRootedFilePath(f.UnitName, c.currentDirectory)) != nil
 		},
 	)
 
-	headerComponents := tspath.GetPathComponentsRelativeTo(repo.TestDataPath(), c.filename, tspath.ComparePathsOptions{})
+	headerComponents := tspath.GetPathComponentsRelativeTo(repo.TestDataPath(), c.filename, tspath.CaseInsensitive)
 	header := tspath.GetPathFromPathComponents(headerComponents)
 	tsbaseline.DoTypeAndSymbolBaseline(
 		t,
@@ -542,9 +546,9 @@ func (c *compilerTest) verifyModuleResolution(t *testing.T, suiteName string) {
 	})
 }
 
-func createHarnessTestFile(unit *testUnit, currentDirectory string) *harnessutil.TestFile {
+func createHarnessTestFile(unit *testUnit, currentDirectory tspath.RootedDirectoryPath) *harnessutil.TestFile {
 	return &harnessutil.TestFile{
-		UnitName: tspath.GetNormalizedAbsolutePath(unit.name, currentDirectory),
+		UnitName: tspath.ToRootedFilePath(unit.name, currentDirectory).AsString(),
 		Content:  unit.content,
 	}
 }
@@ -597,7 +601,7 @@ func (c *compilerTest) verifyParentPointers(t *testing.T) {
 			return false
 		}
 		for _, f := range c.result.Program.GetSourceFiles() {
-			if c.result.Program.IsSourceFileDefaultLibrary(f.Path()) {
+			if c.result.Program.IsSourceFileDefaultLibrary(f.PathKey()) {
 				continue
 			}
 			parent = f.AsNode()
