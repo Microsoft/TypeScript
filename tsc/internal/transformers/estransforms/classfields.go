@@ -1429,18 +1429,11 @@ func (tx *classFieldsTransformer) visitTaggedTemplateExpression(node *ast.Tagged
 func (tx *classFieldsTransformer) isOptionalChainWithTransformedPrivateName(node *ast.Node) bool {
 	found := false
 	for {
-		if node.Flags&ast.NodeFlagsOptionalChain == 0 {
+		if !isFlattenableOptionalChainLink(node) {
 			return false
 		}
-		switch node.Kind {
-		case ast.KindPropertyAccessExpression:
-			if name := node.Name(); ast.IsPrivateIdentifier(name) && tx.accessPrivateIdentifier(name) != nil {
-				found = true
-			}
-		case ast.KindElementAccessExpression, ast.KindCallExpression:
-		default:
-			// e.g. a tagged template, which is not permitted in an optional chain.
-			return false
+		if ast.IsPropertyAccessExpression(node) && ast.IsPrivateIdentifier(node.Name()) && tx.accessPrivateIdentifier(node.Name()) != nil {
+			found = true
 		}
 		if node.QuestionDotToken() != nil {
 			return found
@@ -1453,12 +1446,7 @@ func (tx *classFieldsTransformer) isOptionalChainWithTransformedPrivateName(node
 // consists of property accesses, element accesses, and calls.
 func isFlattenableOptionalChain(node *ast.Node) bool {
 	for {
-		if node.Flags&ast.NodeFlagsOptionalChain == 0 {
-			return false
-		}
-		switch node.Kind {
-		case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression, ast.KindCallExpression:
-		default:
+		if !isFlattenableOptionalChainLink(node) {
 			return false
 		}
 		if node.QuestionDotToken() != nil {
@@ -1466,6 +1454,13 @@ func isFlattenableOptionalChain(node *ast.Node) bool {
 		}
 		node = ast.SkipPartiallyEmittedExpressions(node.Expression())
 	}
+}
+
+// isFlattenableOptionalChainLink reports whether `node` is a property access, element access, or call
+// in an optional chain. Other links, e.g. a tagged template, are not permitted in an optional chain.
+func isFlattenableOptionalChainLink(node *ast.Node) bool {
+	return node.Flags&ast.NodeFlagsOptionalChain != 0 &&
+		(ast.IsPropertyAccessExpression(node) || ast.IsElementAccessExpression(node) || ast.IsCallExpression(node))
 }
 
 // transformOptionalChain lowers an optional chain containing transformed private names into a conditional
