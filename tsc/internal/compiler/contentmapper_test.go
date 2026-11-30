@@ -82,13 +82,16 @@ func TestContentMapperSymlinkedPackage(t *testing.T) {
 		include          []string
 		wantFiltered     bool
 		preserveSymlinks bool
+		noFallback       bool
 	}{
 		{name: "logical include", include: []string{"node_modules/@scope/lib"}},
 		{name: "unchanged association"},
 		{name: "realpath mapper", include: []string{"packages/lib"}, wantFiltered: true},
+		{name: "sole realpath mapper", include: []string{"packages/lib"}, wantFiltered: true, noFallback: true},
 		{name: "logical then real include", include: []string{"node_modules/@scope/lib", "packages/lib"}, wantFiltered: true},
 		{name: "real then logical include", include: []string{"packages/lib", "node_modules/@scope/lib"}, wantFiltered: true},
 		{name: "preserved logical include", include: []string{"node_modules/@scope/lib"}, wantFiltered: true, preserveSymlinks: true},
+		{name: "sole preserved logical include", include: []string{"node_modules/@scope/lib"}, wantFiltered: true, preserveSymlinks: true, noFallback: true},
 		{name: "preserved real include", include: []string{"packages/lib"}, preserveSymlinks: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -111,7 +114,9 @@ func TestContentMapperSymlinkedPackage(t *testing.T) {
 				PreserveSymlinks: core.BoolToTristate(test.preserveSymlinks),
 			}, []tspath.RootedFilePath{"/project/main.ts", dataPath}, nil, "/project", fs.CaseSensitivity())
 			fallback := &contentmapper.Mapper{Package: "fallback", Extensions: []string{".vue"}, Name: "fallback"}
-			config.ParsedConfig.ContentMappers = []*contentmapper.Mapper{fallback}
+			if !test.noFallback {
+				config.ParsedConfig.ContentMappers = []*contentmapper.Mapper{fallback}
+			}
 			expectedMapper := fallback
 			if test.include != nil {
 				filtered := &contentmapper.Mapper{Package: "filtered", Extensions: []string{".vue"}, Include: test.include, Name: "filtered"}
@@ -140,6 +145,38 @@ func TestContentMapperSymlinkedPackage(t *testing.T) {
 			assert.Equal(t, len(program.GetSemanticDiagnostics(context.Background(), program.GetSourceFile("/project/main.ts"))), 0)
 		})
 	}
+}
+
+func TestContentMapperSymlinkedPackageDeclarationFallback(t *testing.T) {
+	t.Parallel()
+	// The include matches only the symlink path, but the package import loads the realpath,
+	// so resolution must fall back to the declaration file.
+	fs := vfstest.FromMap(map[string]any{
+		"/project/main.ts":                    `import { value } from "@scope/lib/data.vue"; export const n: number = value;`,
+		"/project/node_modules/@scope/lib":    vfstest.Symlink("/project/packages/lib"),
+		"/project/packages/lib/package.json":  `{"name": "@scope/lib", "version": "1.0.0"}`,
+		"/project/packages/lib/data.vue":      "<template />",
+		"/project/packages/lib/data.d.vue.ts": "export declare const value: number;",
+	}, tspath.CaseSensitive)
+	config := tsoptions.NewParsedCommandLine(&core.CompilerOptions{
+		NoLib: core.TSTrue, Module: core.ModuleKindPreserve, ModuleResolution: core.ModuleResolutionKindBundler,
+		AllowArbitraryExtensions: core.TSTrue,
+	}, []tspath.RootedFilePath{"/project/main.ts"}, nil, "/project", fs.CaseSensitivity())
+	config.ParsedConfig.ContentMappers = []*contentmapper.Mapper{{Package: "filtered", Extensions: []string{".vue"}, Include: []string{"node_modules/@scope/lib"}, Name: "filtered"}}
+	program, err := compiler.NewProgram(t.Context(), compiler.ProgramOptions{
+		Config: config,
+		Host: compiler.NewCompilerHost(fs, "/", nil, nil, fakeContentMapperHost{
+			transform: func(fileName, content string) (contentmapper.Result, error) {
+				return contentmapper.Result{}, errors.New("unexpected transform of " + fileName)
+			},
+		}),
+		SingleThreaded: core.TSTrue,
+	})
+	assert.NilError(t, err)
+	assert.Assert(t, program.GetSourceFile("/project/packages/lib/data.d.vue.ts") != nil)
+	assert.Assert(t, program.GetSourceFile("/project/packages/lib/data.vue") == nil)
+	assert.Equal(t, len(program.GetProgramDiagnostics()), 0)
+	assert.Equal(t, len(program.GetSemanticDiagnostics(context.Background(), program.GetSourceFile("/project/main.ts"))), 0)
 }
 
 func TestContentMapperRelativeSymlinkedDirectory(t *testing.T) {

@@ -1377,10 +1377,7 @@ func (r *resolutionState) loadModuleFromSpecificNodeModulesDirectory(ext extensi
 
 func (r *resolutionState) createResolvedModuleHandlingSymlink(resolved *resolved) *ResolvedModule {
 	isExternalLibraryImport := resolved != nil && resolved.path.ContainsLowercaseDirectorySequence("/node_modules/")
-	if r.compilerOptions.PreserveSymlinks != core.TSTrue &&
-		isExternalLibraryImport &&
-		resolved.originalPath == "" &&
-		!tspath.IsExternalModuleNameRelative(r.name) {
+	if isExternalLibraryImport && resolved.originalPath == "" && r.shouldResolveSymlink(resolved.path) {
 		originalPath, resolvedFileName := r.getOriginalAndResolvedFileName(resolved.path)
 		if originalPath != "" {
 			resolved.path = resolvedFileName
@@ -1388,6 +1385,13 @@ func (r *resolutionState) createResolvedModuleHandlingSymlink(resolved *resolved
 		}
 	}
 	return r.createResolvedModule(resolved, isExternalLibraryImport)
+}
+
+// shouldResolveSymlink reports whether a module resolved at fileName is loaded under its realpath.
+func (r *resolutionState) shouldResolveSymlink(fileName tspath.RootedFilePath) bool {
+	return r.compilerOptions.PreserveSymlinks != core.TSTrue &&
+		fileName.ContainsLowercaseDirectorySequence("/node_modules/") &&
+		!tspath.IsExternalModuleNameRelative(r.name)
 }
 
 func (r *resolutionState) createResolvedModule(resolved *resolved, isExternalLibraryImport bool) *ResolvedModule {
@@ -1839,20 +1843,16 @@ func (r *resolutionState) tryFile(fileName resolutionCandidate, extension string
 }
 
 func (r *resolutionState) tryFileLookup(fileName tspath.RootedFilePath) bool {
-	if r.resolver.contentMapperFileMatcher.IsUnclaimed(fileName) {
-		if r.resolver.fs.FileExists(fileName) {
+	if r.resolver.fs.FileExists(fileName) {
+		if unclaimed := r.unclaimedContentMapperFile(fileName); unclaimed != "" {
 			if r.tracer != nil {
-				r.tracer.write(diagnostics.File_0_has_a_registered_content_mapper_extension_but_does_not_match_any_content_mapper_s_include, fileName)
+				r.tracer.write(diagnostics.File_0_has_a_registered_content_mapper_extension_but_does_not_match_any_content_mapper_s_include, unclaimed)
 			}
 			if r.unclaimedCandidate == "" {
-				r.unclaimedCandidate = fileName
+				r.unclaimedCandidate = unclaimed
 			}
-		} else if r.tracer != nil {
-			r.tracer.write(diagnostics.File_0_does_not_exist, fileName)
+			return false
 		}
-		return false
-	}
-	if r.resolver.fs.FileExists(fileName) {
 		if r.tracer != nil {
 			r.tracer.write(diagnostics.File_0_exists_use_it_as_a_name_resolution_result, fileName)
 		}
@@ -1861,6 +1861,23 @@ func (r *resolutionState) tryFileLookup(fileName tspath.RootedFilePath) bool {
 		r.tracer.write(diagnostics.File_0_does_not_exist, fileName)
 	}
 	return false
+}
+
+// unclaimedContentMapperFile returns the path the existing file would be loaded under if no
+// content mapper's include claims it. Includes match the loaded path, which is the realpath
+// when resolution resolves symlinks.
+func (r *resolutionState) unclaimedContentMapperFile(fileName tspath.RootedFilePath) tspath.RootedFilePath {
+	matcher := r.resolver.contentMapperFileMatcher
+	if !matcher.HasRegisteredExtension(fileName) {
+		return ""
+	}
+	if r.shouldResolveSymlink(fileName) {
+		fileName = r.realPath(fileName)
+	}
+	if matcher.IsUnclaimed(fileName) {
+		return fileName
+	}
+	return ""
 }
 
 func (r *resolutionState) loadNodeModuleFromDirectory(extensions extensions, candidate resolutionCandidate, considerPackageJson bool) *resolved {
