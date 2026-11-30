@@ -5229,11 +5229,10 @@ export const tuple: readonly [number, string?, ...boolean[]] = [1];
         assert.ok(extendsType);
     });
 
-    test("ConditionalType.getRoot() exposes the original alias and live instantiations", async context => {
+    test("ConditionalType.getRoot() exposes the original definition", async context => {
         const source = `
             type Unwrap<T> = T extends { value: infer U } ? U : never;
             type Deferred<X> = Unwrap<X>;
-            declare const concrete: Unwrap<{ value: 42 }>;
         `;
         await using api = spawnAPI({ ...typeFiles, "/src/types.ts": source });
         const snapshot = await api.createSnapshot({ openProjects: ["/tsconfig.json"] });
@@ -5262,13 +5261,6 @@ export const tuple: readonly [number, string?, ...boolean[]] = [1];
         const request = context.mock.method(client, "apiRequest");
         assert.equal(await deferred.getRoot(), root);
         assert.equal(request.mock.callCount(), 0);
-
-        const before = await root.getInstantiations();
-        assert.ok(!before.some(type => type.isNumberLiteralType() && type.value === 42));
-        const concrete = await checker.getTypeAtPosition("/src/types.ts", source.indexOf("concrete"));
-        assert.ok(concrete?.isNumberLiteralType());
-        assert.equal(concrete.value, 42);
-        assert.ok((await root.getInstantiations()).includes(concrete));
     });
 
     test("ConditionalType.getTrueType() and getFalseType()", async () => {

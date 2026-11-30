@@ -302,8 +302,6 @@ export interface ConditionalTypeRoot {
     readonly inferTypeParameters: readonly TypeParameter[];
     readonly outerTypeParameters: readonly TypeParameter[];
     readonly alias: TypeAlias | undefined;
-    /** Get the current cached instantiation results, in unspecified order. */
-    getInstantiations(): Promise<readonly Type[]>;
 }
 
 /** A type's alias symbol and the type arguments supplied to it. */

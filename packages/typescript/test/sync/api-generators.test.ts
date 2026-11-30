@@ -1577,7 +1577,6 @@ describe("API - generator batching", { concurrency: areTestsFiltered() }, () => 
             const typeParameter = checker.getTypeAtLocation(combineDeclaration.typeParameters![0].name) as TypeParameter;
             const literalType = checker.getTypeAtLocation(enumDeclaration.members[0].name) as LiteralType;
             const substitutionType = conditionalType.getTrueType() as SubstitutionType;
-            const conditionalRoot = conditionalType.getRoot();
             const mappedType = checker.getTypeFromTypeNode(mappedAlias.type) as MappedType;
             const signature = checker.getSignatureFromDeclaration(combineDeclaration);
             const predicateDeclaration = indexFile.statements.find(statement => isFunctionDeclaration(statement) && statement.name?.text === "isDerived")!;
@@ -1887,7 +1886,6 @@ describe("API - generator batching", { concurrency: areTestsFiltered() }, () => 
                 parityCase("Type", "getCheckType", conditionalType.getCheckType, assertTypesEquivalent),
                 parityCase("Type", "getExtendsType", conditionalType.getExtendsType, assertTypesEquivalent),
                 parityCase("Type", "getRoot", conditionalType.getRoot, assertConditionalTypeRootsEquivalent),
-                parityCase("ConditionalTypeRoot", "getInstantiations", conditionalRoot.getInstantiations, assertTypeArraysEquivalent),
                 parityCase("Type", "getBaseType", substitutionType.getBaseType, assertTypesEquivalent),
                 parityCase("Type", "getConstraint", typeParameter.getConstraint, assertOptionalTypesEquivalent),
                 parityCase("Type", "getDefault", typeParameter.getDefault, assertOptionalTypesEquivalent),
@@ -1972,7 +1970,6 @@ describe("API - generator batching", { concurrency: areTestsFiltered() }, () => 
                 { name: "NodeHandle", value: nodeHandle },
                 { name: "Symbol", value: combineSymbol },
                 { name: "Type", value: interfaceType },
-                { name: "ConditionalTypeRoot", value: conditionalRoot },
                 { name: "Signature", value: signature },
             ]);
         }

@@ -132,7 +132,6 @@ export interface APIMethodInfo {
     getNameTypeOfMappedType: APIMethod<GetTypePropertyParams, TypeResponse | null>;
     getTemplateTypeOfMappedType: APIMethod<GetTypePropertyParams, TypeResponse>;
     getRootOfConditionalType: APIMethod<GetTypePropertyParams, ConditionalTypeRootResponse>;
-    getConditionalRootInstantiations: APIMethod<GetTypePropertyParams, TypeResponse[] | null>;
     getTypeParametersOfSignature: APIMethod<GetSignaturePropertyParams, TypeResponse[] | null>;
     getTypeArgumentsForResolvedSignature: APIMethod<GetSignaturePropertyParams, TypeResponse[]>;
     getParametersOfSignature: APIMethod<GetSignaturePropertyParams, SymbolResponse[] | null>;
@@ -1373,7 +1372,6 @@ export interface BatchRequest {
         | "getCachedSourceFile"
         | "getCheckTypeOfType"
         | "getCompletionsAtPosition"
-        | "getConditionalRootInstantiations"
         | "getConfigFileNames"
         | "getConfigFileParsingDiagnostics"
         | "getConfigSourceFile"
@@ -1589,7 +1587,6 @@ export interface BatchResponse {
         | "getCachedSourceFile"
         | "getCheckTypeOfType"
         | "getCompletionsAtPosition"
-        | "getConditionalRootInstantiations"
         | "getConfigFileNames"
         | "getConfigFileParsingDiagnostics"
         | "getConfigSourceFile"

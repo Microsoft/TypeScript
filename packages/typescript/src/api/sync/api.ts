@@ -2302,7 +2302,7 @@ class ProjectObjectRegistry {
                 owner.ensureNotDisposed();
                 let root = owner.conditionalRoots.get(node);
                 if (!root) {
-                    root = new ConditionalTypeRootObject(data, node, type, owner);
+                    root = new ConditionalTypeRootObject(data, node, owner);
                     owner.conditionalRoots.set(node, root);
                 }
                 return root;
@@ -2319,7 +2319,7 @@ class ProjectObjectRegistry {
                 owner.ensureNotDisposed();
                 let root = owner.conditionalRoots.get(node);
                 if (!root) {
-                    root = new ConditionalTypeRootObject(data, node, type, owner);
+                    root = new ConditionalTypeRootObject(data, node, owner);
                     owner.conditionalRoots.set(node, root);
                 }
                 return root;
@@ -7999,8 +7999,6 @@ export class Symbol {
 }
 
 class ConditionalTypeRootObject implements ConditionalTypeRoot {
-    private readonly type: Type;
-    private readonly registry: ProjectObjectRegistry;
     readonly node: NodeHandle<ConditionalTypeNode>;
     readonly checkType: Type;
     readonly extendsType: Type;
@@ -8009,9 +8007,7 @@ class ConditionalTypeRootObject implements ConditionalTypeRoot {
     readonly outerTypeParameters: readonly TypeParameter[];
     readonly alias: TypeAlias | undefined;
 
-    constructor(data: ConditionalTypeRootResponse, node: string, type: Type, registry: ProjectObjectRegistry) {
-        this.type = type;
-        this.registry = registry;
+    constructor(data: ConditionalTypeRootResponse, node: string, registry: ProjectObjectRegistry) {
         this.node = registry.createNodeHandle(node);
         this.checkType = registry.getOrCreateType(data.checkType);
         this.extendsType = registry.getOrCreateType(data.extendsType);
@@ -8022,23 +8018,6 @@ class ConditionalTypeRootObject implements ConditionalTypeRoot {
             symbol: registry.getOrCreateSymbol(data.alias.symbol),
             typeArguments: (data.alias.typeArguments ?? []).map(type => registry.getOrCreateType(type)),
         };
-    }
-
-    get getInstantiations(): {
-        (): readonly Type[];
-        gen(): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]>;
-    } {
-        const owner = this;
-        return cacheGeneratorMethod(
-            owner,
-            "getInstantiations",
-            function (): readonly Type[] {
-                return owner.registry.fetchTypes(owner.type, "getConditionalRootInstantiations");
-            },
-            function* (): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]> {
-                return yield* owner.registry.fetchTypes.gen(owner.type, "getConditionalRootInstantiations");
-            },
-        );
     }
 }
 

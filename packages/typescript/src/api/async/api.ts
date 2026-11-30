@@ -1484,7 +1484,7 @@ class ProjectObjectRegistry {
         this.ensureNotDisposed();
         let root = this.conditionalRoots.get(node);
         if (!root) {
-            root = new ConditionalTypeRootObject(data, node, type, this);
+            root = new ConditionalTypeRootObject(data, node, this);
             this.conditionalRoots.set(node, root);
         }
         return root;
@@ -3822,8 +3822,6 @@ export class Symbol {
 }
 
 class ConditionalTypeRootObject implements ConditionalTypeRoot {
-    private readonly type: Type;
-    private readonly registry: ProjectObjectRegistry;
     readonly node: NodeHandle<ConditionalTypeNode>;
     readonly checkType: Type;
     readonly extendsType: Type;
@@ -3832,9 +3830,7 @@ class ConditionalTypeRootObject implements ConditionalTypeRoot {
     readonly outerTypeParameters: readonly TypeParameter[];
     readonly alias: TypeAlias | undefined;
 
-    constructor(data: ConditionalTypeRootResponse, node: string, type: Type, registry: ProjectObjectRegistry) {
-        this.type = type;
-        this.registry = registry;
+    constructor(data: ConditionalTypeRootResponse, node: string, registry: ProjectObjectRegistry) {
         this.node = registry.createNodeHandle(node);
         this.checkType = registry.getOrCreateType(data.checkType);
         this.extendsType = registry.getOrCreateType(data.extendsType);
@@ -3845,10 +3841,6 @@ class ConditionalTypeRootObject implements ConditionalTypeRoot {
             symbol: registry.getOrCreateSymbol(data.alias.symbol),
             typeArguments: (data.alias.typeArguments ?? []).map(type => registry.getOrCreateType(type)),
         };
-    }
-
-    async getInstantiations(): Promise<readonly Type[]> {
-        return this.registry.fetchTypes(this.type, "getConditionalRootInstantiations");
     }
 }
 

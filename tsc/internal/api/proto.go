@@ -164,8 +164,7 @@ const (
 	MethodGetNameTypeOfMappedType       Method = "getNameTypeOfMappedType"
 	MethodGetTemplateTypeOfMappedType   Method = "getTemplateTypeOfMappedType"
 
-	MethodGetRootOfConditionalType         Method = "getRootOfConditionalType"
-	MethodGetConditionalRootInstantiations Method = "getConditionalRootInstantiations"
+	MethodGetRootOfConditionalType Method = "getRootOfConditionalType"
 
 	// Signature sub-property methods
 	MethodGetTypeParametersOfSignature         Method = "getTypeParametersOfSignature"
@@ -744,8 +743,7 @@ var unmarshalers = map[Method]func([]byte) (any, error){
 	MethodGetTrueTypeOfConditionalType:  unmarshallerFor[GetTypePropertyParams],
 	MethodGetFalseTypeOfConditionalType: unmarshallerFor[GetTypePropertyParams],
 
-	MethodGetRootOfConditionalType:         unmarshallerFor[GetTypePropertyParams],
-	MethodGetConditionalRootInstantiations: unmarshallerFor[GetTypePropertyParams],
+	MethodGetRootOfConditionalType: unmarshallerFor[GetTypePropertyParams],
 
 	MethodGetTypeParametersOfSignature:         unmarshallerFor[GetSignaturePropertyParams],
 	MethodGetTypeArgumentsForResolvedSignature: unmarshallerFor[GetSignaturePropertyParams],

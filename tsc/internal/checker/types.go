@@ -1,7 +1,6 @@
 package checker
 
 import (
-	"maps"
 	"math/bits"
 	"slices"
 	"strings"
@@ -1592,10 +1591,6 @@ func (r *ConditionalRoot) IsDistributive() bool         { return r.isDistributiv
 func (r *ConditionalRoot) InferTypeParameters() []*Type { return r.inferTypeParameters }
 func (r *ConditionalRoot) OuterTypeParameters() []*Type { return r.outerTypeParameters }
 func (r *ConditionalRoot) Alias() *TypeAlias            { return r.alias }
-
-func (r *ConditionalRoot) Instantiations() []*Type {
-	return slices.SortedFunc(maps.Values(r.instantiations), CompareTypes)
-}
 
 type ConditionalType struct {
 	ConstrainedType

@@ -1062,8 +1062,6 @@ func (s *Session) HandleRequest(ctx context.Context, method string, params json.
 		return s.handleGetExtendsTypeOfType(ctx, parsed.(*GetTypePropertyParams))
 	case string(MethodGetRootOfConditionalType):
 		return s.handleGetRootOfConditionalType(ctx, parsed.(*GetTypePropertyParams))
-	case string(MethodGetConditionalRootInstantiations):
-		return s.handleGetConditionalRootInstantiations(ctx, parsed.(*GetTypePropertyParams))
 	case string(MethodGetBaseTypeOfType):
 		return s.handleGetBaseTypeOfType(ctx, parsed.(*GetTypePropertyParams))
 	case string(MethodGetConstraintOfType):
@@ -3362,24 +3360,6 @@ func (s *Session) handleGetRootOfConditionalType(ctx context.Context, params *Ge
 		}
 	}
 	return resp, nil
-}
-
-// @gen-proto-nullable
-func (s *Session) handleGetConditionalRootInstantiations(ctx context.Context, params *GetTypePropertyParams) ([]*TypeResponse, error) {
-	setup, err := s.setupChecker(ctx, params.Snapshot, params.Project)
-	if err != nil {
-		return nil, err
-	}
-	defer setup.done()
-
-	t, err := setup.sd.resolveTypeHandle(params.Project, params.Type)
-	if err != nil {
-		return nil, err
-	}
-	if t.Flags()&checker.TypeFlagsConditional == 0 {
-		return nil, fmt.Errorf("%w: type %d is not conditional", ErrClientError, params.Type)
-	}
-	return setup.newTypeResponses(t.AsConditionalType().Root().Instantiations()), nil
 }
 
 func (s *Session) handleGetBaseTypeOfType(ctx context.Context, params *GetTypePropertyParams) (*TypeResponse, error) {
