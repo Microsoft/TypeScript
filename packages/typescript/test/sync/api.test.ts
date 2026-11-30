@@ -134,6 +134,7 @@ import {
     type InterfaceType,
     type IntrinsicType,
     isErrorType,
+    isUniqueESSymbolType,
     JsxEmit,
     type LiteralType,
     type MappedType,
@@ -164,6 +165,7 @@ import {
     TypePredicateKind,
     type TypeReference,
     type UnionOrIntersectionType,
+    type UniqueESSymbolType,
     type UserPreferences,
 } from "@typescript/typescript/sync";
 import assert from "node:assert";
@@ -4964,6 +4966,61 @@ export declare const plain: string | number;
         const plain = project.checker.getTypeOfSymbol(plainSymbol);
         assert.ok(plain.isUnionType());
         assert.equal(plain.getOrigin(), undefined);
+    });
+
+    test("UniqueESSymbolType exposes escaped names and supports narrowing guards", () => {
+        const source = `
+export declare const __key: unique symbol;
+export declare const other: unique symbol;
+export interface Keyed { [__key]: number; [other]: string; }
+export declare const either: typeof __key | typeof other;
+declare class Holder { static readonly [__key]: unique symbol; }
+export declare const nested: typeof Holder[typeof __key];
+`;
+        using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, target: "esnext" } }),
+            "/index.ts": source,
+        });
+        const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const project = snapshot.getConfiguredProject("/tsconfig.json")!;
+        const keySymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("__key"));
+        const otherSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("other"));
+        const keyedSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("Keyed"));
+        const eitherSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("either"));
+        assert.ok(keySymbol && otherSymbol && keyedSymbol && eitherSymbol);
+        const key = project.checker.getTypeOfSymbol(keySymbol);
+        const other = project.checker.getTypeOfSymbol(otherSymbol);
+        assert.ok(key.isUniqueESSymbolType());
+        assert.ok(isUniqueESSymbolType(other));
+        const narrowedKey: UniqueESSymbolType = key;
+        const narrowedOther: UniqueESSymbolType = other;
+        const escapedName: __String = narrowedKey.escapedName;
+        assert.match(escapedName, /^__@__key@\d+$/);
+        assert.match(narrowedOther.escapedName, /^__@other@\d+$/);
+        assert.notEqual(escapedName, narrowedOther.escapedName);
+        assert.strictEqual(key.getSymbol(), keySymbol);
+        assert.equal(key.isLiteralType(), false);
+        const keyed = project.checker.getDeclaredTypeOfSymbol(keyedSymbol);
+        const properties = keyed.getProperties();
+        assert.deepEqual(properties.map(property => property.escapedName).sort(), [escapedName, other.escapedName].sort());
+
+        const nestedSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("nested"));
+        assert.ok(nestedSymbol);
+        const nested = project.checker.getTypeOfSymbol(nestedSymbol);
+        assert.ok(nested.isUniqueESSymbolType());
+        assert.match(nested.escapedName, /^__@__@__key@\d+@\d+$/);
+        assert.ok(nested.escapedName.includes(escapedName));
+
+        const negatives = [
+            project.checker.getESSymbolType(),
+            project.checker.getStringLiteralType("key"),
+            keyed,
+            project.checker.getTypeOfSymbol(eitherSymbol),
+        ];
+        for (const type of negatives) {
+            assert.equal(type.isUniqueESSymbolType(), false);
+            assert.equal(isUniqueESSymbolType(type), false);
+        }
     });
 
     test("UnionOrIntersectionType.getTypes() returns intersection members", () => {

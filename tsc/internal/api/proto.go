@@ -1289,6 +1289,9 @@ type TypeResponse struct {
 	// strings because JSON cannot represent bigint; absent values are omitted.
 	Value any `json:"value,omitzero"`
 
+	// UniqueESSymbolType data
+	EscapedName string `json:"escapedName,omitempty"`
+
 	// UnionType data
 	Origin TypeID `json:"origin,omitzero"`
 
@@ -1397,6 +1400,8 @@ func newTypeResponse(t *checker.Type, id TypeID) *TypeResponse {
 				resp.ThisType = TypeHandle(iface.ThisType())
 			}
 		}
+	case flags&checker.TypeFlagsUniqueESSymbol != 0:
+		resp.EscapedName = ast.EscapeAllInternalSymbolNames(t.AsUniqueESSymbolType().Name())
 	case flags&checker.TypeFlagsUnionOrIntersection != 0:
 		if flags&checker.TypeFlagsUnion != 0 {
 			if origin := t.AsUnionType().Origin(); origin != nil {

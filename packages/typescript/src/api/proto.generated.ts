@@ -591,6 +591,8 @@ export interface TypeResponse {
      * strings because JSON cannot represent bigint; absent values are omitted.
      */
     value?: unknown | undefined;
+    /** UniqueESSymbolType data */
+    escapedName?: string | undefined;
     /** UnionType data */
     origin?: number | undefined;
     /** ObjectType / TypeReference / StringMappingType / IndexType target */
