@@ -358,20 +358,21 @@ func TestContentMapperExcludedResolution(t *testing.T) {
 		include      []string
 		rootDirs     []tspath.RootedDirectoryPath
 		suffixes     []string
+		mapped       bool
 	}{
-		{"excluded file blocks declaration fallback", "/project/src/blob.vue", []string{"elsewhere"}, nil, nil},
-		{"empty include", "/project/src/blob.vue", []string{}, nil, nil},
-		{"excluded suffix blocks included file", "/project/src/blob.native.vue", []string{"**/blob.vue"}, nil, []string{".native", ""}},
-		{"excluded root blocks included root", "/project/src/blob.vue", []string{"generated"}, []tspath.RootedDirectoryPath{"/project/src", "/project/generated"}, nil},
+		{"excluded file allows declaration fallback", "/project/src/blob.d.vue.ts", []string{"elsewhere"}, nil, nil, false},
+		{"empty include", "/project/src/blob.d.vue.ts", []string{}, nil, nil, false},
+		{"excluded suffix allows included file", "/project/src/blob.vue", []string{"**/blob.vue"}, nil, []string{".native", ""}, true},
+		{"excluded root allows included root", "/project/generated/blob.vue", []string{"generated"}, []tspath.RootedDirectoryPath{"/project/src", "/project/generated"}, nil, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			files := map[string]string{
-				"/project/src/main.ts":        `import "./blob.vue";`,
-				"/project/src/blob.vue":       "<template />",
-				"/project/src/blob.d.vue.ts":  "export {};",
-				"/project/generated/blob.vue": "<template />",
-				test.target:                   "<template />",
+				"/project/src/main.ts":         `import "./blob.vue";`,
+				"/project/src/blob.vue":        "<template />",
+				"/project/src/blob.native.vue": "<template />",
+				"/project/src/blob.d.vue.ts":   "export {};",
+				"/project/generated/blob.vue":  "<template />",
 			}
 			if test.rootDirs != nil {
 				delete(files, "/project/src/blob.d.vue.ts")
@@ -379,7 +380,7 @@ func TestContentMapperExcludedResolution(t *testing.T) {
 			fs := vfstest.FromMap(files, tspath.CaseSensitive)
 			config := tsoptions.NewParsedCommandLine(&core.CompilerOptions{
 				NoLib: core.TSTrue, Module: core.ModuleKindPreserve, ModuleResolution: core.ModuleResolutionKindBundler,
-				RootDirs: test.rootDirs, ModuleSuffixes: test.suffixes, OutDir: "/dist",
+				RootDirs: test.rootDirs, ModuleSuffixes: test.suffixes, OutDir: "/dist", AllowArbitraryExtensions: core.TSTrue,
 			}, []tspath.RootedFilePath{"/project/src/main.ts"}, nil, "/project", fs.CaseSensitivity())
 			config.ParsedConfig.ContentMappers = []*contentmapper.Mapper{{
 				Package: "mapper", Extensions: []string{".vue"}, Include: test.include,
@@ -388,8 +389,9 @@ func TestContentMapperExcludedResolution(t *testing.T) {
 				Config: config,
 				Host: compiler.NewCompilerHost(fs, "/", nil, nil, fakeContentMapperHost{
 					transform: func(fileName, content string) (contentmapper.Result, error) {
-						t.Errorf("unexpected transform of %s", fileName)
-						return contentmapper.Result{}, errors.New("unexpected transform")
+						assert.Assert(t, test.mapped)
+						assert.Equal(t, fileName, test.target)
+						return contentmapper.Result{Text: "export {};", VirtualExtension: ".ts", Mappings: spanmap.New(nil)}, nil
 					},
 				}),
 				SingleThreaded: core.TSTrue,
@@ -399,11 +401,10 @@ func TestContentMapperExcludedResolution(t *testing.T) {
 			resolved := program.GetResolvedModuleFromModuleSpecifier(main, main.Imports()[0])
 			assert.Assert(t, resolved != nil)
 			assert.Equal(t, resolved.ResolvedFileName, tspath.RootedFilePathFromAbsolute(test.target))
-			assert.Assert(t, resolved.ResolvedUsingExtraExtensions)
+			assert.Equal(t, resolved.ResolvedUsingExtraExtensions, test.mapped)
 			diags := program.GetIncludeProcessorDiagnostics(main)
-			assert.Equal(t, len(diags), 1)
-			assert.Equal(t, diags[0].Code(), diagnostics.File_0_has_a_registered_content_mapper_extension_but_does_not_match_any_content_mapper_s_include.Code())
-			assert.Assert(t, program.GetSourceFile(resolved.ResolvedFileName) == nil)
+			assert.Equal(t, len(diags), 0)
+			assert.Assert(t, program.GetSourceFile(resolved.ResolvedFileName) != nil)
 			assert.Equal(t, len(program.GetSyntacticDiagnostics(t.Context(), nil)), 0)
 			program.Emit(t.Context(), compiler.EmitOptions{})
 			assert.Assert(t, !fs.FileExists("/dist/blob.js"))

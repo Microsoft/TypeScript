@@ -8,6 +8,7 @@ import (
 
 	"github.com/microsoft/TypeScript/tsc/internal/ast"
 	"github.com/microsoft/TypeScript/tsc/internal/collections"
+	"github.com/microsoft/TypeScript/tsc/internal/contentmapper"
 	"github.com/microsoft/TypeScript/tsc/internal/core"
 	"github.com/microsoft/TypeScript/tsc/internal/diagnostics"
 	"github.com/microsoft/TypeScript/tsc/internal/packagejson"
@@ -355,12 +356,13 @@ type DefaultResolver struct {
 }
 
 type ResolverOptions struct {
-	Host             ResolutionHost
-	CompilerOptions  *core.CompilerOptions
-	TypingsLocation  tspath.RootedDirectoryPath
-	ProjectName      string
-	ExtraExtensions  []string
-	PackageJsonCache *packagejson.InfoCache
+	Host                     ResolutionHost
+	CompilerOptions          *core.CompilerOptions
+	TypingsLocation          tspath.RootedDirectoryPath
+	ProjectName              string
+	ExtraExtensions          []string
+	ContentMapperFileMatcher *contentmapper.FileMatcher
+	PackageJsonCache         *packagejson.InfoCache
 }
 
 func (r *DefaultResolver) BaseDirectory() tspath.RootedDirectoryPath {
@@ -1831,6 +1833,9 @@ func (r *resolutionState) tryFile(fileName resolutionCandidate, extension string
 }
 
 func (r *resolutionState) tryFileLookup(fileName tspath.RootedFilePath) bool {
+	if r.resolver.contentMapperFileMatcher.IsUnclaimed(fileName) {
+		return false
+	}
 	if r.resolver.fs.FileExists(fileName) {
 		if r.tracer != nil {
 			r.tracer.write(diagnostics.File_0_exists_use_it_as_a_name_resolution_result, fileName)
