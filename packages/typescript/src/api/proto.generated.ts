@@ -114,6 +114,7 @@ export interface APIMethodInfo {
     getTargetOfType: APIMethod<GetTypePropertyParams, TypeResponse>;
     getFreshTypeOfType: APIMethod<GetTypePropertyParams, TypeResponse | null>;
     getRegularTypeOfType: APIMethod<GetTypePropertyParams, TypeResponse | null>;
+    getOriginOfType: APIMethod<GetTypePropertyParams, TypeResponse | null>;
     getTypesOfType: APIMethod<GetTypePropertyParams, TypeResponse[] | null>;
     getTypeParametersOfType: APIMethod<GetTypePropertyParams, TypeResponse[] | null>;
     getOuterTypeParametersOfType: APIMethod<GetTypePropertyParams, TypeResponse[] | null>;
@@ -590,6 +591,8 @@ export interface TypeResponse {
      * strings because JSON cannot represent bigint; absent values are omitted.
      */
     value?: unknown | undefined;
+    /** UnionType data */
+    origin?: number | undefined;
     /** ObjectType / TypeReference / StringMappingType / IndexType target */
     target?: number | undefined;
     /** InterfaceType type parameters */
@@ -1415,6 +1418,7 @@ export interface BatchRequest {
         | "getNumberLiteralType"
         | "getNumberType"
         | "getObjectTypeOfType"
+        | "getOriginOfType"
         | "getOuterTypeParametersOfType"
         | "getParameterType"
         | "getParametersOfSignature"
@@ -1629,6 +1633,7 @@ export interface BatchResponse {
         | "getNumberLiteralType"
         | "getNumberType"
         | "getObjectTypeOfType"
+        | "getOriginOfType"
         | "getOuterTypeParametersOfType"
         | "getParameterType"
         | "getParametersOfSignature"

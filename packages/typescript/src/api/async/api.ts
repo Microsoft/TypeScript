@@ -3873,6 +3873,7 @@ class TypeObject implements Type {
     readonly isThisType!: boolean;
     readonly freshType!: number;
     readonly regularType!: number;
+    readonly origin!: number;
     readonly target!: number;
     private readonly tupleType: boolean;
     readonly typeParameters!: readonly number[];
@@ -3954,6 +3955,7 @@ class TypeObject implements Type {
         this.isThisType = data.isThisType ?? false;
         if (data.freshType !== undefined) this.freshType = data.freshType;
         if (data.regularType !== undefined) this.regularType = data.regularType;
+        if (data.origin !== undefined) this.origin = data.origin;
         if (data.target !== undefined) this.target = data.target;
         this.tupleType = data.isTupleType ?? false;
         this.typeParameters = data.typeParameters ?? [];
@@ -4099,6 +4101,10 @@ class TypeObject implements Type {
 
     async getRegularType(): Promise<FreshableType | undefined> {
         return this.objectRegistry.fetchOptionalType(this, "getRegularTypeOfType", this.regularType);
+    }
+
+    async getOrigin(): Promise<Type | undefined> {
+        return this.objectRegistry.fetchOptionalType(this, "getOriginOfType", this.origin);
     }
 
     async getTypes(): Promise<readonly Type[] | undefined> {

@@ -4923,6 +4923,49 @@ export const tuple: readonly [number, string?, ...boolean[]] = [1];
         assert.equal(type.isIntersectionType(), false);
     });
 
+    test("UnionType.getOrigin() preserves named unions without fabricating origins", () => {
+        const source = `
+export type Size = "small" | "medium" | "large";
+export declare const orNull: Size | null;
+export declare const plain: string | number;
+`;
+        using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true } }),
+            "/index.ts": source,
+        });
+        const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const project = snapshot.getConfiguredProject("/tsconfig.json")!;
+        const sizeSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("Size"));
+        assert.ok(sizeSymbol);
+        const size = project.checker.getDeclaredTypeOfSymbol(sizeSymbol);
+        const symbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("orNull"));
+        assert.ok(symbol);
+        const type = project.checker.getTypeOfSymbol(symbol);
+        assert.ok(type.isUnionType());
+        const members = type.getTypes();
+        assert.equal(members.length, 4);
+        assert.ok(members.every(member => member.isStringLiteralType() || member.flags === TypeFlags.Null));
+
+        const origin = type.getOrigin();
+        assert.ok(origin?.isUnionType());
+        assert.notStrictEqual(origin, type);
+        assert.strictEqual(type.getOrigin(), origin);
+        const originalMembers = origin.getTypes();
+        assert.equal(originalMembers.length, 2);
+        assert.ok(originalMembers.includes(size));
+        assert.ok(originalMembers.some(member => member.flags === TypeFlags.Null));
+        assert.strictEqual(size.getAliasSymbol(), sizeSymbol);
+        assert.ok(size.isUnionType());
+        assert.equal(size.getOrigin(), undefined);
+        assert.equal(origin.getOrigin(), undefined);
+
+        const plainSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("plain"));
+        assert.ok(plainSymbol);
+        const plain = project.checker.getTypeOfSymbol(plainSymbol);
+        assert.ok(plain.isUnionType());
+        assert.equal(plain.getOrigin(), undefined);
+    });
+
     test("UnionOrIntersectionType.getTypes() returns intersection members", () => {
         const { type, api: disposableAPI } = getTypeAtName(spawnAPI(typeFiles), "intersection:");
         using _api = disposableAPI;
