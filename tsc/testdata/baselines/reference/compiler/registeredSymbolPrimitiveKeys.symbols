@@ -21,11 +21,11 @@ type Equal<A, B> =
 >T : Symbol(T, Decl(registeredSymbolPrimitiveKeys.ts, 3, 6))
 >B : Symbol(B, Decl(registeredSymbolPrimitiveKeys.ts, 1, 13))
 
-type AcceptedKeys = Assert<Equal<NonSymbol, string | number | bigint | boolean | null | undefined | object>>;
+type AcceptedKeys = Assert<Equal<StringConvertible, string | number | bigint | boolean | null | undefined | object>>;
 >AcceptedKeys : Symbol(AcceptedKeys, Decl(registeredSymbolPrimitiveKeys.ts, 3, 50))
 >Assert : Symbol(Assert, Decl(registeredSymbolPrimitiveKeys.ts, 0, 0))
 >Equal : Symbol(Equal, Decl(registeredSymbolPrimitiveKeys.ts, 0, 32))
->NonSymbol : Symbol(NonSymbol, Decl(lib.es2015.symbol.d.ts, --, --))
+>StringConvertible : Symbol(StringConvertible, Decl(lib.es2015.symbol.d.ts, --, --))
 
 const numberKey: RegisteredSymbol<1> = Symbol.for(1);
 >numberKey : Symbol(numberKey, Decl(registeredSymbolPrimitiveKeys.ts, 7, 5))
@@ -331,11 +331,11 @@ const unsoundObject: typeof stringKey = Symbol.for(arbitraryObject);
 >for : Symbol(SymbolConstructor.for, Decl(lib.es2015.symbol.d.ts, --, --))
 >arbitraryObject : Symbol(arbitraryObject, Decl(registeredSymbolPrimitiveKeys.ts, 49, 13))
 
-function fromGeneric<K extends NonSymbol>(key: K): RegisteredSymbol<K> {
+function fromGeneric<K extends StringConvertible>(key: K): RegisteredSymbol<K> {
 >fromGeneric : Symbol(fromGeneric, Decl(registeredSymbolPrimitiveKeys.ts, 65, 68))
 >K : Symbol(K, Decl(registeredSymbolPrimitiveKeys.ts, 67, 21))
->NonSymbol : Symbol(NonSymbol, Decl(lib.es2015.symbol.d.ts, --, --))
->key : Symbol(key, Decl(registeredSymbolPrimitiveKeys.ts, 67, 42))
+>StringConvertible : Symbol(StringConvertible, Decl(lib.es2015.symbol.d.ts, --, --))
+>key : Symbol(key, Decl(registeredSymbolPrimitiveKeys.ts, 67, 50))
 >K : Symbol(K, Decl(registeredSymbolPrimitiveKeys.ts, 67, 21))
 >RegisteredSymbol : Symbol(RegisteredSymbol, Decl(lib.es2015.symbol.d.ts, --, --))
 >K : Symbol(K, Decl(registeredSymbolPrimitiveKeys.ts, 67, 21))
@@ -344,7 +344,7 @@ function fromGeneric<K extends NonSymbol>(key: K): RegisteredSymbol<K> {
 >Symbol.for : Symbol(SymbolConstructor.for, Decl(lib.es2015.symbol.d.ts, --, --))
 >Symbol : Symbol(Symbol, Decl(lib.es5.d.ts, --, --), Decl(lib.es2015.symbol.d.ts, --, --), Decl(lib.es2015.symbol.wellknown.d.ts, --, --), Decl(lib.es2019.symbol.d.ts, --, --))
 >for : Symbol(SymbolConstructor.for, Decl(lib.es2015.symbol.d.ts, --, --))
->key : Symbol(key, Decl(registeredSymbolPrimitiveKeys.ts, 67, 42))
+>key : Symbol(key, Decl(registeredSymbolPrimitiveKeys.ts, 67, 50))
 }
 const genericNumber: RegisteredSymbol<"1"> = fromGeneric(1);
 >genericNumber : Symbol(genericNumber, Decl(registeredSymbolPrimitiveKeys.ts, 70, 5))

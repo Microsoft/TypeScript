@@ -4,9 +4,9 @@
 var symbol = Symbol.for('myThing');
 >symbol : symbol
 >Symbol.for('myThing') : RegisteredSymbol<"myThing">
->Symbol.for : <Key extends NonSymbol>(key: Key) => RegisteredSymbol<Key>
+>Symbol.for : <Key extends StringConvertible>(key: Key) => RegisteredSymbol<Key>
 >Symbol : SymbolConstructor
->for : <Key extends NonSymbol>(key: Key) => RegisteredSymbol<Key>
+>for : <Key extends StringConvertible>(key: Key) => RegisteredSymbol<Key>
 >'myThing' : "myThing"
 
 class Bar {

@@ -7,7 +7,7 @@ type Equal<A, B> =
     (<T>() => T extends A ? 1 : 2) extends
     (<T>() => T extends B ? 1 : 2) ? true : false;
 
-type AcceptedKeys = Assert<Equal<NonSymbol, string | number | bigint | boolean | null | undefined | object>>;
+type AcceptedKeys = Assert<Equal<StringConvertible, string | number | bigint | boolean | null | undefined | object>>;
 
 const numberKey: RegisteredSymbol<1> = Symbol.for(1);
 const bigintKey: RegisteredSymbol<1n> = Symbol.for(1n);
@@ -69,7 +69,7 @@ const unsoundUnion: typeof stringKey = Symbol.for(wideUnion);
 // @ts-expect-error An object's string conversion cannot give it a fixed symbol identity.
 const unsoundObject: typeof stringKey = Symbol.for(arbitraryObject);
 
-function fromGeneric<K extends NonSymbol>(key: K): RegisteredSymbol<K> {
+function fromGeneric<K extends StringConvertible>(key: K): RegisteredSymbol<K> {
     return Symbol.for(key);
 }
 const genericNumber: RegisteredSymbol<"1"> = fromGeneric(1);

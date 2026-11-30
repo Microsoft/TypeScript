@@ -2371,7 +2371,7 @@ func (b *NodeBuilderImpl) serializeTypeForDeclaration(declaration *ast.Declarati
 		if declaration != nil && ast.IsVariableDeclaration(declaration) && t.flags&TypeFlagsUniqueESSymbol != 0 && !b.ch.IsValueSymbolAccessible(t.symbol, b.ctx.enclosingDeclaration) {
 			initializer := declaration.Initializer()
 			if initializer != nil && ast.IsEntityNameExpression(initializer) {
-				result = b.f.NewTypeQueryNode(b.f.DeepCloneNode(initializer), nil)
+				result = b.f.NewTypeQueryNode(b.entityNameFromExpression(initializer), nil)
 			}
 		}
 	}
@@ -2390,6 +2390,14 @@ func (b *NodeBuilderImpl) serializeTypeForDeclaration(declaration *ast.Declarati
 		return b.f.NewKeywordTypeNode(ast.KindAnyKeyword)
 	}
 	return result
+}
+
+func (b *NodeBuilderImpl) entityNameFromExpression(expression *ast.Expression) *ast.EntityName {
+	if ast.IsIdentifier(expression) {
+		return b.f.DeepCloneNode(expression)
+	}
+	access := expression.AsPropertyAccessExpression()
+	return b.f.NewQualifiedName(b.entityNameFromExpression(access.Expression), b.f.DeepCloneNode(access.Name()))
 }
 
 const MAX_REVERSE_MAPPED_NESTING_INSPECTION_DEPTH = 3
@@ -2748,7 +2756,7 @@ func (b *NodeBuilderImpl) addPropertyToElementList(propertySymbol *ast.Symbol, t
 	return typeElements
 }
 
-func (b *NodeBuilderImpl) createTypeNodesFromResolvedType(resolvedType *StructuredType) *ast.NodeList {
+func (b *NodeBuilderImpl) createTypeNodesFromResolvedType(resolvedType *StructuredType, properties []*ast.Symbol) *ast.NodeList {
 	if b.checkTruncationLength() {
 		if b.ctx.flags&nodebuilder.FlagsNoTruncation != 0 {
 			elem := b.f.NewNotEmittedTypeElement()
@@ -2774,7 +2782,6 @@ func (b *NodeBuilderImpl) createTypeNodesFromResolvedType(resolvedType *Structur
 		typeElements = slices.Concat(typeElements, b.indexInfoToObjectComputedNamesOrSignatureDeclaration(info, typeNode))
 	}
 
-	properties := resolvedType.getProperties()
 	if len(properties) == 0 {
 		return b.f.NewNodeList(typeElements)
 	}
@@ -2882,12 +2889,7 @@ func (b *NodeBuilderImpl) createTypeNodeFromObjectType(t *Type) *ast.TypeNode {
 			ordinaryProperties = append(ordinaryProperties, property)
 		}
 	}
-	if len(mappedProperties) != 0 {
-		copy := *resolved
-		copy.properties = ordinaryProperties
-		resolved = &copy
-	}
-	members := b.createTypeNodesFromResolvedType(resolved)
+	members := b.createTypeNodesFromResolvedType(resolved, ordinaryProperties)
 	var typeNodes []*ast.TypeNode
 	if members != nil && len(members.Nodes) != 0 || len(mappedProperties) == 0 {
 		typeLiteralNode := b.f.NewTypeLiteralNode(members)
