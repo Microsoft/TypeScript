@@ -14067,7 +14067,7 @@ declare var WebTransportError: {
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportReceiveStream)
  */
-interface WebTransportReceiveStream extends ReadableStream {
+interface WebTransportReceiveStream extends ReadableStream<Uint8Array<ArrayBuffer>> {
     /**
      * The **`getStats()`** method of the WebTransportReceiveStream interface asynchronously returns an object containing statistics for the current stream.
      *
@@ -14087,7 +14087,7 @@ declare var WebTransportReceiveStream: {
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportSendStream)
  */
-interface WebTransportSendStream extends WritableStream {
+interface WebTransportSendStream extends WritableStream<BufferSource> {
     /**
      * The **`sendOrder`** property of the WebTransportSendStream interface indicates the send priority of this stream relative to other streams for which the value has been set.
      *
