@@ -4,6 +4,7 @@ import type { ObjectFlags } from "../../../enums/objectFlags.js";
 import type { TypeFlags } from "../../../enums/typeFlags.js";
 import type { TypePredicateKind } from "../../../enums/typePredicateKind.js";
 import type {
+    __String,
     ConditionalTypeNode,
     IndexSignatureDeclaration,
     NamedTupleMember,
@@ -114,6 +115,8 @@ export interface Type {
     isBigIntLiteralType(): this is BigIntLiteralType;
     /** Whether this type is a boolean literal type */
     isBooleanLiteralType(): this is BooleanLiteralType;
+    /** Whether this type is a unique symbol type */
+    isUniqueESSymbolType(): this is UniqueESSymbolType;
     /** Whether this type is a type reference */
     isTypeReference(): this is TypeReference;
     /** Whether this type is a tuple type reference */
@@ -176,6 +179,12 @@ export interface BigIntLiteralType extends LiteralType {
 export interface BooleanLiteralType extends LiteralType {
     /** The boolean value of the literal */
     readonly value: boolean;
+}
+
+/** Unique symbol types (TypeFlags.UniqueESSymbol) */
+export interface UniqueESSymbolType extends Type {
+    /** The escaped name used for properties keyed by this unique symbol */
+    readonly escapedName: __String;
 }
 
 /** Object types (TypeFlags.Object) */
@@ -246,6 +255,8 @@ export interface UnionOrIntersectionType extends Type {
 
 /** Union types (TypeFlags.Union) */
 export interface UnionType extends UnionOrIntersectionType {
+    /** Get the denormalized union, intersection, or index type this union originates from, if any */
+    getOrigin(): Promise<Type | undefined>;
 }
 
 /** Intersection types (TypeFlags.Intersection) */
@@ -430,11 +441,7 @@ export interface CompletionInfo {
     readonly entries: readonly CompletionEntry[];
 }
 
-export interface FormatDiagnosticsHost {
-    getCurrentDirectory(): string;
-    getCanonicalFileName(fileName: string): string;
-    getNewLine(): string;
-}
+export type { FormatDiagnosticsHost } from "../diagnosticFormatter.ts";
 
 export interface EmitOutputFile {
     readonly text: string;
