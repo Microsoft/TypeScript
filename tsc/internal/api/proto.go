@@ -146,6 +146,7 @@ const (
 	MethodGetTargetOfType               Method = "getTargetOfType"
 	MethodGetFreshTypeOfType            Method = "getFreshTypeOfType"
 	MethodGetRegularTypeOfType          Method = "getRegularTypeOfType"
+	MethodGetOriginOfType               Method = "getOriginOfType"
 	MethodGetTypesOfType                Method = "getTypesOfType"
 	MethodGetTypeParametersOfType       Method = "getTypeParametersOfType"
 	MethodGetOuterTypeParametersOfType  Method = "getOuterTypeParametersOfType"
@@ -721,6 +722,7 @@ var unmarshalers = map[Method]func([]byte) (any, error){
 	MethodGetTargetOfType:               unmarshallerFor[GetTypePropertyParams],
 	MethodGetFreshTypeOfType:            unmarshallerFor[GetTypePropertyParams],
 	MethodGetRegularTypeOfType:          unmarshallerFor[GetTypePropertyParams],
+	MethodGetOriginOfType:               unmarshallerFor[GetTypePropertyParams],
 	MethodGetTypesOfType:                unmarshallerFor[GetTypePropertyParams],
 	MethodGetTypeParametersOfType:       unmarshallerFor[GetTypePropertyParams],
 	MethodGetOuterTypeParametersOfType:  unmarshallerFor[GetTypePropertyParams],
@@ -1287,6 +1289,12 @@ type TypeResponse struct {
 	// strings because JSON cannot represent bigint; absent values are omitted.
 	Value any `json:"value,omitzero"`
 
+	// UniqueESSymbolType data
+	EscapedName string `json:"escapedName,omitempty"`
+
+	// UnionType data
+	Origin TypeID `json:"origin,omitzero"`
+
 	// ObjectType / TypeReference / StringMappingType / IndexType target
 	Target TypeID `json:"target,omitzero"`
 
@@ -1392,7 +1400,14 @@ func newTypeResponse(t *checker.Type, id TypeID) *TypeResponse {
 				resp.ThisType = TypeHandle(iface.ThisType())
 			}
 		}
+	case flags&checker.TypeFlagsUniqueESSymbol != 0:
+		resp.EscapedName = ast.EscapeAllInternalSymbolNames(t.AsUniqueESSymbolType().Name())
 	case flags&checker.TypeFlagsUnionOrIntersection != 0:
+		if flags&checker.TypeFlagsUnion != 0 {
+			if origin := t.AsUnionType().Origin(); origin != nil {
+				resp.Origin = TypeHandle(origin)
+			}
+		}
 		// types omitted; fetched via separate request
 	case flags&checker.TypeFlagsIndex != 0:
 		resp.Target = TypeHandle(t.AsIndexType().Target())

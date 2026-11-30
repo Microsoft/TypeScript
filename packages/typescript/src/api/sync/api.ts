@@ -221,6 +221,7 @@ import type {
     TypeReference,
     UnionOrIntersectionType,
     UnionType,
+    UniqueESSymbolType,
 } from "./types.ts";
 
 export type { RootedDirectoryPath, RootedFilePath, RootedPath } from "../../ast/index.ts";
@@ -313,6 +314,7 @@ export type {
     TypeReference,
     UnionOrIntersectionType,
     UnionType,
+    UniqueESSymbolType,
     UserPreferences,
 };
 
@@ -8020,9 +8022,11 @@ class TypeObject implements Type {
     readonly symbol!: CompactSymbolReference;
     readonly value!: string | number | boolean | bigint;
     readonly intrinsicName!: string;
+    readonly escapedName!: __String;
     readonly isThisType!: boolean;
     readonly freshType!: number;
     readonly regularType!: number;
+    readonly origin!: number;
     readonly target!: number;
     private readonly tupleType: boolean;
     readonly typeParameters!: readonly number[];
@@ -8101,9 +8105,11 @@ class TypeObject implements Type {
             }
         }
         if (data.intrinsicName !== undefined) this.intrinsicName = data.intrinsicName;
+        if (data.escapedName !== undefined) this.escapedName = data.escapedName as __String;
         this.isThisType = data.isThisType ?? false;
         if (data.freshType !== undefined) this.freshType = data.freshType;
         if (data.regularType !== undefined) this.regularType = data.regularType;
+        if (data.origin !== undefined) this.origin = data.origin;
         if (data.target !== undefined) this.target = data.target;
         this.tupleType = data.isTupleType ?? false;
         this.typeParameters = data.typeParameters ?? [];
@@ -8510,6 +8516,23 @@ class TypeObject implements Type {
             },
             function* (): Generator<ProtocolRequest, FreshableType | undefined, ProtocolResponse["result"]> {
                 return yield* owner.objectRegistry.fetchOptionalType.gen(owner, "getRegularTypeOfType", owner.regularType);
+            },
+        );
+    }
+
+    get getOrigin(): {
+        (): Type | undefined;
+        gen(): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getOrigin",
+            function (): Type | undefined {
+                return owner.objectRegistry.fetchOptionalType(owner, "getOriginOfType", owner.origin);
+            },
+            function* (): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]> {
+                return yield* owner.objectRegistry.fetchOptionalType.gen(owner, "getOriginOfType", owner.origin);
             },
         );
     }
@@ -8958,6 +8981,10 @@ class TypeObject implements Type {
         return isBooleanLiteralType(this);
     }
 
+    isUniqueESSymbolType(): this is UniqueESSymbolType {
+        return isUniqueESSymbolType(this);
+    }
+
     isTypeReference(): this is TypeReference {
         return isTypeReference(this);
     }
@@ -9051,6 +9078,10 @@ export function isBigIntLiteralType(type: Type): type is BigIntLiteralType {
 
 export function isBooleanLiteralType(type: Type): type is BooleanLiteralType {
     return (type.flags & TypeFlags.BooleanLiteral) !== 0;
+}
+
+export function isUniqueESSymbolType(type: Type): type is UniqueESSymbolType {
+    return (type.flags & TypeFlags.UniqueESSymbol) !== 0;
 }
 
 export function isTypeReference(type: Type): type is TypeReference {
