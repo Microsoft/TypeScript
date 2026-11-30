@@ -17,6 +17,7 @@ import type { ObjectFlags } from "../../../enums/objectFlags.js";
 import type { TypeFlags } from "../../../enums/typeFlags.js";
 import type { TypePredicateKind } from "../../../enums/typePredicateKind.js";
 import type {
+    ConditionalTypeNode,
     IndexSignatureDeclaration,
     NamedTupleMember,
     ParameterDeclaration,
@@ -395,6 +396,11 @@ export interface IndexedAccessType extends Type {
 
 /** Conditional types — T extends U ? X : Y (TypeFlags.Conditional) */
 export interface ConditionalType extends Type {
+    /** Get the root shared by this conditional type and its instantiations. */
+    getRoot: {
+        (): ConditionalTypeRoot;
+        gen(): Generator<ProtocolRequest, ConditionalTypeRoot, ProtocolResponse["result"]>;
+    };
     /** Get the check type T in `T extends U ? X : Y` */
     getCheckType: {
         (): Type;
@@ -415,6 +421,28 @@ export interface ConditionalType extends Type {
         (): Type;
         gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
     };
+}
+
+/** The original, uninstantiated definition of a conditional type. */
+export interface ConditionalTypeRoot {
+    readonly node: NodeHandle<ConditionalTypeNode>;
+    readonly checkType: Type;
+    readonly extendsType: Type;
+    readonly isDistributive: boolean;
+    readonly inferTypeParameters: readonly TypeParameter[];
+    readonly outerTypeParameters: readonly TypeParameter[];
+    readonly alias: TypeAlias | undefined;
+    /** Get the current cached instantiation results, in unspecified order. */
+    getInstantiations: {
+        (): readonly Type[];
+        gen(): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]>;
+    };
+}
+
+/** A type's alias symbol and the type arguments supplied to it. */
+export interface TypeAlias {
+    readonly symbol: Symbol;
+    readonly typeArguments: readonly Type[];
 }
 
 /** Substitution types (TypeFlags.Substitution) */

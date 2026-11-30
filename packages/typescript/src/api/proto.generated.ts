@@ -131,6 +131,8 @@ export interface APIMethodInfo {
     getConstraintTypeOfMappedType: APIMethod<GetTypePropertyParams, TypeResponse>;
     getNameTypeOfMappedType: APIMethod<GetTypePropertyParams, TypeResponse | null>;
     getTemplateTypeOfMappedType: APIMethod<GetTypePropertyParams, TypeResponse>;
+    getRootOfConditionalType: APIMethod<GetTypePropertyParams, ConditionalTypeRootResponse>;
+    getConditionalRootInstantiations: APIMethod<GetTypePropertyParams, TypeResponse[] | null>;
     getTypeParametersOfSignature: APIMethod<GetSignaturePropertyParams, TypeResponse[] | null>;
     getTypeArgumentsForResolvedSignature: APIMethod<GetSignaturePropertyParams, TypeResponse[]>;
     getParametersOfSignature: APIMethod<GetSignaturePropertyParams, SymbolResponse[] | null>;
@@ -607,6 +609,7 @@ export interface TypeResponse {
     /** ConditionalType data */
     checkType?: number | undefined;
     extendsType?: number | undefined;
+    conditionalRootNode?: string | undefined;
     /** SubstitutionType data */
     baseType?: number | undefined;
     substConstraint?: number | undefined;
@@ -830,6 +833,15 @@ export interface GetTypePropertyParams {
     snapshot: number;
     project: number;
     objectId: number;
+}
+
+export interface ConditionalTypeRootResponse {
+    checkType: TypeResponse;
+    extendsType: TypeResponse;
+    isDistributive: boolean;
+    inferTypeParameters?: TypeResponse[] | undefined;
+    outerTypeParameters?: TypeResponse[] | undefined;
+    alias?: TypeAliasResponse | undefined;
 }
 
 /** GetSignaturePropertyParams is used for all signature sub-property endpoints. */
@@ -1361,6 +1373,7 @@ export interface BatchRequest {
         | "getCachedSourceFile"
         | "getCheckTypeOfType"
         | "getCompletionsAtPosition"
+        | "getConditionalRootInstantiations"
         | "getConfigFileNames"
         | "getConfigFileParsingDiagnostics"
         | "getConfigSourceFile"
@@ -1437,6 +1450,7 @@ export interface BatchRequest {
         | "getResolvedTypeReferenceDirectiveFromTypeReferenceDirective"
         | "getRestTypeOfSignature"
         | "getReturnTypeOfSignature"
+        | "getRootOfConditionalType"
         | "getRootSymbols"
         | "getSemanticDiagnostics"
         | "getShorthandAssignmentValueSymbol"
@@ -1575,6 +1589,7 @@ export interface BatchResponse {
         | "getCachedSourceFile"
         | "getCheckTypeOfType"
         | "getCompletionsAtPosition"
+        | "getConditionalRootInstantiations"
         | "getConfigFileNames"
         | "getConfigFileParsingDiagnostics"
         | "getConfigSourceFile"
@@ -1651,6 +1666,7 @@ export interface BatchResponse {
         | "getResolvedTypeReferenceDirectiveFromTypeReferenceDirective"
         | "getRestTypeOfSignature"
         | "getReturnTypeOfSignature"
+        | "getRootOfConditionalType"
         | "getRootSymbols"
         | "getSemanticDiagnostics"
         | "getShorthandAssignmentValueSymbol"
@@ -1921,6 +1937,11 @@ export interface PackageId {
     subModuleName: string;
     version: string;
     peerDependencies: string;
+}
+
+export interface TypeAliasResponse {
+    symbol: SymbolResponse;
+    typeArguments?: TypeResponse[] | undefined;
 }
 
 export interface ImportAdderAction {

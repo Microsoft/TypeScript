@@ -164,6 +164,9 @@ const (
 	MethodGetNameTypeOfMappedType       Method = "getNameTypeOfMappedType"
 	MethodGetTemplateTypeOfMappedType   Method = "getTemplateTypeOfMappedType"
 
+	MethodGetRootOfConditionalType         Method = "getRootOfConditionalType"
+	MethodGetConditionalRootInstantiations Method = "getConditionalRootInstantiations"
+
 	// Signature sub-property methods
 	MethodGetTypeParametersOfSignature         Method = "getTypeParametersOfSignature"
 	MethodGetTypeArgumentsForResolvedSignature Method = "getTypeArgumentsForResolvedSignature"
@@ -741,6 +744,9 @@ var unmarshalers = map[Method]func([]byte) (any, error){
 	MethodGetTrueTypeOfConditionalType:  unmarshallerFor[GetTypePropertyParams],
 	MethodGetFalseTypeOfConditionalType: unmarshallerFor[GetTypePropertyParams],
 
+	MethodGetRootOfConditionalType:         unmarshallerFor[GetTypePropertyParams],
+	MethodGetConditionalRootInstantiations: unmarshallerFor[GetTypePropertyParams],
+
 	MethodGetTypeParametersOfSignature:         unmarshallerFor[GetSignaturePropertyParams],
 	MethodGetTypeArgumentsForResolvedSignature: unmarshallerFor[GetSignaturePropertyParams],
 	MethodGetParametersOfSignature:             unmarshallerFor[GetSignaturePropertyParams],
@@ -1277,6 +1283,20 @@ type GetTypesOfSymbolsParams struct {
 	Symbols  []SymbolReference `json:"symbols"`
 }
 
+type ConditionalTypeRootResponse struct {
+	CheckType           TypeResponse       `json:"checkType"`
+	ExtendsType         TypeResponse       `json:"extendsType"`
+	IsDistributive      bool               `json:"isDistributive"`
+	InferTypeParameters []*TypeResponse    `json:"inferTypeParameters,omitempty"`
+	OuterTypeParameters []*TypeResponse    `json:"outerTypeParameters,omitempty"`
+	Alias               *TypeAliasResponse `json:"alias,omitempty"`
+}
+
+type TypeAliasResponse struct {
+	Symbol        SymbolResponse  `json:"symbol"`
+	TypeArguments []*TypeResponse `json:"typeArguments,omitempty"`
+}
+
 type TypeResponse struct {
 	Id          TypeID `json:"id"`
 	Flags       uint32 `json:"flags"`
@@ -1306,8 +1326,9 @@ type TypeResponse struct {
 	IndexType  TypeID `json:"indexType,omitzero"`
 
 	// ConditionalType data
-	CheckType   TypeID `json:"checkType,omitzero"`
-	ExtendsType TypeID `json:"extendsType,omitzero"`
+	CheckType           TypeID     `json:"checkType,omitzero"`
+	ExtendsType         TypeID     `json:"extendsType,omitzero"`
+	ConditionalRootNode NodeHandle `json:"conditionalRootNode,omitempty"`
 
 	// SubstitutionType data
 	BaseType        TypeID `json:"baseType,omitzero"`

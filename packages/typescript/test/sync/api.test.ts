@@ -5012,6 +5012,48 @@ export const tuple: readonly [number, string?, ...boolean[]] = [1];
         assert.ok(extendsType);
     });
 
+    test("ConditionalType.getRoot() exposes the original alias and live instantiations", context => {
+        const source = `
+            type Unwrap<T> = T extends { value: infer U } ? U : never;
+            type Deferred<X> = Unwrap<X>;
+            declare const concrete: Unwrap<{ value: 42 }>;
+        `;
+        using api = spawnAPI({ ...typeFiles, "/src/types.ts": source });
+        const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const project = (snapshot.getConfiguredProject("/tsconfig.json"))!;
+        const checker = project.checker;
+        const type = checker.getTypeAtPosition("/src/types.ts", source.indexOf("Unwrap"));
+        assert.ok(type?.isConditionalType());
+        const root = type.getRoot();
+        assert.equal((root.node.resolve())?.kind, SyntaxKind.ConditionalType);
+        assert.equal(root.isDistributive, true);
+        assert.equal(root.checkType, type.getCheckType());
+        assert.equal(root.extendsType, type.getExtendsType());
+        assert.equal(root.inferTypeParameters.length, 1);
+        assert.ok(root.inferTypeParameters[0].isTypeParameter());
+        assert.equal(root.outerTypeParameters.length, 1);
+        assert.ok(root.outerTypeParameters[0].isTypeParameter());
+        assert.ok(root.alias);
+        assert.equal(root.alias.symbol, type.getAliasSymbol());
+        assert.equal(root.alias.typeArguments[0], (type.getAliasTypeArguments())[0]);
+
+        const deferred = checker.getTypeAtPosition("/src/types.ts", source.indexOf("Deferred"));
+        assert.ok(deferred?.isConditionalType());
+        assert.notEqual(deferred, type);
+        // @ts-ignore -- Internal client requests are exercised by source tests.
+        const client = api.client;
+        const request = context.mock.method(client, "apiRequest");
+        assert.equal(deferred.getRoot(), root);
+        assert.equal(request.mock.callCount(), 0);
+
+        const before = root.getInstantiations();
+        assert.ok(!before.some(type => type.isNumberLiteralType() && type.value === 42));
+        const concrete = checker.getTypeAtPosition("/src/types.ts", source.indexOf("concrete"));
+        assert.ok(concrete?.isNumberLiteralType());
+        assert.equal(concrete.value, 42);
+        assert.ok((root.getInstantiations()).includes(concrete));
+    });
+
     test("ConditionalType.getTrueType() and getFalseType()", () => {
         using api = spawnAPI(typeFiles);
 

@@ -337,6 +337,9 @@ func (sd *snapshotData) newTypeResponse(projectID project.Handle, t *checker.Typ
 		return nil
 	}
 	resp := newTypeResponse(t, sd.registerType(projectID, t))
+	if t.Flags()&checker.TypeFlagsConditional != 0 {
+		resp.ConditionalRootNode = sd.nodeHandleFrom(t.AsConditionalType().Root().Node())
+	}
 	resp.Symbol = newSymbolReference(t.Symbol())
 	if t.Alias() != nil {
 		resp.AliasSymbol = newSymbolReference(t.Alias().Symbol())
@@ -1057,6 +1060,10 @@ func (s *Session) HandleRequest(ctx context.Context, method string, params json.
 		return s.handleGetCheckTypeOfType(ctx, parsed.(*GetTypePropertyParams))
 	case string(MethodGetExtendsTypeOfType):
 		return s.handleGetExtendsTypeOfType(ctx, parsed.(*GetTypePropertyParams))
+	case string(MethodGetRootOfConditionalType):
+		return s.handleGetRootOfConditionalType(ctx, parsed.(*GetTypePropertyParams))
+	case string(MethodGetConditionalRootInstantiations):
+		return s.handleGetConditionalRootInstantiations(ctx, parsed.(*GetTypePropertyParams))
 	case string(MethodGetBaseTypeOfType):
 		return s.handleGetBaseTypeOfType(ctx, parsed.(*GetTypePropertyParams))
 	case string(MethodGetConstraintOfType):
@@ -3325,6 +3332,56 @@ func (s *Session) handleGetExtendsTypeOfType(ctx context.Context, params *GetTyp
 	return s.resolveTypePropertyOfType(ctx, params, func(t *checker.Type) *checker.Type { return t.AsConditionalType().ExtendsType() })
 }
 
+func (s *Session) handleGetRootOfConditionalType(ctx context.Context, params *GetTypePropertyParams) (*ConditionalTypeRootResponse, error) {
+	setup, err := s.setupChecker(ctx, params.Snapshot, params.Project)
+	if err != nil {
+		return nil, err
+	}
+	defer setup.done()
+
+	t, err := setup.sd.resolveTypeHandle(params.Project, params.Type)
+	if err != nil {
+		return nil, err
+	}
+	if t.Flags()&checker.TypeFlagsConditional == 0 {
+		return nil, fmt.Errorf("%w: type %d is not conditional", ErrClientError, params.Type)
+	}
+
+	root := t.AsConditionalType().Root()
+	resp := &ConditionalTypeRootResponse{
+		CheckType:           *setup.sd.newTypeResponse(setup.projectID, root.CheckType(), setup.checker),
+		ExtendsType:         *setup.sd.newTypeResponse(setup.projectID, root.ExtendsType(), setup.checker),
+		IsDistributive:      root.IsDistributive(),
+		InferTypeParameters: setup.newTypeResponses(root.InferTypeParameters()),
+		OuterTypeParameters: setup.newTypeResponses(root.OuterTypeParameters()),
+	}
+	if alias := root.Alias(); alias != nil {
+		resp.Alias = &TypeAliasResponse{
+			Symbol:        *setup.newSymbolResponse(alias.Symbol()),
+			TypeArguments: setup.newTypeResponses(alias.TypeArguments()),
+		}
+	}
+	return resp, nil
+}
+
+// @gen-proto-nullable
+func (s *Session) handleGetConditionalRootInstantiations(ctx context.Context, params *GetTypePropertyParams) ([]*TypeResponse, error) {
+	setup, err := s.setupChecker(ctx, params.Snapshot, params.Project)
+	if err != nil {
+		return nil, err
+	}
+	defer setup.done()
+
+	t, err := setup.sd.resolveTypeHandle(params.Project, params.Type)
+	if err != nil {
+		return nil, err
+	}
+	if t.Flags()&checker.TypeFlagsConditional == 0 {
+		return nil, fmt.Errorf("%w: type %d is not conditional", ErrClientError, params.Type)
+	}
+	return setup.newTypeResponses(t.AsConditionalType().Root().Instantiations()), nil
+}
+
 func (s *Session) handleGetBaseTypeOfType(ctx context.Context, params *GetTypePropertyParams) (*TypeResponse, error) {
 	return s.resolveTypePropertyOfType(ctx, params, func(t *checker.Type) *checker.Type { return t.AsSubstitutionType().BaseType() })
 }
@@ -3543,16 +3600,19 @@ func (s *Session) resolveTypeArrayPropertyOfType(ctx context.Context, params *Ge
 		return nil, err
 	}
 
-	types := getter(t)
+	return setup.newTypeResponses(getter(t)), nil
+}
+
+func (setup checkerSetup) newTypeResponses(types []*checker.Type) []*TypeResponse {
 	if len(types) == 0 {
-		return nil, nil
+		return nil
 	}
 
 	results := make([]*TypeResponse, len(types))
 	for i, sub := range types {
 		results[i] = setup.sd.newTypeResponse(setup.projectID, sub, setup.checker)
 	}
-	return results, nil
+	return results
 }
 
 // resolveSymbolPropertyOfType resolves a type property of type `Symbol` and returns a symbol response.
