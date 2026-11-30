@@ -12,13 +12,7 @@ export const a = 1;
 }
 
 tsc -p tsconfig.json --showConfig
-ExitStatus:: Success
+ExitStatus:: DiagnosticsPresent_OutputsSkipped
 Output::
-{
-    "compilerOptions": {
-        "strict": true
-    },
-    "files": [
-        "./a.ts"
-    ]
-}
+[91merror[0m[90m TS5083: [0mCannot read file '/home/src/workspaces/project/missing.json'.
+

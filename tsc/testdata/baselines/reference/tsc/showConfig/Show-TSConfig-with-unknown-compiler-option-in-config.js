@@ -12,13 +12,11 @@ export const a = 1;
 }
 
 tsc -p tsconfig.json --showConfig
-ExitStatus:: Success
+ExitStatus:: DiagnosticsPresent_OutputsSkipped
 Output::
-{
-    "compilerOptions": {
-        "strict": true
-    },
-    "files": [
-        "./a.ts"
-    ]
-}
+[96mtsconfig.json[0m:[93m4[0m:[93m9[0m - [91merror[0m[90m TS5023: [0mUnknown compiler option 'nonsense'.
+
+[7m4[0m         "nonsense": true
+[7m [0m [91m        ~~~~~~~~~~[0m
+
+
