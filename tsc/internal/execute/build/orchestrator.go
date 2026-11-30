@@ -1016,7 +1016,6 @@ func (o *Orchestrator) buildOrCleanOrder(ctx context.Context, order []*BuildTask
 	if ctx.Err() != nil {
 		buildResult.Result.Status = tsc.ExitStatusCancelled
 	} else {
-		buildResult.report(o)
 		if buildResult.Result.Status == tsc.ExitStatusDiagnosticsPresent_OutputsSkipped ||
 			buildResult.Result.Status == tsc.ExitStatusDiagnosticsPresent_OutputsGenerated {
 			buildResult.Result.Status = core.IfElse(
@@ -1025,6 +1024,7 @@ func (o *Orchestrator) buildOrCleanOrder(ctx context.Context, order []*BuildTask
 				tsc.ExitStatusDiagnosticsPresent_OutputsSkipped,
 			)
 		}
+		buildResult.report(o)
 	}
 	return buildResult
 }
