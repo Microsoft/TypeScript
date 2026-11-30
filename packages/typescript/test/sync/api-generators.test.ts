@@ -68,6 +68,7 @@ import {
     type TypePredicate,
     type TypeReference,
     type UnionOrIntersectionType,
+    type UnionType,
 } from "@typescript/typescript/sync";
 import assert from "node:assert";
 import {
@@ -1562,6 +1563,8 @@ describe("API - generator batching", { concurrency: areTestsFiltered() }, () => 
             const unionType = checker.getTypeFromTypeNode(unionAlias.type);
             const typeParameter = checker.getTypeAtLocation(combineDeclaration.typeParameters![0].name) as TypeParameter;
             const literalType = checker.getTypeAtLocation(enumDeclaration.members[0].name) as LiteralType;
+            const nullableEnumType = checker.getNullableType(checker.getTypeAtLocation(enumDeclaration.name), TypeFlags.Null) as UnionType;
+            assert.ok(nullableEnumType.getOrigin());
             const substitutionType = conditionalType.getTrueType() as SubstitutionType;
             const mappedType = checker.getTypeFromTypeNode(mappedAlias.type) as MappedType;
             const signature = checker.getSignatureFromDeclaration(combineDeclaration);
@@ -1857,6 +1860,7 @@ describe("API - generator batching", { concurrency: areTestsFiltered() }, () => 
                 parityCase("Type", "getTarget", boxedType.getTarget, assertTypesEquivalent),
                 parityCase("Type", "getFreshType", literalType.getFreshType, assertOptionalTypesEquivalent),
                 parityCase("Type", "getRegularType", literalType.getRegularType, assertOptionalTypesEquivalent),
+                parityCase("Type", "getOrigin", nullableEnumType.getOrigin, assertOptionalTypesEquivalent),
                 parityCase("Type", "getTypes", (unionType as UnionOrIntersectionType).getTypes, assertOptionalTypeArrayEquivalent),
                 parityCase("Type", "getTypeParameters", interfaceType.getTypeParameters, assertTypeArraysEquivalent),
                 parityCase("Type", "getOuterTypeParameters", interfaceType.getOuterTypeParameters, assertTypeArraysEquivalent),
