@@ -42451,7 +42451,7 @@ declare var WebTransportDatagramDuplexStream: {
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportDatagramsWritable)
  */
-interface WebTransportDatagramsWritable extends WritableStream {
+interface WebTransportDatagramsWritable extends WritableStream<BufferSource> {
     /**
      * The **`sendGroup`** property of the WebTransportDatagramsWritable interface represents the WebTransportSendGroup that this WebTransportDatagramsWritable is grouped under for the purposes of sendOrder prioritization.
      *
@@ -42503,7 +42503,7 @@ declare var WebTransportError: {
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportReceiveStream)
  */
-interface WebTransportReceiveStream extends ReadableStream {
+interface WebTransportReceiveStream extends ReadableStream<Uint8Array<ArrayBuffer>> {
     /**
      * The **`getStats()`** method of the WebTransportReceiveStream interface asynchronously returns an object containing statistics for the current stream.
      *
@@ -42543,7 +42543,7 @@ declare var WebTransportSendGroup: {
  *
  * [MDN Reference](https://developer.mozilla.org/docs/Web/API/WebTransportSendStream)
  */
-interface WebTransportSendStream extends WritableStream {
+interface WebTransportSendStream extends WritableStream<BufferSource> {
     /**
      * The **`sendGroup`** property of the WebTransportSendStream interface represents the WebTransportSendGroup that this stream is grouped under for the purposes of sendOrder prioritization.
      *
@@ -44112,26 +44112,27 @@ declare namespace WebAssembly {
      *
      * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Memory)
      */
-    interface Memory {
+    interface Memory<TArrayBuffer extends ArrayBufferLike = ArrayBufferLike> {
         /**
          * The read-only **`buffer`** prototype property of the WebAssembly.Memory object returns the buffer contained in the memory. Depending on whether or not the memory was constructed with shared: true, the buffer is either an ArrayBuffer or a SharedArrayBuffer.
          *
          * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Memory/buffer)
          */
-        readonly buffer: ArrayBuffer;
+        readonly buffer: TArrayBuffer;
         /**
          * The **`grow()`** prototype method of the WebAssembly.Memory object increases the size of the memory instance by a specified number of WebAssembly pages.
          *
          * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Memory/grow)
          */
         grow(delta: AddressValue): AddressValue;
-        toFixedLengthBuffer(): ArrayBuffer;
-        toResizableBuffer(): ArrayBuffer;
+        toFixedLengthBuffer(): TArrayBuffer;
+        toResizableBuffer(): TArrayBuffer;
     }
 
     var Memory: {
         prototype: Memory;
-        new(descriptor: MemoryDescriptor): Memory;
+        new(descriptor: MemoryDescriptor & { shared?: false }): Memory<ArrayBuffer>;
+        new(descriptor: MemoryDescriptor): Memory<ArrayBufferLike>;
     };
 
     /**
