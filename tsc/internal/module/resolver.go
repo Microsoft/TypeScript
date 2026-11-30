@@ -276,6 +276,9 @@ type resolutionState struct {
 	candidateEndingIsFromConfig bool
 	resolvedPackageDirectory    bool
 	diagnostics                 []*ast.Diagnostic
+	// unclaimedCandidate is the first existing file skipped because its content mapper
+	// extension is outside every mapper's include.
+	unclaimedCandidate tspath.RootedFilePath
 }
 
 func newResolutionState(
@@ -521,6 +524,9 @@ func (r *DefaultResolver) resolveModuleName(moduleName string, containingFile ts
 	case core.ModuleResolutionKindNode16, core.ModuleResolutionKindNodeNext, core.ModuleResolutionKindBundler:
 		state := newResolutionState(moduleName, containingDirectory, false /*isTypeReferenceDirective*/, resolutionMode, compilerOptions, redirectedReference, r, traceBuilder)
 		result = state.resolveNodeLike()
+		if !result.IsResolved() {
+			result.UnclaimedContentMapperFile = state.unclaimedCandidate
+		}
 	default:
 		panic(fmt.Sprintf("Unexpected moduleResolution: %d", moduleResolution))
 	}
@@ -1834,6 +1840,16 @@ func (r *resolutionState) tryFile(fileName resolutionCandidate, extension string
 
 func (r *resolutionState) tryFileLookup(fileName tspath.RootedFilePath) bool {
 	if r.resolver.contentMapperFileMatcher.IsUnclaimed(fileName) {
+		if r.resolver.fs.FileExists(fileName) {
+			if r.tracer != nil {
+				r.tracer.write(diagnostics.File_0_has_a_registered_content_mapper_extension_but_does_not_match_any_content_mapper_s_include, fileName)
+			}
+			if r.unclaimedCandidate == "" {
+				r.unclaimedCandidate = fileName
+			}
+		} else if r.tracer != nil {
+			r.tracer.write(diagnostics.File_0_does_not_exist, fileName)
+		}
 		return false
 	}
 	if r.resolver.fs.FileExists(fileName) {

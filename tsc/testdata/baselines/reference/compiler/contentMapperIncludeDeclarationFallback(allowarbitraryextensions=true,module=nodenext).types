@@ -27,6 +27,9 @@ import local from "./local.svelte";
 import Baz from "../shared/Baz.svelte";
 >Baz : "shared declaration"
 
+import NoDeclaration from "../shared/NoDeclaration.svelte";
+>NoDeclaration : any
+
 const foo: "declaration" = Foo;
 >foo : "declaration"
 >Foo : "declaration"

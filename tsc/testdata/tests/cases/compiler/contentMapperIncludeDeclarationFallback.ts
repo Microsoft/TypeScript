@@ -51,6 +51,9 @@ not TypeScript
 declare const value: "shared declaration";
 export default value;
 
+// @Filename: /shared/NoDeclaration.svelte
+not TypeScript
+
 // @Filename: /src/local.svelte
 export default "mapped" as const;
 
@@ -62,6 +65,7 @@ export default value;
 import { Foo, Bar } from "pkg";
 import local from "./local.svelte";
 import Baz from "../shared/Baz.svelte";
+import NoDeclaration from "../shared/NoDeclaration.svelte";
 const foo: "declaration" = Foo;
 const bar: "legacy declaration" = Bar;
 const mapped: "mapped" = local;
