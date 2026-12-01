@@ -1993,7 +1993,7 @@ describe("API - automatic batching", { concurrency }, () => {
         await using api = spawnAPI({ [file]: text });
         await using program = await api.createProgram([file], { noLib: true });
         // @ts-ignore -- Internal client requests are exercised by source tests.
-        const client = api["client"];
+        const client = api.client;
         const request = context.mock.method(client, "apiRequestBinary");
         const error = new Error("Source file request failed");
         request.mock.mockImplementationOnce(() => Promise.reject(error));
