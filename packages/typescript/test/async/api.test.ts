@@ -112,6 +112,7 @@ import {
     type InterfaceType,
     type IntrinsicType,
     isErrorType,
+    isUniqueESSymbolType,
     JsxEmit,
     type LiteralType,
     type MappedType,
@@ -142,6 +143,7 @@ import {
     TypePredicateKind,
     type TypeReference,
     type UnionOrIntersectionType,
+    type UniqueESSymbolType,
     type UserPreferences,
 } from "@typescript/typescript/async"; // @sync: } from "@typescript/typescript/sync";
 import {
@@ -5140,6 +5142,104 @@ export const tuple: readonly [number, string?, ...boolean[]] = [1];
         assert.equal(type.isIntersectionType(), false);
     });
 
+    test("UnionType.getOrigin() preserves named unions without fabricating origins", async () => {
+        const source = `
+export type Size = "small" | "medium" | "large";
+export declare const orNull: Size | null;
+export declare const plain: string | number;
+`;
+        await using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true } }),
+            "/index.ts": source,
+        });
+        const snapshot = await api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const project = snapshot.getConfiguredProject("/tsconfig.json")!;
+        const sizeSymbol = await project.checker.getSymbolAtPosition("/index.ts", source.indexOf("Size"));
+        assert.ok(sizeSymbol);
+        const size = await project.checker.getDeclaredTypeOfSymbol(sizeSymbol);
+        const symbol = await project.checker.getSymbolAtPosition("/index.ts", source.indexOf("orNull"));
+        assert.ok(symbol);
+        const type = await project.checker.getTypeOfSymbol(symbol);
+        assert.ok(type.isUnionType());
+        const members = await type.getTypes();
+        assert.equal(members.length, 4);
+        assert.ok(members.every(member => member.isStringLiteralType() || member.flags === TypeFlags.Null));
+
+        const origin = await type.getOrigin();
+        assert.ok(origin?.isUnionType());
+        assert.notStrictEqual(origin, type);
+        assert.strictEqual(await type.getOrigin(), origin);
+        const originalMembers = await origin.getTypes();
+        assert.equal(originalMembers.length, 2);
+        assert.ok(originalMembers.includes(size));
+        assert.ok(originalMembers.some(member => member.flags === TypeFlags.Null));
+        assert.strictEqual(await size.getAliasSymbol(), sizeSymbol);
+        assert.ok(size.isUnionType());
+        assert.equal(await size.getOrigin(), undefined);
+        assert.equal(await origin.getOrigin(), undefined);
+
+        const plainSymbol = await project.checker.getSymbolAtPosition("/index.ts", source.indexOf("plain"));
+        assert.ok(plainSymbol);
+        const plain = await project.checker.getTypeOfSymbol(plainSymbol);
+        assert.ok(plain.isUnionType());
+        assert.equal(await plain.getOrigin(), undefined);
+    });
+
+    test("UniqueESSymbolType exposes escaped names and supports narrowing guards", async () => {
+        const source = `
+export declare const __key: unique symbol;
+export declare const other: unique symbol;
+export interface Keyed { [__key]: number; [other]: string; }
+export declare const either: typeof __key | typeof other;
+declare class Holder { static readonly [__key]: unique symbol; }
+export declare const nested: typeof Holder[typeof __key];
+`;
+        await using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, target: "esnext" } }),
+            "/index.ts": source,
+        });
+        const snapshot = await api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const project = snapshot.getConfiguredProject("/tsconfig.json")!;
+        const keySymbol = await project.checker.getSymbolAtPosition("/index.ts", source.indexOf("__key"));
+        const otherSymbol = await project.checker.getSymbolAtPosition("/index.ts", source.indexOf("other"));
+        const keyedSymbol = await project.checker.getSymbolAtPosition("/index.ts", source.indexOf("Keyed"));
+        const eitherSymbol = await project.checker.getSymbolAtPosition("/index.ts", source.indexOf("either"));
+        assert.ok(keySymbol && otherSymbol && keyedSymbol && eitherSymbol);
+        const key = await project.checker.getTypeOfSymbol(keySymbol);
+        const other = await project.checker.getTypeOfSymbol(otherSymbol);
+        assert.ok(key.isUniqueESSymbolType());
+        assert.ok(isUniqueESSymbolType(other));
+        const narrowedKey: UniqueESSymbolType = key;
+        const narrowedOther: UniqueESSymbolType = other;
+        const escapedName: __String = narrowedKey.escapedName;
+        assert.match(escapedName, /^__@__key@\d+$/);
+        assert.match(narrowedOther.escapedName, /^__@other@\d+$/);
+        assert.notEqual(escapedName, narrowedOther.escapedName);
+        assert.strictEqual(await key.getSymbol(), keySymbol);
+        assert.equal(key.isLiteralType(), false);
+        const keyed = await project.checker.getDeclaredTypeOfSymbol(keyedSymbol);
+        const properties = await keyed.getProperties();
+        assert.deepEqual(properties.map(property => property.escapedName).sort(), [escapedName, other.escapedName].sort());
+
+        const nestedSymbol = await project.checker.getSymbolAtPosition("/index.ts", source.indexOf("nested"));
+        assert.ok(nestedSymbol);
+        const nested = await project.checker.getTypeOfSymbol(nestedSymbol);
+        assert.ok(nested.isUniqueESSymbolType());
+        assert.match(nested.escapedName, /^__@__@__key@\d+@\d+$/);
+        assert.ok(nested.escapedName.includes(escapedName));
+
+        const negatives = [
+            await project.checker.getESSymbolType(),
+            await project.checker.getStringLiteralType("key"),
+            keyed,
+            await project.checker.getTypeOfSymbol(eitherSymbol),
+        ];
+        for (const type of negatives) {
+            assert.equal(type.isUniqueESSymbolType(), false);
+            assert.equal(isUniqueESSymbolType(type), false);
+        }
+    });
+
     test("UnionOrIntersectionType.getTypes() returns intersection members", async () => {
         const { type, api: disposableAPI } = await getTypeAtName(spawnAPI(typeFiles), "intersection:");
         await using _api = disposableAPI;
@@ -5227,6 +5327,40 @@ export const tuple: readonly [number, string?, ...boolean[]] = [1];
         assert.ok(checkType);
         const extendsType = await cond.getExtendsType();
         assert.ok(extendsType);
+    });
+
+    test("ConditionalType.getRoot() exposes the original definition", async context => {
+        const source = `
+            type Unwrap<T> = T extends { value: infer U } ? U : never;
+            type Deferred<X> = Unwrap<X>;
+        `;
+        await using api = spawnAPI({ ...typeFiles, "/src/types.ts": source });
+        const snapshot = await api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const project = (await snapshot.getConfiguredProject("/tsconfig.json"))!;
+        const checker = project.checker;
+        const type = await checker.getTypeAtPosition("/src/types.ts", source.indexOf("Unwrap"));
+        assert.ok(type?.isConditionalType());
+        const root = await type.getRoot();
+        assert.equal((await root.node.resolve())?.kind, SyntaxKind.ConditionalType);
+        assert.equal(root.isDistributive, true);
+        assert.equal(root.checkType, await type.getCheckType());
+        assert.equal(root.extendsType, await type.getExtendsType());
+        assert.equal(root.inferTypeParameters.length, 1);
+        assert.ok(root.inferTypeParameters[0].isTypeParameter());
+        assert.equal(root.outerTypeParameters.length, 1);
+        assert.ok(root.outerTypeParameters[0].isTypeParameter());
+        assert.ok(root.alias);
+        assert.equal(root.alias.symbol, await type.getAliasSymbol());
+        assert.equal(root.alias.typeArguments[0], (await type.getAliasTypeArguments())[0]);
+
+        const deferred = await checker.getTypeAtPosition("/src/types.ts", source.indexOf("Deferred"));
+        assert.ok(deferred?.isConditionalType());
+        assert.notEqual(deferred, type);
+        // @ts-ignore -- Internal client requests are exercised by source tests.
+        const client = api.client;
+        const request = context.mock.method(client, "apiRequest");
+        assert.equal(await deferred.getRoot(), root);
+        assert.equal(request.mock.callCount(), 0);
     });
 
     test("ConditionalType.getTrueType() and getFalseType()", async () => {
