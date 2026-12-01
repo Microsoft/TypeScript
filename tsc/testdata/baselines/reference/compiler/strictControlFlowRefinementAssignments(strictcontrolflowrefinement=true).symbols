@@ -52,13 +52,8 @@ export function partiallyNullable(value: number | null | undefined) {
         value -= 1;
 >value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 16, 34))
 
-        const result: number | undefined = value;
+        const result = value;
 >result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 20, 13))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 16, 34))
-
-        // @ts-expect-error The assignment does not establish that the value was defined.
-        const invalid: number = value;
->invalid : Symbol(invalid, Decl(strictControlFlowRefinementAssignments.ts, 22, 13))
 >value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 16, 34))
 
         return result;
@@ -66,313 +61,444 @@ export function partiallyNullable(value: number | null | undefined) {
     }
 }
 
-export function properties(holder: { value?: number | null }) {
->properties : Symbol(properties, Decl(strictControlFlowRefinementAssignments.ts, 25, 1))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 27, 27))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 27, 36))
+export function unionResult(value: string | number | null) {
+>unionResult : Symbol(unionResult, Decl(strictControlFlowRefinementAssignments.ts, 23, 1))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 25, 28))
 
-    if (holder.value != null) {
->holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 27, 36))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 27, 27))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 27, 36))
+    if (typeof value === "string") {
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 25, 28))
 
-        holder.value -= 1;
->holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 27, 36))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 27, 27))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 27, 36))
+        value += "suffix";
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 25, 28))
 
-        holder["value"]++;
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 27, 27))
->"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 27, 36))
-
-        const result: number = holder.value;
->result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 31, 13))
->holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 27, 36))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 27, 27))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 27, 36))
+        const result = value;
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 28, 13))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 25, 28))
 
         return result;
->result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 31, 13))
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 28, 13))
+    }
+}
+
+export function unionResultChangesKind(value: string | number | bigint) {
+>unionResultChangesKind : Symbol(unionResultChangesKind, Decl(strictControlFlowRefinementAssignments.ts, 31, 1))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 33, 39))
+
+    if (typeof value === "number") {
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 33, 39))
+
+        value += "suffix";
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 33, 39))
+
+        const concatenated = value;
+>concatenated : Symbol(concatenated, Decl(strictControlFlowRefinementAssignments.ts, 36, 13))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 33, 39))
+
+        value = 1;
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 33, 39))
+
+        value++;
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 33, 39))
+
+        const incremented = value;
+>incremented : Symbol(incremented, Decl(strictControlFlowRefinementAssignments.ts, 39, 13))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 33, 39))
+
+        value = 1n;
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 33, 39))
+
+        value *= 2n;
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 33, 39))
+
+        const multiplied = value;
+>multiplied : Symbol(multiplied, Decl(strictControlFlowRefinementAssignments.ts, 42, 13))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 33, 39))
+
+        return { concatenated, incremented, multiplied };
+>concatenated : Symbol(concatenated, Decl(strictControlFlowRefinementAssignments.ts, 43, 16))
+>incremented : Symbol(incremented, Decl(strictControlFlowRefinementAssignments.ts, 43, 30))
+>multiplied : Symbol(multiplied, Decl(strictControlFlowRefinementAssignments.ts, 43, 43))
+    }
+}
+
+export function unionResultProperty(holder: { value: string | number | null }) {
+>unionResultProperty : Symbol(unionResultProperty, Decl(strictControlFlowRefinementAssignments.ts, 45, 1))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 47, 36))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 47, 45))
+
+    if (typeof holder.value === "number" && holder.value !== 0) {
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 47, 45))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 47, 36))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 47, 45))
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 47, 45))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 47, 36))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 47, 45))
+
+        holder.value -= 1;
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 47, 45))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 47, 36))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 47, 45))
+
+        const result = holder.value;
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 50, 13))
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 47, 45))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 47, 36))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 47, 45))
+
+        return result;
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 50, 13))
+    }
+}
+
+export function unionResultLoop(value: string | number) {
+>unionResultLoop : Symbol(unionResultLoop, Decl(strictControlFlowRefinementAssignments.ts, 53, 1))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 55, 32))
+
+    if (typeof value === "number") {
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 55, 32))
+
+        while (value > 0) {
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 55, 32))
+
+            value -= 1;
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 55, 32))
+        }
+        const result = value;
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 60, 13))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 55, 32))
+
+        return result;
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 60, 13))
+    }
+}
+
+export function inferredConcatenation() {
+>inferredConcatenation : Symbol(inferredConcatenation, Decl(strictControlFlowRefinementAssignments.ts, 63, 1))
+
+    let value;
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 66, 7))
+
+    value = 1;
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 66, 7))
+
+    value += "suffix";
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 66, 7))
+
+    const result = value;
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 69, 9))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 66, 7))
+
+    return result;
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 69, 9))
+}
+
+export function properties(holder: { value?: number | null }) {
+>properties : Symbol(properties, Decl(strictControlFlowRefinementAssignments.ts, 71, 1))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 73, 27))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 73, 36))
+
+    if (holder.value != null) {
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 73, 36))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 73, 27))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 73, 36))
+
+        holder.value -= 1;
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 73, 36))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 73, 27))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 73, 36))
+
+        holder["value"]++;
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 73, 27))
+>"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 73, 36))
+
+        const result: number = holder.value;
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 77, 13))
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 73, 36))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 73, 27))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 73, 36))
+
+        return result;
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 77, 13))
     }
 }
 
 export function bigint(value: bigint | null | undefined) {
->bigint : Symbol(bigint, Decl(strictControlFlowRefinementAssignments.ts, 34, 1))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 36, 23))
+>bigint : Symbol(bigint, Decl(strictControlFlowRefinementAssignments.ts, 80, 1))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 82, 23))
 
     if (value != null) {
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 36, 23))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 82, 23))
 
         value *= 2n;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 36, 23))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 82, 23))
 
         value++;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 36, 23))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 82, 23))
 
         const result: bigint = value;
->result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 40, 13))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 36, 23))
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 86, 13))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 82, 23))
 
         return result;
->result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 40, 13))
+>result : Symbol(result, Decl(strictControlFlowRefinementAssignments.ts, 86, 13))
     }
 }
 
 export function accessors(holder: { get value(): number; set value(value: number | string) }) {
->accessors : Symbol(accessors, Decl(strictControlFlowRefinementAssignments.ts, 43, 1))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 45, 26))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 45, 35), Decl(strictControlFlowRefinementAssignments.ts, 45, 56))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 45, 35), Decl(strictControlFlowRefinementAssignments.ts, 45, 56))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 45, 67))
+>accessors : Symbol(accessors, Decl(strictControlFlowRefinementAssignments.ts, 89, 1))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 91, 26))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 91, 35), Decl(strictControlFlowRefinementAssignments.ts, 91, 56))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 91, 35), Decl(strictControlFlowRefinementAssignments.ts, 91, 56))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 91, 67))
 
     holder.value += "suffix";
->holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 45, 35), Decl(strictControlFlowRefinementAssignments.ts, 45, 56))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 45, 26))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 45, 35), Decl(strictControlFlowRefinementAssignments.ts, 45, 56))
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 91, 35), Decl(strictControlFlowRefinementAssignments.ts, 91, 56))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 91, 26))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 91, 35), Decl(strictControlFlowRefinementAssignments.ts, 91, 56))
 
     holder["value"] += "suffix";
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 45, 26))
->"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 45, 35), Decl(strictControlFlowRefinementAssignments.ts, 45, 56))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 91, 26))
+>"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 91, 35), Decl(strictControlFlowRefinementAssignments.ts, 91, 56))
 
     (holder.value) -= 1;
->holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 45, 35), Decl(strictControlFlowRefinementAssignments.ts, 45, 56))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 45, 26))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 45, 35), Decl(strictControlFlowRefinementAssignments.ts, 45, 56))
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 91, 35), Decl(strictControlFlowRefinementAssignments.ts, 91, 56))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 91, 26))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 91, 35), Decl(strictControlFlowRefinementAssignments.ts, 91, 56))
 
     (holder["value"]) -= 1;
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 45, 26))
->"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 45, 35), Decl(strictControlFlowRefinementAssignments.ts, 45, 56))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 91, 26))
+>"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 91, 35), Decl(strictControlFlowRefinementAssignments.ts, 91, 56))
 }
 
 export function constrained(value: number & not 0, holder: { value: number & not 0 }) {
->constrained : Symbol(constrained, Decl(strictControlFlowRefinementAssignments.ts, 50, 1))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 52, 28))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 52, 50))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 52, 60))
+>constrained : Symbol(constrained, Decl(strictControlFlowRefinementAssignments.ts, 96, 1))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 98, 28))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 98, 50))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 98, 60))
 
     value -= 1;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 52, 28))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 98, 28))
 
     holder.value -= 1;
->holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 52, 60))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 52, 50))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 52, 60))
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 98, 60))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 98, 50))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 98, 60))
 
     holder["value"] -= 1;
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 52, 50))
->"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 52, 60))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 98, 50))
+>"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 98, 60))
 }
 
 export function constrainedSetter(holder: { get value(): number; set value(value: number & not 0) }) {
->constrainedSetter : Symbol(constrainedSetter, Decl(strictControlFlowRefinementAssignments.ts, 56, 1))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 58, 34))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 58, 43), Decl(strictControlFlowRefinementAssignments.ts, 58, 64))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 58, 43), Decl(strictControlFlowRefinementAssignments.ts, 58, 64))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 58, 75))
+>constrainedSetter : Symbol(constrainedSetter, Decl(strictControlFlowRefinementAssignments.ts, 102, 1))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 104, 34))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 104, 43), Decl(strictControlFlowRefinementAssignments.ts, 104, 64))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 104, 43), Decl(strictControlFlowRefinementAssignments.ts, 104, 64))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 104, 75))
 
     // @ts-expect-error The setter requires a nonzero value.
     holder.value -= 1;
->holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 58, 43), Decl(strictControlFlowRefinementAssignments.ts, 58, 64))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 58, 34))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 58, 43), Decl(strictControlFlowRefinementAssignments.ts, 58, 64))
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 104, 43), Decl(strictControlFlowRefinementAssignments.ts, 104, 64))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 104, 34))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 104, 43), Decl(strictControlFlowRefinementAssignments.ts, 104, 64))
 
     // @ts-expect-error The same write constraint applies through an index.
     holder["value"] -= 1;
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 58, 34))
->"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 58, 43), Decl(strictControlFlowRefinementAssignments.ts, 58, 64))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 104, 34))
+>"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 104, 43), Decl(strictControlFlowRefinementAssignments.ts, 104, 64))
 }
 
 export function constrainedGeneric<T extends number>(value: T) {
->constrainedGeneric : Symbol(constrainedGeneric, Decl(strictControlFlowRefinementAssignments.ts, 63, 1))
->T : Symbol(T, Decl(strictControlFlowRefinementAssignments.ts, 65, 35))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 65, 53))
->T : Symbol(T, Decl(strictControlFlowRefinementAssignments.ts, 65, 35))
+>constrainedGeneric : Symbol(constrainedGeneric, Decl(strictControlFlowRefinementAssignments.ts, 109, 1))
+>T : Symbol(T, Decl(strictControlFlowRefinementAssignments.ts, 111, 35))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 111, 53))
+>T : Symbol(T, Decl(strictControlFlowRefinementAssignments.ts, 111, 35))
 
     if (value !== 0) {
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 65, 53))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 111, 53))
 
         // @ts-expect-error A number is not necessarily assignable to T.
         value -= 1;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 65, 53))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 111, 53))
     }
 }
 
 export function unionKey(holder: { a: number & not 0; b: number }, key: "a" | "b") {
->unionKey : Symbol(unionKey, Decl(strictControlFlowRefinementAssignments.ts, 70, 1))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 72, 25))
->a : Symbol(a, Decl(strictControlFlowRefinementAssignments.ts, 72, 34))
->b : Symbol(b, Decl(strictControlFlowRefinementAssignments.ts, 72, 53))
->key : Symbol(key, Decl(strictControlFlowRefinementAssignments.ts, 72, 66))
+>unionKey : Symbol(unionKey, Decl(strictControlFlowRefinementAssignments.ts, 116, 1))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 118, 25))
+>a : Symbol(a, Decl(strictControlFlowRefinementAssignments.ts, 118, 34))
+>b : Symbol(b, Decl(strictControlFlowRefinementAssignments.ts, 118, 53))
+>key : Symbol(key, Decl(strictControlFlowRefinementAssignments.ts, 118, 66))
 
     holder[key] -= 1;
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 72, 25))
->key : Symbol(key, Decl(strictControlFlowRefinementAssignments.ts, 72, 66))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 118, 25))
+>key : Symbol(key, Decl(strictControlFlowRefinementAssignments.ts, 118, 66))
 }
 
 export function wrapped(value: number | undefined) {
->wrapped : Symbol(wrapped, Decl(strictControlFlowRefinementAssignments.ts, 74, 1))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 76, 24))
+>wrapped : Symbol(wrapped, Decl(strictControlFlowRefinementAssignments.ts, 120, 1))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 122, 24))
 
     if (value !== undefined && value !== 0) {
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 76, 24))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 122, 24))
 >undefined : Symbol(undefined)
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 76, 24))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 122, 24))
 
         (value) -= 1;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 76, 24))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 122, 24))
 
         value! *= 2;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 76, 24))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 122, 24))
 
         (value satisfies number) += 1;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 76, 24))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 122, 24))
     }
 }
 
 export function inferred() {
->inferred : Symbol(inferred, Decl(strictControlFlowRefinementAssignments.ts, 82, 1))
+>inferred : Symbol(inferred, Decl(strictControlFlowRefinementAssignments.ts, 128, 1))
 
     let value;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 85, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 131, 7))
 
     value = 1;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 85, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 131, 7))
 
     if (value !== 0) {
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 85, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 131, 7))
 
         value -= 1;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 85, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 131, 7))
 
         // @ts-expect-error The assignment can produce the previously excluded value.
         const nonzero: number & not 0 = value;
->nonzero : Symbol(nonzero, Decl(strictControlFlowRefinementAssignments.ts, 90, 13))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 85, 7))
+>nonzero : Symbol(nonzero, Decl(strictControlFlowRefinementAssignments.ts, 136, 13))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 131, 7))
     }
     return value;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 85, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 131, 7))
 }
 
 export function inferredString() {
->inferredString : Symbol(inferredString, Decl(strictControlFlowRefinementAssignments.ts, 93, 1))
+>inferredString : Symbol(inferredString, Decl(strictControlFlowRefinementAssignments.ts, 139, 1))
 
     let value;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 96, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 142, 7))
 
     value = "a";
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 96, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 142, 7))
 
     if (value !== "ab") {
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 96, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 142, 7))
 
         value += "b";
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 96, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 142, 7))
 
         // @ts-expect-error The assignment can produce the previously excluded value.
         const notAb: string & not "ab" = value;
->notAb : Symbol(notAb, Decl(strictControlFlowRefinementAssignments.ts, 101, 13))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 96, 7))
+>notAb : Symbol(notAb, Decl(strictControlFlowRefinementAssignments.ts, 147, 13))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 142, 7))
     }
     return value;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 96, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 142, 7))
 }
 
 export function invalidOperands(value: number | string) {
->invalidOperands : Symbol(invalidOperands, Decl(strictControlFlowRefinementAssignments.ts, 104, 1))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 106, 32))
+>invalidOperands : Symbol(invalidOperands, Decl(strictControlFlowRefinementAssignments.ts, 150, 1))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 152, 32))
 
     if (typeof value === "string" && value !== "") {
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 106, 32))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 106, 32))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 152, 32))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 152, 32))
 
         // @ts-expect-error The read type is still string.
         value -= 1;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 106, 32))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 152, 32))
     }
 }
 
 export function readonlyTargets(holder: { readonly value: number }) {
->readonlyTargets : Symbol(readonlyTargets, Decl(strictControlFlowRefinementAssignments.ts, 111, 1))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 113, 32))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 113, 41))
+>readonlyTargets : Symbol(readonlyTargets, Decl(strictControlFlowRefinementAssignments.ts, 157, 1))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 159, 32))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 159, 41))
 
     const value = 1;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 114, 9))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 160, 9))
 
     // @ts-expect-error A constant cannot be assigned.
     value -= 1;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 114, 9))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 160, 9))
 
     // @ts-expect-error A readonly property cannot be assigned.
     holder.value -= 1;
->holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 113, 41))
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 113, 32))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 113, 41))
+>holder.value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 159, 41))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 159, 32))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 159, 41))
 
     // @ts-expect-error A readonly property cannot be assigned through an index.
     holder["value"] -= 1;
->holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 113, 32))
->"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 113, 41))
+>holder : Symbol(holder, Decl(strictControlFlowRefinementAssignments.ts, 159, 32))
+>"value" : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 159, 41))
 }
 
 export function loop(value: number) {
->loop : Symbol(loop, Decl(strictControlFlowRefinementAssignments.ts, 121, 1))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 123, 21))
+>loop : Symbol(loop, Decl(strictControlFlowRefinementAssignments.ts, 167, 1))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 169, 21))
 
     while (value !== 0) {
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 123, 21))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 169, 21))
 
         value -= 1;
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 123, 21))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 169, 21))
     }
     const zero: 0 = value;
->zero : Symbol(zero, Decl(strictControlFlowRefinementAssignments.ts, 127, 9))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 123, 21))
+>zero : Symbol(zero, Decl(strictControlFlowRefinementAssignments.ts, 173, 9))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 169, 21))
 
     return zero;
->zero : Symbol(zero, Decl(strictControlFlowRefinementAssignments.ts, 127, 9))
+>zero : Symbol(zero, Decl(strictControlFlowRefinementAssignments.ts, 173, 9))
 }
 
 export function logicalAssignments(value: 0 | 1 | undefined) {
->logicalAssignments : Symbol(logicalAssignments, Decl(strictControlFlowRefinementAssignments.ts, 129, 1))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 131, 35))
+>logicalAssignments : Symbol(logicalAssignments, Decl(strictControlFlowRefinementAssignments.ts, 175, 1))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 177, 35))
 
     let or = value;
->or : Symbol(or, Decl(strictControlFlowRefinementAssignments.ts, 132, 7))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 131, 35))
+>or : Symbol(or, Decl(strictControlFlowRefinementAssignments.ts, 178, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 177, 35))
 
     or ||= 1;
->or : Symbol(or, Decl(strictControlFlowRefinementAssignments.ts, 132, 7))
+>or : Symbol(or, Decl(strictControlFlowRefinementAssignments.ts, 178, 7))
 
     const orResult: 1 = or;
->orResult : Symbol(orResult, Decl(strictControlFlowRefinementAssignments.ts, 134, 9))
->or : Symbol(or, Decl(strictControlFlowRefinementAssignments.ts, 132, 7))
+>orResult : Symbol(orResult, Decl(strictControlFlowRefinementAssignments.ts, 180, 9))
+>or : Symbol(or, Decl(strictControlFlowRefinementAssignments.ts, 178, 7))
 
     let nullish = value;
->nullish : Symbol(nullish, Decl(strictControlFlowRefinementAssignments.ts, 135, 7))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 131, 35))
+>nullish : Symbol(nullish, Decl(strictControlFlowRefinementAssignments.ts, 181, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 177, 35))
 
     nullish ??= 1;
->nullish : Symbol(nullish, Decl(strictControlFlowRefinementAssignments.ts, 135, 7))
+>nullish : Symbol(nullish, Decl(strictControlFlowRefinementAssignments.ts, 181, 7))
 
     const nullishResult: 0 | 1 = nullish;
->nullishResult : Symbol(nullishResult, Decl(strictControlFlowRefinementAssignments.ts, 137, 9))
->nullish : Symbol(nullish, Decl(strictControlFlowRefinementAssignments.ts, 135, 7))
+>nullishResult : Symbol(nullishResult, Decl(strictControlFlowRefinementAssignments.ts, 183, 9))
+>nullish : Symbol(nullish, Decl(strictControlFlowRefinementAssignments.ts, 181, 7))
 
     let and = value;
->and : Symbol(and, Decl(strictControlFlowRefinementAssignments.ts, 138, 7))
->value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 131, 35))
+>and : Symbol(and, Decl(strictControlFlowRefinementAssignments.ts, 184, 7))
+>value : Symbol(value, Decl(strictControlFlowRefinementAssignments.ts, 177, 35))
 
     and &&= 0;
->and : Symbol(and, Decl(strictControlFlowRefinementAssignments.ts, 138, 7))
+>and : Symbol(and, Decl(strictControlFlowRefinementAssignments.ts, 184, 7))
 
     const andResult: 0 | undefined = and;
->andResult : Symbol(andResult, Decl(strictControlFlowRefinementAssignments.ts, 140, 9))
->and : Symbol(and, Decl(strictControlFlowRefinementAssignments.ts, 138, 7))
+>andResult : Symbol(andResult, Decl(strictControlFlowRefinementAssignments.ts, 186, 9))
+>and : Symbol(and, Decl(strictControlFlowRefinementAssignments.ts, 184, 7))
 
     return { orResult, nullishResult, andResult };
->orResult : Symbol(orResult, Decl(strictControlFlowRefinementAssignments.ts, 141, 12))
->nullishResult : Symbol(nullishResult, Decl(strictControlFlowRefinementAssignments.ts, 141, 22))
->andResult : Symbol(andResult, Decl(strictControlFlowRefinementAssignments.ts, 141, 37))
+>orResult : Symbol(orResult, Decl(strictControlFlowRefinementAssignments.ts, 187, 12))
+>nullishResult : Symbol(nullishResult, Decl(strictControlFlowRefinementAssignments.ts, 187, 22))
+>andResult : Symbol(andResult, Decl(strictControlFlowRefinementAssignments.ts, 187, 37))
 }
 

@@ -12692,11 +12692,9 @@ func (c *Checker) checkBinaryLikeExpression(left *ast.Node, operatorToken *ast.N
 		// otherwise just check each operand separately and report errors as normal
 		leftOk := c.checkArithmeticOperandType(left, leftType, diagnostics.The_left_hand_side_of_an_arithmetic_operation_must_be_of_type_any_number_bigint_or_an_enum_type, true /*isAwaitValid*/)
 		rightOk := c.checkArithmeticOperandType(right, rightType, diagnostics.The_right_hand_side_of_an_arithmetic_operation_must_be_of_type_any_number_bigint_or_an_enum_type, true /*isAwaitValid*/)
-		var resultType *Type
-		// If both are any or unknown, allow operation; assume it will resolve to number
-		if c.isTypeAssignableToKind(leftType, TypeFlagsAnyOrUnknown) && c.isTypeAssignableToKind(rightType, TypeFlagsAnyOrUnknown) || !c.maybeTypeOfKind(leftType, TypeFlagsBigIntLike) && !c.maybeTypeOfKind(rightType, TypeFlagsBigIntLike) {
-			resultType = c.numberType
-		} else if c.bothAreBigIntLike(leftType, rightType) {
+		resultType := c.getArithmeticResultType(leftType, rightType)
+		switch resultType {
+		case c.bigintType:
 			switch operator {
 			case ast.KindGreaterThanGreaterThanGreaterThanToken, ast.KindGreaterThanGreaterThanGreaterThanEqualsToken:
 				c.reportOperatorError(leftType, operator, rightType, errorNode, nil)
@@ -12705,8 +12703,7 @@ func (c *Checker) checkBinaryLikeExpression(left *ast.Node, operatorToken *ast.N
 					c.error(errorNode, diagnostics.Exponentiation_cannot_be_performed_on_bigint_values_unless_the_target_option_is_set_to_es2016_or_later)
 				}
 			}
-			resultType = c.bigintType
-		} else {
+		case nil:
 			c.reportOperatorError(leftType, operator, rightType, errorNode, c.bothAreBigIntLike)
 			resultType = c.errorType
 		}
@@ -12732,26 +12729,7 @@ func (c *Checker) checkBinaryLikeExpression(left *ast.Node, operatorToken *ast.N
 			leftType = c.checkNonNullType(leftType, left)
 			rightType = c.checkNonNullType(rightType, right)
 		}
-		var resultType *Type
-		if c.isTypeAssignableToKindEx(leftType, TypeFlagsNumberLike, true /*strict*/) && c.isTypeAssignableToKindEx(rightType, TypeFlagsNumberLike, true /*strict*/) {
-			// Operands of an enum type are treated as having the primitive type Number.
-			// If both operands are of the Number primitive type, the result is of the Number primitive type.
-			resultType = c.numberType
-		} else if c.isTypeAssignableToKindEx(leftType, TypeFlagsBigIntLike, true /*strict*/) && c.isTypeAssignableToKindEx(rightType, TypeFlagsBigIntLike, true /*strict*/) {
-			// If both operands are of the BigInt primitive type, the result is of the BigInt primitive type.
-			resultType = c.bigintType
-		} else if c.isTypeAssignableToKindEx(leftType, TypeFlagsStringLike, true /*strict*/) || c.isTypeAssignableToKindEx(rightType, TypeFlagsStringLike, true /*strict*/) {
-			// If one or both operands are of the String primitive type, the result is of the String primitive type.
-			resultType = c.stringType
-		} else if IsTypeAny(leftType) || IsTypeAny(rightType) {
-			// Otherwise, the result is of type Any.
-			// NOTE: unknown type here denotes error type. Old compiler treated this case as any type so do we.
-			if c.isErrorType(leftType) || c.isErrorType(rightType) {
-				resultType = c.errorType
-			} else {
-				resultType = c.anyType
-			}
-		}
+		resultType := c.getAdditionResultType(leftType, rightType)
 		// Symbols are not allowed at all in arithmetic expressions
 		if resultType != nil && !c.checkForDisallowedESSymbolOperand(left, right, leftType, rightType, operator) {
 			return resultType
@@ -12860,6 +12838,44 @@ func (c *Checker) checkBinaryLikeExpression(left *ast.Node, operatorToken *ast.N
 		return rightType
 	}
 	panic("Unhandled case in checkBinaryLikeExpression")
+}
+
+// getArithmeticResultType returns the result type of an arithmetic or bitwise operator applied to
+// non-nullable operands, or nil when the operands cannot be combined.
+func (c *Checker) getArithmeticResultType(leftType *Type, rightType *Type) *Type {
+	// If both are any or unknown, allow operation; assume it will resolve to number
+	if c.isTypeAssignableToKind(leftType, TypeFlagsAnyOrUnknown) && c.isTypeAssignableToKind(rightType, TypeFlagsAnyOrUnknown) || !c.maybeTypeOfKind(leftType, TypeFlagsBigIntLike) && !c.maybeTypeOfKind(rightType, TypeFlagsBigIntLike) {
+		return c.numberType
+	}
+	if c.bothAreBigIntLike(leftType, rightType) {
+		return c.bigintType
+	}
+	return nil
+}
+
+// getAdditionResultType returns the result type of the + operator, or nil when the operands
+// cannot be added.
+func (c *Checker) getAdditionResultType(leftType *Type, rightType *Type) *Type {
+	switch {
+	case c.isTypeAssignableToKindEx(leftType, TypeFlagsNumberLike, true /*strict*/) && c.isTypeAssignableToKindEx(rightType, TypeFlagsNumberLike, true /*strict*/):
+		// Operands of an enum type are treated as having the primitive type Number.
+		// If both operands are of the Number primitive type, the result is of the Number primitive type.
+		return c.numberType
+	case c.isTypeAssignableToKindEx(leftType, TypeFlagsBigIntLike, true /*strict*/) && c.isTypeAssignableToKindEx(rightType, TypeFlagsBigIntLike, true /*strict*/):
+		// If both operands are of the BigInt primitive type, the result is of the BigInt primitive type.
+		return c.bigintType
+	case c.isTypeAssignableToKindEx(leftType, TypeFlagsStringLike, true /*strict*/) || c.isTypeAssignableToKindEx(rightType, TypeFlagsStringLike, true /*strict*/):
+		// If one or both operands are of the String primitive type, the result is of the String primitive type.
+		return c.stringType
+	case IsTypeAny(leftType) || IsTypeAny(rightType):
+		// Otherwise, the result is of type Any.
+		// NOTE: unknown type here denotes error type. Old compiler treated this case as any type so do we.
+		if c.isErrorType(leftType) || c.isErrorType(rightType) {
+			return c.errorType
+		}
+		return c.anyType
+	}
+	return nil
 }
 
 func (c *Checker) checkDestructuringAssignment(node *ast.Node, sourceType *Type, checkMode CheckMode, rightIsThis bool) *Type {

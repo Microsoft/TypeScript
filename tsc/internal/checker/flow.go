@@ -246,13 +246,21 @@ func (c *Checker) getTypeAtFlowAssignment(f *FlowState, flow *ast.FlowNode) Flow
 		}
 		if getAssignmentTargetKind(node) == AssignmentKindCompound {
 			if c.strictControlFlowRefinement {
+				// The write itself is checked against the declared type. Afterwards, the reference
+				// holds the result of the operation, so narrow the declared type by that result.
+				flowType := c.getTypeAtFlowNode(f, flow.Antecedent)
+				resultType := c.getCompoundAssignmentResultType(node, flowType.t)
 				if f.declaredType == c.autoType || f.declaredType == c.autoArrayType {
-					flowType := c.getTypeAtFlowNode(f, flow.Antecedent)
+					if resultType != nil && !c.maybeTypeOfKind(flowType.t, TypeFlagsNullable) {
+						return c.newFlowType(resultType, flowType.incomplete)
+					}
 					t := c.getWidenedNegatedLiteralType(c.getBaseTypeOfLiteralType(flowType.t))
 					return c.newFlowType(t, flowType.incomplete)
 				}
+				if resultType != nil && f.declaredType.flags&TypeFlagsUnion != 0 {
+					return c.newFlowType(c.getAssignmentReducedType(f.declaredType, resultType), flowType.incomplete)
+				}
 				if c.maybeTypeOfKind(f.declaredType, TypeFlagsNullable) {
-					flowType := c.getTypeAtFlowNode(f, flow.Antecedent)
 					t := c.filterType(f.declaredType, func(t *Type) bool {
 						return t.flags&TypeFlagsNullable == 0 ||
 							c.hasTypeFacts(flowType.t, core.IfElse(t.flags&TypeFlagsUndefined != 0, TypeFactsEQUndefined, TypeFactsEQNull))
@@ -306,6 +314,34 @@ func (c *Checker) getTypeAtFlowAssignment(f *FlowState, flow *ast.FlowNode) Flow
 	}
 	// Assignment doesn't affect reference
 	return FlowType{}
+}
+
+// getCompoundAssignmentResultType returns the type of the value a compound assignment or update
+// expression stores into the given target when the target holds a value of type targetType before
+// the operation. It returns nil when the result cannot be determined precisely.
+func (c *Checker) getCompoundAssignmentResultType(target *ast.Node, targetType *Type) *Type {
+	var resultType *Type
+	expr := ast.GetAssignmentTarget(target)
+	switch expr.Kind {
+	case ast.KindPrefixUnaryExpression, ast.KindPostfixUnaryExpression:
+		resultType = c.getUnaryResultType(c.GetNonNullableType(targetType))
+	case ast.KindBinaryExpression:
+		binary := expr.AsBinaryExpression()
+		rightType := c.getTypeOfExpression(binary.Right)
+		if binary.OperatorToken.Kind == ast.KindPlusEqualsToken {
+			if !c.isTypeAssignableToKind(targetType, TypeFlagsStringLike) && !c.isTypeAssignableToKind(rightType, TypeFlagsStringLike) {
+				targetType = c.GetNonNullableType(targetType)
+				rightType = c.GetNonNullableType(rightType)
+			}
+			resultType = c.getAdditionResultType(targetType, rightType)
+		} else {
+			resultType = c.getArithmeticResultType(c.GetNonNullableType(targetType), c.GetNonNullableType(rightType))
+		}
+	}
+	if resultType == nil || resultType.flags&TypeFlagsAny != 0 {
+		return nil
+	}
+	return resultType
 }
 
 func (c *Checker) getInitialOrAssignedType(f *FlowState, flow *ast.FlowNode) *Type {

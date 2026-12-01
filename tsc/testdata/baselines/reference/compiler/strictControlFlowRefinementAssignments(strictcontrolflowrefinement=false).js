@@ -21,11 +21,57 @@ export function partiallyNullable(value: number | null | undefined) {
     if (value !== null) {
         // @ts-expect-error The value might still be undefined.
         value -= 1;
-        const result: number | undefined = value;
-        // @ts-expect-error The assignment does not establish that the value was defined.
-        const invalid: number = value;
+        const result = value;
         return result;
     }
+}
+
+export function unionResult(value: string | number | null) {
+    if (typeof value === "string") {
+        value += "suffix";
+        const result = value;
+        return result;
+    }
+}
+
+export function unionResultChangesKind(value: string | number | bigint) {
+    if (typeof value === "number") {
+        value += "suffix";
+        const concatenated = value;
+        value = 1;
+        value++;
+        const incremented = value;
+        value = 1n;
+        value *= 2n;
+        const multiplied = value;
+        return { concatenated, incremented, multiplied };
+    }
+}
+
+export function unionResultProperty(holder: { value: string | number | null }) {
+    if (typeof holder.value === "number" && holder.value !== 0) {
+        holder.value -= 1;
+        const result = holder.value;
+        return result;
+    }
+}
+
+export function unionResultLoop(value: string | number) {
+    if (typeof value === "number") {
+        while (value > 0) {
+            value -= 1;
+        }
+        const result = value;
+        return result;
+    }
+}
+
+export function inferredConcatenation() {
+    let value;
+    value = 1;
+    value += "suffix";
+    const result = value;
+    return result;
 }
 
 export function properties(holder: { value?: number | null }) {
@@ -166,10 +212,51 @@ export function partiallyNullable(value) {
         // @ts-expect-error The value might still be undefined.
         value -= 1;
         const result = value;
-        // @ts-expect-error The assignment does not establish that the value was defined.
-        const invalid = value;
         return result;
     }
+}
+export function unionResult(value) {
+    if (typeof value === "string") {
+        value += "suffix";
+        const result = value;
+        return result;
+    }
+}
+export function unionResultChangesKind(value) {
+    if (typeof value === "number") {
+        value += "suffix";
+        const concatenated = value;
+        value = 1;
+        value++;
+        const incremented = value;
+        value = 1n;
+        value *= 2n;
+        const multiplied = value;
+        return { concatenated, incremented, multiplied };
+    }
+}
+export function unionResultProperty(holder) {
+    if (typeof holder.value === "number" && holder.value !== 0) {
+        holder.value -= 1;
+        const result = holder.value;
+        return result;
+    }
+}
+export function unionResultLoop(value) {
+    if (typeof value === "number") {
+        while (value > 0) {
+            value -= 1;
+        }
+        const result = value;
+        return result;
+    }
+}
+export function inferredConcatenation() {
+    let value;
+    value = 1;
+    value += "suffix";
+    const result = value;
+    return result;
 }
 export function properties(holder) {
     if (holder.value != null) {
@@ -283,6 +370,17 @@ export declare function numeric(value: number | string): {
 } | undefined;
 export declare function nullable(value: number | null | undefined): number | undefined;
 export declare function partiallyNullable(value: number | null | undefined): number | undefined;
+export declare function unionResult(value: string | number | null): string | undefined;
+export declare function unionResultChangesKind(value: string | number | bigint): {
+    concatenated: number;
+    incremented: number;
+    multiplied: bigint;
+} | undefined;
+export declare function unionResultProperty(holder: {
+    value: string | number | null;
+}): number | undefined;
+export declare function unionResultLoop(value: string | number): number | undefined;
+export declare function inferredConcatenation(): number;
 export declare function properties(holder: {
     value?: number | null;
 }): number | undefined;

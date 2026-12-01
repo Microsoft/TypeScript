@@ -2,7 +2,7 @@
 
 === strictControlFlowRefinementAssignments.ts ===
 export function numeric(value: number | string) {
->numeric : (value: number | string) => { result: string; value: string | number; } | undefined
+>numeric : (value: number | string) => { result: string; value: string; } | undefined
 >value : string | number
 
     if (typeof value === "number" && value !== 0) {
@@ -22,9 +22,9 @@ export function numeric(value: number | string) {
 >"suffix" : "suffix"
 
         return { result, value };
->{ result, value } : { result: string; value: string | number; }
+>{ result, value } : { result: string; value: string; }
 >result : string
->value : string | number
+>value : string
     }
 }
 
@@ -68,18 +68,181 @@ export function partiallyNullable(value: number | null | undefined) {
 >value : number | undefined
 >1 : 1
 
-        const result: number | undefined = value;
->result : number | undefined
->value : number | undefined
-
-        // @ts-expect-error The assignment does not establish that the value was defined.
-        const invalid: number = value;
->invalid : number
->value : number | undefined
+        const result = value;
+>result : number
+>value : number
 
         return result;
->result : number | undefined
+>result : number
     }
+}
+
+export function unionResult(value: string | number | null) {
+>unionResult : (value: string | number | null) => string | undefined
+>value : string | number | null
+
+    if (typeof value === "string") {
+>typeof value === "string" : boolean
+>typeof value : "bigint" | "boolean" | "function" | "number" | "object" | "string" | "symbol" | "undefined"
+>value : string | number | null
+>"string" : "string"
+
+        value += "suffix";
+>value += "suffix" : string
+>value : string
+>"suffix" : "suffix"
+
+        const result = value;
+>result : string
+>value : string
+
+        return result;
+>result : string
+    }
+}
+
+export function unionResultChangesKind(value: string | number | bigint) {
+>unionResultChangesKind : (value: string | number | bigint) => { concatenated: string; incremented: number; multiplied: bigint; } | undefined
+>value : string | number | bigint
+
+    if (typeof value === "number") {
+>typeof value === "number" : boolean
+>typeof value : "bigint" | "boolean" | "function" | "number" | "object" | "string" | "symbol" | "undefined"
+>value : string | number | bigint
+>"number" : "number"
+
+        value += "suffix";
+>value += "suffix" : string
+>value : number
+>"suffix" : "suffix"
+
+        const concatenated = value;
+>concatenated : string
+>value : string
+
+        value = 1;
+>value = 1 : 1
+>value : string | number | bigint
+>1 : 1
+
+        value++;
+>value++ : number
+>value : number
+
+        const incremented = value;
+>incremented : number
+>value : number
+
+        value = 1n;
+>value = 1n : 1n
+>value : string | number | bigint
+>1n : 1n
+
+        value *= 2n;
+>value *= 2n : bigint
+>value : bigint
+>2n : 2n
+
+        const multiplied = value;
+>multiplied : bigint
+>value : bigint
+
+        return { concatenated, incremented, multiplied };
+>{ concatenated, incremented, multiplied } : { concatenated: string; incremented: number; multiplied: bigint; }
+>concatenated : string
+>incremented : number
+>multiplied : bigint
+    }
+}
+
+export function unionResultProperty(holder: { value: string | number | null }) {
+>unionResultProperty : (holder: { value: string | number | null; }) => number | undefined
+>holder : { value: string | number | null; }
+>value : string | number | null
+
+    if (typeof holder.value === "number" && holder.value !== 0) {
+>typeof holder.value === "number" && holder.value !== 0 : boolean
+>typeof holder.value === "number" : boolean
+>typeof holder.value : "bigint" | "boolean" | "function" | "number" | "object" | "string" | "symbol" | "undefined"
+>holder.value : string | number | null
+>holder : { value: string | number | null; }
+>value : string | number | null
+>"number" : "number"
+>holder.value !== 0 : boolean
+>holder.value : number
+>holder : { value: string | number | null; }
+>value : number
+>0 : 0
+
+        holder.value -= 1;
+>holder.value -= 1 : number
+>holder.value : number
+>holder : { value: string | number | null; }
+>value : number
+>1 : 1
+
+        const result = holder.value;
+>result : number
+>holder.value : number
+>holder : { value: string | number | null; }
+>value : number
+
+        return result;
+>result : number
+    }
+}
+
+export function unionResultLoop(value: string | number) {
+>unionResultLoop : (value: string | number) => number | undefined
+>value : string | number
+
+    if (typeof value === "number") {
+>typeof value === "number" : boolean
+>typeof value : "bigint" | "boolean" | "function" | "number" | "object" | "string" | "symbol" | "undefined"
+>value : string | number
+>"number" : "number"
+
+        while (value > 0) {
+>value > 0 : boolean
+>value : number
+>0 : 0
+
+            value -= 1;
+>value -= 1 : number
+>value : number
+>1 : 1
+        }
+        const result = value;
+>result : number
+>value : number
+
+        return result;
+>result : number
+    }
+}
+
+export function inferredConcatenation() {
+>inferredConcatenation : () => string
+
+    let value;
+>value : any
+
+    value = 1;
+>value = 1 : 1
+>value : any
+>1 : 1
+
+    value += "suffix";
+>value += "suffix" : string
+>value : number
+>"suffix" : "suffix"
+
+    const result = value;
+>result : string
+>value : string
+
+    return result;
+>result : string
 }
 
 export function properties(holder: { value?: number | null }) {
