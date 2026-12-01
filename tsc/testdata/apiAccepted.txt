@@ -22,6 +22,7 @@ ts.parseJsonConfigFileContent|API.parseJsonConfigFileContent|
 ts.readConfigFile|API.readConfigFile|
 ts.parseJsonSourceFileConfigFileContent|API.parseConfigFile|
 TypeChecker.runWithCancellationToken||Cancellation will be investigated at the client level, no longer tied to Checker
+TypeChecker.getSymbolOfExpando||Intentionally omitted; accepted API difference per user triage correction.
 BuilderProgram.getAllDependencies||BuilderProgram deferred for redesign
 BuilderProgram.getOptionsDiagnostics||BuilderProgram deferred for redesign
 BuilderProgram.getProgram||BuilderProgram deferred for redesign
@@ -96,6 +97,7 @@ Symbol.getDeclarations|Symbol.declarations|
 Symbol.getEscapedName|Symbol.escapedName|
 Symbol.getFlags|Symbol.flags|
 Symbol.getName|Symbol.name|
+Type.isClass||Intentionally omitted: class and non-class interface types share InterfaceType, so the legacy predicate unsoundly excludes non-class interfaces in the false branch. See https://github.com/microsoft/TypeScript/pull/65584.
 Type.getConstraint|TypeParameter.getConstraint|Available as an async method on TypeParameter, not as a public Type property. Narrow with type.isTypeParameter() before calling; the old method returned undefined for non-type-parameters. See packages/typescript/src/api/async/types.ts.
 Type.getDefault|TypeParameter.getDefault|Available as an async method on TypeParameter, not as a public Type property. Narrow with type.isTypeParameter() before calling; the old method returned undefined for non-type-parameters. See packages/typescript/src/api/async/types.ts.
 Type.getFlags|Type.flags|
@@ -190,8 +192,8 @@ ts.getParsedCommandLineOfConfigFile||Internal helper
 ts.getPositionOfLineAndCharacter||SourceFile.getPositionOfLineAndCharacter is sufficient
 ts.getSourceMapRange||Custom emit transforms and source-map-producing client printing are not supported. Revisit with mapped printing; editor-only range metadata can be held in an application-owned side table.
 ts.getSupportedCodeFixes||Only public for TS Server plugins; no longer needed
-ts.getSyntheticLeadingComments|EmitContext.getSyntheticLeadingComments|Pending microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST.
-ts.getSyntheticTrailingComments|EmitContext.getSyntheticTrailingComments|Pending microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST.
+ts.getSyntheticLeadingComments|EmitContext.getSyntheticLeadingComments|Available via merged microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST.
+ts.getSyntheticTrailingComments|EmitContext.getSyntheticTrailingComments|Available via merged microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST.
 ts.getTokenSourceMapRange||Token-specific mapping overrides depend on unsupported custom source-map emission. No product workload was verified in the inspected public sample; revisit on concrete demand.
 ts.getTypeParameterOwner||Function not used in TypeScript 7, trivially implementable in user code
 ts.hasJSDocParameterTags||Function not used in TypeScript 7, trivially reimplementable in user code
@@ -225,10 +227,10 @@ ts.resolveModuleName|ModuleResolver.resolveModuleName|Through `api.createModuleR
 ts.resolveModuleNameFromCache||Module resolution results are not cached beyond a single program build in TypeScript 7
 ts.resolveProjectReferencePath||Internal helper; trivially reimplementable in user code
 ts.setConstantValue||Writes the legacy emitter's const-enum substitution cache. Native emit rewrites accesses to literal nodes before printing, so this cache setter has no equivalent purpose.
-ts.setEmitFlags|EmitContext.setEmitFlags|Pending microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST.
+ts.setEmitFlags|EmitContext.setEmitFlags|Available via merged microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST.
 ts.setSourceMapRange||Associates generated syntax with original source locations in emitted maps. Custom emit transforms and source-map-producing client printing are not supported; revisit with those capabilities.
-ts.setSyntheticLeadingComments|EmitContext.setSyntheticLeadingComments|Pending microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST. SynthesizedComment now requires both hasLeadingNewLine and hasTrailingNewLine.
-ts.setSyntheticTrailingComments|EmitContext.setSyntheticTrailingComments|Pending microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST. SynthesizedComment now requires both hasLeadingNewLine and hasTrailingNewLine.
+ts.setSyntheticLeadingComments|EmitContext.setSyntheticLeadingComments|Available via merged microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST. SynthesizedComment now requires both hasLeadingNewLine and hasTrailingNewLine.
+ts.setSyntheticTrailingComments|EmitContext.setSyntheticTrailingComments|Available via merged microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST. SynthesizedComment now requires both hasLeadingNewLine and hasTrailingNewLine.
 ts.setTextRange||Internal helper; Nodes should be considered immutable by user code
 ts.setTokenSourceMapRange||Token-specific mapping overrides depend on unsupported custom source-map emission. No product workload was verified in the inspected public sample; revisit on concrete demand.
 ts.textChangeRangeIsUnchanged||Internal helper
@@ -250,10 +252,76 @@ ts.updateLanguageServiceSourceFile||Incremental parsing is not used in TypeScrip
 ts.validateLocaleAndSetLanguage||The locale cannot be set from the API in TypeScript 7
 ts.visitCommaListElements||CommaListExpression is removed in TypeScript 7
 ts.visitFunctionBody||Only needed for internal transforms
-ts.addSyntheticLeadingComment|EmitContext.addSyntheticLeadingComment|Pending microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST. Both hasTrailingNewLine and the additional hasLeadingNewLine argument are required.
-ts.addSyntheticTrailingComment|EmitContext.addSyntheticTrailingComment|Pending microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST. Both hasTrailingNewLine and the additional hasLeadingNewLine argument are required.
+ts.addSyntheticLeadingComment|EmitContext.addSyntheticLeadingComment|Available via merged microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST. Both hasTrailingNewLine and the additional hasLeadingNewLine argument are required.
+ts.addSyntheticTrailingComment|EmitContext.addSyntheticTrailingComment|Available via merged microsoft/TypeScript#65447: use api.printer.createEmitContext() and pass the same context to printNode/printFile as { emitContext }; metadata belongs to the context, not the AST. Both hasTrailingNewLine and the additional hasLeadingNewLine argument are required.
 ts.addEmitHelper||Attaches runtime support code for transformed output. Custom emit transforms and helper-bearing client printing are not supported; revisit with those capabilities.
 ts.addEmitHelpers||Propagates runtime support code requested during transformation. Custom emit transforms and helper-bearing client printing are not supported; revisit with those capabilities.
 ts.visitIterationBody||Only needed for internal transforms
 ts.visitLexicalEnvironment||Only needed for internal transforms
 ts.visitParameterList||Only needed for internal transforms
+TypeChecker.getRootSymbols|Checker.getRootSymbols|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65589.
+TypeChecker.getSymbolsOfParameterPropertyDeclaration|Checker.getSymbolsOfParameterPropertyDeclaration|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65589.
+TypeChecker.getTypeArgumentsForResolvedSignature|Checker.getTypeArgumentsForResolvedSignature|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65589.
+TypeChecker.getTypeOfAssignmentPattern|Checker.getTypeOfAssignmentPattern|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65589.
+TypeChecker.indexInfoToIndexSignatureDeclaration|Checker.indexInfoToIndexSignatureDeclaration|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65585.
+TypeChecker.isOptionalParameter|Checker.isOptionalParameter|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65589.
+TypeChecker.isValidPropertyAccess|Checker.isValidPropertyAccess|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65589.
+TypeChecker.signatureToString|Checker.signatureToString|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65585.
+TypeChecker.symbolToEntityName|Checker.symbolToEntityName|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65585.
+TypeChecker.symbolToExpression|Checker.symbolToExpression|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65585.
+TypeChecker.symbolToParameterDeclaration|Checker.symbolToParameterDeclaration|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65585.
+TypeChecker.symbolToString|Checker.symbolToString|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65585.
+TypeChecker.symbolToTypeParameterDeclarations|Checker.symbolToTypeParameterDeclarations|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65585.
+TypeChecker.typeParameterToDeclaration|Checker.typeParameterToDeclaration|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65585.
+TypeChecker.typePredicateToString|Checker.typePredicateToString|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65585.
+ts.canHaveDecorators|ts.canHaveDecorators|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65586.
+ts.canHaveModifiers|ts.canHaveModifiers|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65586.
+ts.findAncestor|ts.findAncestor|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65586.
+ts.flattenDiagnosticMessageText|ts.flattenDiagnosticMessage|Exported existing message flattener; use its current signature. See https://github.com/microsoft/TypeScript/pull/65587.
+ts.getCombinedNodeFlags|ts.getCombinedNodeFlags|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65586.
+ts.getDefaultFormatCodeSettings|API.getDefaultFormatCodeSettings|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65586.
+ts.getEffectiveTypeRoots|API.getEffectiveTypeRoots|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65591.
+ts.getJSDocParameterTags|ts.getJSDocParameterTags|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65588.
+ts.getJSDocTypeParameterTags|ts.getJSDocTypeParameterTags|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65588.
+ts.getModifiers|Node.getModifiers|Synchronous node method returning stored syntactic modifiers, excluding decorators. See https://github.com/microsoft/TypeScript/pull/65586.
+ts.getTsBuildInfoEmitOutputFilePath|API.getTsBuildInfoEmitOutputFilePath|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65591.
+ts.hasRestParameter|ts.hasRestParameter|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65586.
+ts.idText|Identifier.text|Already available as .text on Identifier and PrivateIdentifier; no standalone helper needed. See https://github.com/microsoft/TypeScript/pull/65586.
+ts.identifierToKeywordKind|ts.identifierToKeywordKind|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65586.
+ts.isAutoAccessorPropertyDeclaration|ts.isAutoAccessorPropertyDeclaration|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isCallChain|ts.isCallChain|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isClassElement|ts.isClassElement|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isClassLike|ts.isClassLikeDeclaration|Existing generated predicate under the native AST type name. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isClassOrTypeElement|ts.isClassOrTypeElement|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isConstTypeReference|ts.isConstTypeReference|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isDeclarationStatement|ts.isDeclarationStatement|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isElementAccessChain|ts.isElementAccessChain|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isEmptyBindingElement|ts.isEmptyBindingElement|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isEmptyBindingPattern|ts.isEmptyBindingPattern|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isExternalModuleNameRelative|ts.isExternalModuleNameRelative|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isFunctionLike|ts.isFunctionLike|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isFunctionOrConstructorTypeNode|ts.isFunctionOrConstructorTypeNode|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isImportOrExportSpecifier|ts.isImportOrExportSpecifier|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isIterationStatement|ts.isIterationStatement|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isJSDocLinkLike|ts.isJSDocLinkLike|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65588.
+ts.isJsxCallLike|ts.isJsxCallLike|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isNonNullChain|ts.isNonNullChain|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isNullishCoalesce|ts.isNullishCoalesce|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isObjectLiteralElement|ts.isObjectLiteralElement|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isOptionalChain|ts.isOptionalChain|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isParameterPropertyDeclaration|ts.isParameterPropertyDeclaration|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isPartOfTypeNode|ts.isPartOfTypeNode|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isPartOfTypeOnlyImportOrExportDeclaration|ts.isPartOfTypeOnlyImportOrExportDeclaration|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isPropertyAccessChain|ts.isPropertyAccessChain|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isPropertyAccessOrQualifiedName|ts.isPropertyAccessOrQualifiedName|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isRestParameter|ts.isRestParameter|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isStringLiteralLike|ts.isStringLiteralLikeNode|Existing generated predicate under the native AST type name. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isStringLiteralOrJsxExpression|ts.isStringLiteralOrJsxExpression|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isStringTextContainingNode|ts.isStringTextContainingNode|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isTypeElement|ts.isTypeElement|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isTypeOnlyExportDeclaration|ts.isTypeOnlyExportDeclaration|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isTypeOnlyImportDeclaration|ts.isTypeOnlyImportDeclaration|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.isTypeOnlyImportOrExportDeclaration|ts.isTypeOnlyImportOrExportDeclaration|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65590.
+ts.resolveTypeReferenceDirective|ModuleResolver.resolveTypeReferenceDirective|Use api.createModuleResolver; resolver-owned options and snapshot filesystem. containingFile is required and resolutionMode is optional. See https://github.com/microsoft/TypeScript/pull/65591.
+ts.sortAndDeduplicateDiagnostics|ts.sortAndDeduplicateDiagnostics|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65587.
+ts.symbolName|ts.symbolName|Available in the merged API; use the current signature. See https://github.com/microsoft/TypeScript/pull/65586.

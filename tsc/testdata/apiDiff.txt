@@ -66,25 +66,9 @@ Types not compared:
 
 
 # TypeChecker (old) methods compared to Checker (new).
-## (73) TypeChecker methods matched in async Checker  ##
+## (89) TypeChecker methods matched in async Checker  ##
 
-## TypeChecker methods missing from async Checker (16) ##
-getRootSymbols
-getSymbolOfExpando
-getSymbolsOfParameterPropertyDeclaration
-getTypeArgumentsForResolvedSignature
-getTypeOfAssignmentPattern
-indexInfoToIndexSignatureDeclaration
-isOptionalParameter
-isValidPropertyAccess
-signatureToString
-symbolToEntityName
-symbolToExpression
-symbolToParameterDeclaration
-symbolToString
-symbolToTypeParameterDeclarations
-typeParameterToDeclaration
-typePredicateToString
+## TypeChecker methods missing from async Checker (0) ##
 
 
 # BuilderProgram (old) methods compared to Program (new).
@@ -218,10 +202,9 @@ getLineEndOfPosition
 
 
 # Type (old) methods compared to Type, ts (new).
-## (21) Type methods matched in async Type, ts  ##
+## (22) Type methods matched in async Type, ts  ##
 
-## Type methods missing from async Type, ts (2) ##
-isClass
+## Type methods missing from async Type, ts (1) ##
 isUnionOrIntersection
 
 
@@ -300,34 +283,26 @@ updatePropertyAccessChain
 
 
 # ts (old) methods compared to ts, API (new).
-## (390) ts methods matched in async ts, API  ##
+## (443) ts methods matched in async ts, API  ##
 
-## ts methods missing from async ts, API (98) ##
-canHaveDecorators
-canHaveModifiers
+## ts methods missing from async ts, API (45) ##
 convertCompilerOptionsFromJson
 convertToObject
 convertTypeAcquisitionFromJson
-findAncestor
 findConfigFile
-flattenDiagnosticMessageText
 getAutomaticTypeDirectiveNames
-getCombinedNodeFlags
 getCommentRange
 getDecorators
 getDefaultCompilerOptions
-getDefaultFormatCodeSettings
 getDefaultLibFileName
 getDefaultLibFilePath
 getEffectiveConstraintOfTypeParameter
 getEffectiveTypeParameterDeclarations
-getEffectiveTypeRoots
 getImpliedNodeFormatForFile
 getJSDocAugmentsTag
 getJSDocDeprecatedTag
 getJSDocImplementsTags
 getJSDocOverrideTagNoCache
-getJSDocParameterTags
 getJSDocPrivateTag
 getJSDocProtectedTag
 getJSDocPublicTag
@@ -338,74 +313,35 @@ getJSDocSatisfiesTag
 getJSDocTemplateTag
 getJSDocThisTag
 getJSDocType
-getJSDocTypeParameterTags
 getJSDocTypeTag
 getModeForResolutionAtIndex
 getModeForUsageLocation
-getModifiers
-getOriginalNode
 getOutputFileNames
 getParseTreeNode
 getPreEmitDiagnostics
-getTsBuildInfoEmitOutputFilePath
 hasOnlyExpressionInitializer
-hasRestParameter
-idText
-identifierToKeywordKind
-isAutoAccessorPropertyDeclaration
-isCallChain
-isClassElement
-isClassLike
-isClassOrTypeElement
-isConstTypeReference
-isDeclarationStatement
-isElementAccessChain
-isEmptyBindingElement
-isEmptyBindingPattern
-isExternalModuleNameRelative
-isFunctionLike
-isFunctionOrConstructorTypeNode
-isImportOrExportSpecifier
 isInternalDeclaration
-isIterationStatement
 isJSDocCommentContainingNode
-isJSDocLinkLike
 isJSDocPropertyLikeTag
-isJsxCallLike
-isNonNullChain
-isNullishCoalesce
-isObjectLiteralElement
-isOptionalChain
-isParameterPropertyDeclaration
 isParseTreeNode
-isPartOfTypeNode
-isPartOfTypeOnlyImportOrExportDeclaration
-isPropertyAccessChain
-isPropertyAccessOrQualifiedName
-isRestParameter
-isStringLiteralLike
-isStringLiteralOrJsxExpression
-isStringTextContainingNode
-isTypeElement
-isTypeOnlyExportDeclaration
-isTypeOnlyImportDeclaration
-isTypeOnlyImportOrExportDeclaration
 moveSyntheticComments
 parseIsolatedEntityName
 parseJsonText
 readJsonConfigFile
 resolveTripleslashReference
-resolveTypeReferenceDirective
 setCommentRange
-setOriginalNode
-sortAndDeduplicateDiagnostics
-symbolName
 walkUpBindingElementsAndPatterns
 
 
 
  # New Methods in async API (temporarily reported for increased ease of matching)
-## New ConditionalType methods in async API (4) ##
+## New EmitContext methods in async API (3) ##
+getEmitNode
+getEmitFlags
+suppressLeadingAndTrailingComments
+
+## New ConditionalType methods in async API (5) ##
+getRoot
 getCheckType
 getExtendsType
 getTrueType
@@ -455,7 +391,7 @@ getTarget
 ## New TupleTypeReference methods in async API (1) ##
 getTarget
 
-## New Type methods in async API (20) ##
+## New Type methods in async API (21) ##
 getApparentType
 getReducedType
 getIndexInfos
@@ -467,6 +403,7 @@ isErrorType
 isStringLiteralType
 isBigIntLiteralType
 isBooleanLiteralType
+isUniqueESSymbolType
 isTypeReference
 isTupleType
 isTupleTypeTarget
@@ -484,6 +421,9 @@ getTarget
 
 ## New UnionOrIntersectionType methods in async API (1) ##
 getTypes
+
+## New UnionType methods in async API (1) ##
+getOrigin
 
 ## New API methods in async API (20) ##
 getSymbol
@@ -507,15 +447,18 @@ runWithTemporaryFileUpdate
 getTimingInfo
 resetTimingInfo
 
-## New RetainedSourceFile methods in async API (1) ##
+## New RetainedSourceFile methods in async API (2) ##
+create
 dispose
 
-## New DebugHandlers methods in async API (3) ##
+## New DebugHandlers methods in async API (4) ##
+create
 startCPUProfile
 stopCPUProfile
 saveHeapProfile
 
-## New Snapshot methods in async API (7) ##
+## New Snapshot methods in async API (8) ##
+create
 getProjects
 getConfiguredProject
 getProject
@@ -524,13 +467,16 @@ getDefaultProjectForFile
 dispose
 isDisposed
 
-## New ModuleResolver methods in async API (2) ##
+## New ModuleResolver methods in async API (3) ##
+create
 dispose
 ensureNotDisposed
 
-## New Project methods in async API (0) ##
+## New Project methods in async API (1) ##
+create
 
-## New LanguageService methods in async API (6) ##
+## New LanguageService methods in async API (7) ##
+create
 getImportAdderEdits
 getImportEditsForSymbols
 getReferencedSymbolsForNode
@@ -538,7 +484,8 @@ getSignatureUsage
 getCompletionsAtPosition
 formatNodeForInsertion
 
-## New Program methods in async API (21) ##
+## New Program methods in async API (22) ##
+create
 getCanonicalFileName
 getNewLine
 setOwnedSnapshot
@@ -561,11 +508,13 @@ getJavaScriptEmit
 getDeclarationEmit
 getProject
 
-## New BuildOrchestrator methods in async API (2) ##
+## New BuildOrchestrator methods in async API (3) ##
+create
 dispose
 isDisposed
 
-## New Checker methods in async API (23) ##
+## New Checker methods in async API (24) ##
+create
 dispose
 getSymbolOfNode
 getSymbolOfDeclaration
@@ -590,18 +539,24 @@ isUnknownSignature
 getJsDocTagsOfSymbol
 getDocumentationCommentOfSymbol
 
-## New Printer methods in async API (0) ##
+## New Printer methods in async API (2) ##
+create
+createEmitContext
 
-## New NodeHandle methods in async API (1) ##
+## New NodeHandle methods in async API (2) ##
+create
 resolve
 
-## New Symbol methods in async API (4) ##
+## New Symbol methods in async API (5) ##
+create
 getParent
 getMembers
 getExports
 getExportSymbol
 
-## New Signature methods in async API (2) ##
+## New Signature methods in async API (4) ##
+create
+getTypeArguments
 getThisParameter
 getTarget
 
@@ -633,7 +588,8 @@ virtualToOriginalPositionForFeature
 originalToVirtualPositions
 originalToVirtualSpans
 
-## New NodeObject methods in async API (16) ##
+## New NodeObject methods in async API (17) ##
+getModifiers
 forEachChild
 childrenIter
 getSourceFile
@@ -651,7 +607,7 @@ getChildren
 getFirstToken
 getLastToken
 
-## New ts methods in async API (185) ##
+## New ts methods in async API (184) ##
 isRemoteNode
 getSymbol
 isUnionType
@@ -665,6 +621,7 @@ isStringLiteralType
 isNumberLiteralType
 isBigIntLiteralType
 isBooleanLiteralType
+isUniqueESSymbolType
 isTypeReference
 isTupleType
 isTupleTypeTarget
@@ -717,7 +674,6 @@ isDeclarationName
 isJSDocFullName
 isJsxAttributeName
 isJsxAttributeValue
-isClassLikeDeclaration
 isLiteralLikeNode
 isUnionOrIntersectionTypeNode
 isTemplateLiteralLikeNode
@@ -725,7 +681,6 @@ isTemplateMiddleOrTail
 isTypePredicateParameterName
 isJSDocComment
 isSignatureDeclaration
-isStringLiteralLikeNode
 isNumericOrStringLikeLiteral
 isObjectLiteralLikeNode
 isObjectTypeDeclaration
