@@ -1201,6 +1201,11 @@ async function runTestCodegen() {
     await run("node", ["--test", "--test-concurrency=1", "./tools/scripts/gen/*.test.mts", "./tools/scripts/tsc/*.test.ts"]);
 }
 
+async function runTestScripts() {
+    await run("tsc", ["-p", "./packages/typescript/scripts"]);
+    await run("node", ["--conditions", "@typescript/source", "--test", "./packages/typescript/scripts/*.test.ts"]);
+}
+
 export const buildAPI = task({
     name: "build:api",
     description: "Builds @typescript/typescript JS API.",
@@ -1208,6 +1213,13 @@ export const buildAPI = task({
     run: async () => {
         await run("npm", ["run", "-w", "@typescript/typescript", "build"]);
     },
+});
+
+export const testScripts = task({
+    name: "test:scripts",
+    description: "Type-checks and tests the @typescript/typescript scripts.",
+    dependencies: [local, buildAPI],
+    run: runTestScripts,
 });
 
 async function runCheckAPIDeclarations() {
@@ -1354,6 +1366,7 @@ export const testAll = task({
         await runTestExtension();
         await runTestBenchmarks();
         await runTestTools();
+        await runTestScripts();
         await runTestAPI();
         await runTestAPIWasm();
         await runTestAPIBenchmarks();
@@ -1444,13 +1457,24 @@ const customLinterTool = createCachedTool({
     },
 });
 
+// ESLint runs the local compiler, which can't execute when GOOS/GOARCH target another platform.
+const lintTypeScriptOnHost = (!process.env.GOOS || process.env.GOOS === nodeToGOOS(process.platform))
+    && (!process.env.GOARCH || process.env.GOARCH === nodeToGOARCH(process.arch, process.platform));
+
 export const lint = task({
     name: "lint",
-    description: "Runs golangci-lint.",
+    description: "Runs Go and TypeScript linters.",
+    dependencies: lintTypeScriptOnHost ? [local, buildAPI] : [],
     run: runLint,
 });
 
 async function runLint() {
+    if (lintTypeScriptOnHost) {
+        await runLintTypeScript();
+    }
+    else {
+        console.log("Skipping TypeScript lint for non-host GOOS/GOARCH");
+    }
     const lintArgs = ["run"];
     if (defaultGoBuildTags.length) {
         lintArgs.push("--build-tags", defaultGoBuildTags.join(","));
@@ -1463,6 +1487,22 @@ async function runLint() {
     console.log("Linting tools");
     await customLinterTool.run([...lintArgs, "--config", "../.golangci.yml"], { cwd: "./tools" });
 }
+
+async function runLintTypeScript() {
+    await run("node", ["--conditions", "@typescript/source", "./packages/typescript/scripts/checkPublicApi.ts"]);
+    const args = ["packages/typescript/{src,test,scripts}/**/*.ts"];
+    if (options.fix) {
+        args.push("--fix");
+    }
+    await run("eslint", args);
+}
+
+export const lintTypeScript = task({
+    name: "lint:typescript",
+    description: "Lints TypeScript package sources with the local compiler.",
+    dependencies: [local, buildAPI],
+    run: runLintTypeScript,
+});
 
 export const installTools = task({
     name: "install-tools",
@@ -1526,7 +1566,7 @@ async function fixLineEndings() {
 export const validate = task({
     name: "validate",
     description: "Generates, builds, tests, lints, and formats the repo. Pass --api to include API tests, or --all to include API and ancillary repository tests. Benchmarks are separate: test:benchmarks and test:benchmarks:api.",
-    dependencies: [build],
+    dependencies: [build, buildAPI],
     run: async () => {
         /** @type {{ name: string; error: unknown }[]} */
         const failures = [];
@@ -1553,6 +1593,7 @@ export const validate = task({
             await runValidation("check:herebyfile", runCheckHerebyfile);
             await runValidation("test:tools", runTestTools);
             await runValidation("test:codegen", runTestCodegen);
+            await runValidation("test:scripts", runTestScripts);
             await runValidation("test:smoke", runSmokeTest); // in CI this is run with `--race`
         }
         await runValidation("lint", runLint);
@@ -1669,6 +1710,7 @@ export const checkVsceVersion = task({
 });
 
 const scriptTsconfigs = [
+    "./packages/typescript/scripts/tsconfig.json",
     "./tools/scripts/gen/tsconfig.json",
     "./tools/scripts/tsc/tsconfig.json",
     "./tools/scripts/lsp/tsconfig.json",
@@ -1681,7 +1723,7 @@ export const checkScripts = task({
     run: async () => {
         for (const tsconfig of scriptTsconfigs) {
             console.log(`Type-checking ${tsconfig}`);
-            await run("tsc", ["-p", tsconfig]);
+            await run("tsc", ["-b", tsconfig]);
         }
     },
 });
