@@ -1,3 +1,4 @@
+// @strictControlFlowRefinement: true,false
 interface A { type: "a", data: number }
 interface B { type: "b", data: string }
 interface Unknown { type: string & not ("a"|"b"), data: object }

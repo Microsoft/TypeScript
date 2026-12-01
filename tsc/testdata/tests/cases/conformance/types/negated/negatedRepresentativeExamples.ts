@@ -1,3 +1,4 @@
+// @strictControlFlowRefinement: true,false
 // @strict: true
 // https://github.com/Microsoft/TypeScript/issues/7993
 

@@ -1,3 +1,4 @@
+// @strictControlFlowRefinement: true,false
 // from https://github.com/Microsoft/TypeScript/issues/4183
 type Distinct<A, B> = (A | B) & not (A & B);
 declare var o1: {x: any};

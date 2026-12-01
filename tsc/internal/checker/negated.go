@@ -41,18 +41,19 @@ func (c *Checker) getNegatedType(t *Type) *Type {
 	}
 	result := c.newNegatedType(t, ObjectFlagsNone)
 	result.AsNegatedType().regularType = result
-	result.AsNegatedType().freshType = c.newNegatedType(t, ObjectFlagsFreshNegated)
-	result.AsNegatedType().freshType.AsNegatedType().regularType = result
-	result.AsNegatedType().freshType.AsNegatedType().freshType = result.AsNegatedType().freshType
+	if !c.strictControlFlowRefinement {
+		result.AsNegatedType().freshType = c.newNegatedType(t, ObjectFlagsFreshNegated)
+		result.AsNegatedType().freshType.AsNegatedType().regularType = result
+		result.AsNegatedType().freshType.AsNegatedType().freshType = result.AsNegatedType().freshType
+	}
 	c.negatedTypes[t.id] = result
 	return result
 }
 
 // getFreshNegatedType is like getNegatedType, but the leaf negated types it constructs are marked
 // fresh (ObjectFlagsFreshNegated). Fresh negated types are those introduced by control flow
-// narrowing (as opposed to written explicitly by the user); they are widened away by getWidenedType
-// when a narrowed type escapes into an inferred declaration, so they never leak into emitted
-// declaration files.
+// narrowing when strict control-flow refinement is disabled (as opposed to written explicitly by
+// the user); they are widened away when a narrowed type escapes into an inferred declaration.
 func (c *Checker) getFreshNegatedType(t *Type) *Type {
 	if t.flags&TypeFlagsUnion != 0 {
 		return c.getIntersectionType(core.Map(t.Types(), c.getFreshNegatedType))
@@ -84,8 +85,7 @@ func containsFreshNegatedType(t *Type) bool {
 }
 
 // containsNegatedType reports whether t is a negated type or (transitively) contains one within a
-// union or intersection. It is used to decide whether a location wants a negation (and should
-// therefore preserve a fresh control-flow negation rather than widening it away).
+// union or intersection.
 func containsNegatedType(t *Type) bool {
 	if t == nil {
 		return false
@@ -99,11 +99,18 @@ func containsNegatedType(t *Type) bool {
 	return false
 }
 
+func (c *Checker) containsNegatedTypeForFlowNarrowing(t *Type) bool {
+	if c.strictControlFlowRefinement {
+		return containsNegatedType(t)
+	}
+	return containsFreshNegatedType(t)
+}
+
 // removeFreshNegatedTypes strips fresh negated types (introduced by control flow narrowing) from t.
-// It is used at inference barriers that do not go through getWidenedType (such as inferred type
-// predicates) so that a CFA-introduced 'not X' never leaks into an inferred declaration.
+// It is used at inference barriers that do not go through getWidenedType when strict control-flow
+// refinement is disabled.
 func (c *Checker) removeFreshNegatedTypes(t *Type) *Type {
-	if !containsFreshNegatedType(t) {
+	if c.strictControlFlowRefinement || !containsFreshNegatedType(t) {
 		return t
 	}
 	if isFreshNegatedType(t) {
@@ -138,6 +145,24 @@ func (c *Checker) removeOrRegularizeNegatedTypes(t *Type, remove bool) *Type {
 		return c.removeFreshNegatedTypes(t)
 	}
 	return c.getRegularNegatedTypes(t)
+}
+
+// Literal exclusions must not make inferred mutable locations or predicates narrower than their primitive types.
+func (c *Checker) getWidenedNegatedLiteralType(t *Type) *Type {
+	switch {
+	case t.flags&TypeFlagsNegated != 0:
+		if t.AsNegatedType().baseType.flags&TypeFlagsLiteral != 0 {
+			return c.unknownType
+		}
+	case t.flags&TypeFlagsUnion != 0:
+		return c.mapType(t, c.getWidenedNegatedLiteralType)
+	case t.flags&TypeFlagsIntersection != 0:
+		types := core.SameMap(t.Types(), c.getWidenedNegatedLiteralType)
+		if !slices.Equal(types, t.Types()) {
+			return c.getIntersectionType(types)
+		}
+	}
+	return t
 }
 
 // removeComplementaryNegatedTypes replaces 'Base & not C' with 'Base' when another branch covers
@@ -258,7 +283,7 @@ func (c *Checker) removeNegatedSubtypes(types []*Type) []*Type {
 			continue
 		}
 		negatedBase := types[i].AsNegatedType().baseType
-		if isFreshNegatedType(types[i]) && c.typesAreInDisjointDomainsIncludingObjects(nonNegativePart, negatedBase) || c.objectTypesAreDisjointByProperties(nonNegativePart, negatedBase, false /*sourceIsClosed*/) || c.isTypeSubtypeOf(nonNegativePart, types[i]) {
+		if !c.strictControlFlowRefinement && isFreshNegatedType(types[i]) && c.typesAreInDisjointDomainsIncludingObjects(nonNegativePart, negatedBase) || c.objectTypesAreDisjointByProperties(nonNegativePart, negatedBase, false /*sourceIsClosed*/) || c.isTypeSubtypeOf(nonNegativePart, types[i]) {
 			types = slices.Delete(types, i, i+1)
 		}
 	}

@@ -1,3 +1,4 @@
+// @strictControlFlowRefinement: true,false
 // @strict: true
 // @exactOptionalPropertyTypes: true, false
 

@@ -640,6 +640,7 @@ type Checker struct {
 	emitStandardClassFields                     bool
 	strictNullChecks                            bool
 	strictFunctionTypes                         bool
+	strictControlFlowRefinement                 bool
 	strictBindCallApply                         bool
 	strictPropertyInitialization                bool
 	strictBuiltinIteratorReturn                 bool
@@ -987,6 +988,7 @@ func NewChecker(program Program, tracer *Tracer) (*Checker, *sync.Mutex) {
 	c.emitStandardClassFields = c.compilerOptions.GetEmitStandardClassFields()
 	c.strictNullChecks = c.compilerOptions.GetStrictOptionValue(c.compilerOptions.StrictNullChecks)
 	c.strictFunctionTypes = c.compilerOptions.GetStrictOptionValue(c.compilerOptions.StrictFunctionTypes)
+	c.strictControlFlowRefinement = c.compilerOptions.GetStrictOptionValue(c.compilerOptions.StrictControlFlowRefinement)
 	c.strictBindCallApply = c.compilerOptions.GetStrictOptionValue(c.compilerOptions.StrictBindCallApply)
 	c.strictPropertyInitialization = c.compilerOptions.GetStrictOptionValue(c.compilerOptions.StrictPropertyInitialization)
 	c.strictBuiltinIteratorReturn = c.compilerOptions.GetStrictOptionValue(c.compilerOptions.StrictBuiltinIteratorReturn)
@@ -8382,16 +8384,16 @@ func (c *Checker) checkIndexedAccess(node *ast.Node, checkMode CheckMode) *Type 
 	if node.Flags&ast.NodeFlagsOptionalChain != 0 {
 		return c.checkElementAccessChain(node, checkMode)
 	}
-	return c.checkElementAccessExpression(node, c.checkNonNullExpression(node.Expression()), checkMode)
+	return c.checkElementAccessExpression(node, c.checkNonNullExpression(node.Expression()), checkMode, false /*writeOnly*/)
 }
 
 func (c *Checker) checkElementAccessChain(node *ast.Node, checkMode CheckMode) *Type {
 	exprType := c.checkExpression(node.Expression())
 	nonOptionalType := c.getOptionalExpressionType(exprType, node.Expression())
-	return c.propagateOptionalTypeMarker(c.checkElementAccessExpression(node, c.checkNonNullType(nonOptionalType, node.Expression()), checkMode), node, nonOptionalType != exprType)
+	return c.propagateOptionalTypeMarker(c.checkElementAccessExpression(node, c.checkNonNullType(nonOptionalType, node.Expression()), checkMode, false /*writeOnly*/), node, nonOptionalType != exprType)
 }
 
-func (c *Checker) checkElementAccessExpression(node *ast.Node, exprType *Type, checkMode CheckMode) *Type {
+func (c *Checker) checkElementAccessExpression(node *ast.Node, exprType *Type, checkMode CheckMode, writeOnly bool) *Type {
 	objectType := exprType
 	if getAssignmentTargetKind(node) != AssignmentKindNone || c.isMethodAccessForCall(node) {
 		objectType = c.getWidenedType(objectType)
@@ -8411,15 +8413,18 @@ func (c *Checker) checkElementAccessExpression(node *ast.Node, exprType *Type, c
 	}
 	assignmentTargetKind := getAssignmentTargetKind(node)
 	var accessFlags AccessFlags
-	if assignmentTargetKind == AssignmentKindNone {
+	if assignmentTargetKind == AssignmentKindNone || c.strictControlFlowRefinement && assignmentTargetKind == AssignmentKindCompound && !writeOnly {
 		accessFlags = AccessFlagsExpressionPosition
 	} else {
 		accessFlags = AccessFlagsWriting |
-			core.IfElse(assignmentTargetKind == AssignmentKindCompound, AccessFlagsExpressionPosition, 0) |
+			core.IfElse(assignmentTargetKind == AssignmentKindCompound && !writeOnly, AccessFlagsExpressionPosition, 0) |
 			core.IfElse(c.isGenericObjectType(objectType) && !isThisTypeParameter(objectType), AccessFlagsNoIndexSignatures, 0)
 	}
 	indexedAccessType := core.OrElse(c.getIndexedAccessTypeOrUndefined(objectType, effectiveIndexType, accessFlags, node, nil), c.errorType)
-	return c.checkIndexedAccessIndexType(c.getFlowTypeOfAccessExpression(node, c.getResolvedSymbolOrNil(node), indexedAccessType, indexExpression, checkMode), node)
+	if !writeOnly {
+		indexedAccessType = c.getFlowTypeOfAccessExpression(node, c.getResolvedSymbolOrNil(node), indexedAccessType, indexExpression, checkMode)
+	}
+	return c.checkIndexedAccessIndexType(indexedAccessType, node)
 }
 
 // Return true if given node is an expression consisting of an identifier (possibly parenthesized)
@@ -11683,6 +11688,9 @@ func (c *Checker) checkPropertyAccessExpressionOrQualifiedName(node *ast.Node, l
 			propType = c.getTypeOfSymbol(prop)
 		}
 	}
+	if c.strictControlFlowRefinement && writeOnly {
+		return c.removeMissingType(propType, prop != nil && prop.Flags()&ast.SymbolFlagsOptional != 0)
+	}
 	return c.getFlowTypeOfAccessExpression(node, prop, propType, right, checkMode)
 }
 
@@ -13064,6 +13072,26 @@ func (c *Checker) getBaseTypesIfUnrelated(leftType *Type, rightType *Type, isRel
 	return effectiveLeft, effectiveRight
 }
 
+func (c *Checker) getAssignmentTargetType(node *ast.Node, t *Type) *Type {
+	if c.isErrorType(t) || isTypeAssertion(node) {
+		return t
+	}
+	switch node.Kind {
+	case ast.KindParenthesizedExpression, ast.KindSatisfiesExpression:
+		return c.getAssignmentTargetType(node.Expression(), t)
+	case ast.KindNonNullExpression:
+		return c.GetNonNullableType(c.getAssignmentTargetType(node.Expression(), t))
+	case ast.KindIdentifier:
+		return c.getTypeOfSymbol(c.getExportSymbolOfValueSymbolIfExported(c.getResolvedSymbol(node)))
+	case ast.KindPropertyAccessExpression:
+		return c.checkPropertyAccessExpression(node, CheckModeNormal, true /*writeOnly*/)
+	case ast.KindElementAccessExpression:
+		return c.checkElementAccessExpression(node, c.checkNonNullExpression(node.Expression()), CheckModeNormal, true /*writeOnly*/)
+	default:
+		panic("Unhandled assignment target")
+	}
+}
+
 func (c *Checker) checkAssignmentOperator(left *ast.Node, operator ast.Kind, right *ast.Node, leftType *Type, rightType *Type) {
 	if ast.IsAssignmentOperator(operator) {
 		// We ignore assignments of undefined to CommonJS exports when there are multiple assignment declarations
@@ -13073,10 +13101,14 @@ func (c *Checker) checkAssignmentOperator(left *ast.Node, operator ast.Kind, rig
 			}
 		}
 		// getters can be a subtype of setters, so to check for assignability we use the setter's type instead
-		if ast.IsCompoundAssignment(operator) && ast.IsPropertyAccessExpression(left) {
+		if !c.strictControlFlowRefinement && ast.IsCompoundAssignment(operator) && ast.IsPropertyAccessExpression(left) {
 			leftType = c.checkPropertyAccessExpression(left, CheckModeNormal, true /*writeOnly*/)
 		}
 		if c.checkReferenceExpression(left, diagnostics.The_left_hand_side_of_an_assignment_expression_must_be_a_variable_or_a_property_access, diagnostics.The_left_hand_side_of_an_assignment_expression_may_not_be_an_optional_property_access) {
+			// A compound assignment reads the narrowed type but writes to the declared variable or setter type.
+			if c.strictControlFlowRefinement && ast.IsCompoundAssignment(operator) {
+				leftType = c.getAssignmentTargetType(left, leftType)
+			}
 			var headMessage *diagnostics.Message
 			if c.exactOptionalPropertyTypes && ast.IsPropertyAccessExpression(left) && c.maybeTypeOfKind(rightType, TypeFlagsUndefined) {
 				target := c.getTypeOfPropertyOfType(c.getTypeOfExpression(left.Expression()), left.Name().Text())
@@ -17427,6 +17459,11 @@ func (c *Checker) getWidenedLiteralTypeForInitializer(declaration *ast.Node, t *
 	if c.getCombinedNodeFlagsCached(declaration)&ast.NodeFlagsConstant != 0 || isDeclarationReadonly(declaration) {
 		return t
 	}
+	if c.strictControlFlowRefinement {
+		if initializer := declaration.Initializer(); initializer == nil || !isTypeAssertion(ast.SkipOuterExpressions(initializer, ast.OEKParentheses|ast.OEKNonNullAssertions|ast.OEKSatisfies)) {
+			return c.getWidenedNegatedLiteralType(c.getWidenedLiteralType(t))
+		}
+	}
 	return c.getWidenedLiteralType(t)
 }
 
@@ -18813,9 +18850,12 @@ func (c *Checker) widenTypeForVariableLikeDeclaration(t *Type, declaration *ast.
 		if t.flags&TypeFlagsUniqueESSymbol != 0 && (ast.IsBindingElement(declaration) || declaration.Type() == nil) && t.symbol != c.getSymbolOfDeclaration(declaration) {
 			t = c.esSymbolType
 		}
-		// Drop any fresh negated types introduced by control flow narrowing so a CFA-introduced
-		// 'not X' does not leak into an inferred variable, parameter, or property declaration.
-		return c.removeOrRegularizeNegatedTypes(c.getWidenedType(t), true /*removeNegatedTypes*/)
+		t = c.getWidenedType(t)
+		if !c.strictControlFlowRefinement {
+			// Drop control-flow negations when freshness is enabled.
+			t = c.removeOrRegularizeNegatedTypes(t, true /*removeNegatedTypes*/)
+		}
+		return t
 	}
 	// Rest parameters default to type any[], other parameters default to type any
 	if ast.IsParameterDeclaration(declaration) && declaration.AsParameterDeclaration().DotDotDotToken != nil {
@@ -20988,7 +21028,7 @@ func (c *Checker) getReturnTypeFromBody(fn *ast.Node, checkMode CheckMode) *Type
 		if nextType != nil {
 			c.reportErrorsFromWidening(fn, nextType, WideningKindGeneratorNext)
 		}
-		if needsContextualWidening(returnType) || needsContextualWidening(yieldType) || needsContextualWidening(nextType) {
+		if c.needsContextualWidening(returnType) || c.needsContextualWidening(yieldType) || c.needsContextualWidening(nextType) {
 			contextualSignature := c.getContextualSignatureForFunctionLikeDeclaration(fn)
 			var contextualType *Type
 			switch {
@@ -21192,12 +21232,12 @@ func (c *Checker) unwrapReturnType(returnType *Type, functionFlags ast.FunctionF
 	return returnType
 }
 
-func needsContextualWidening(t *Type) bool {
-	return t != nil && (isUnitType(t) || containsFreshNegatedType(t))
+func (c *Checker) needsContextualWidening(t *Type) bool {
+	return t != nil && (isUnitType(t) || !c.strictControlFlowRefinement && containsFreshNegatedType(t))
 }
 
 func (c *Checker) getWidenedLiteralLikeTypeForContextualReturnTypeIfNeeded(t *Type, contextualSignatureReturnType *Type, isAsync bool) *Type {
-	if needsContextualWidening(t) {
+	if c.needsContextualWidening(t) {
 		var contextualType *Type
 		switch {
 		case contextualSignatureReturnType == nil:
@@ -21213,7 +21253,7 @@ func (c *Checker) getWidenedLiteralLikeTypeForContextualReturnTypeIfNeeded(t *Ty
 }
 
 func (c *Checker) getWidenedLiteralLikeTypeForContextualIterationTypeIfNeeded(t *Type, contextualSignatureReturnType *Type, kind IterationTypeKind, isAsyncGenerator bool) *Type {
-	if needsContextualWidening(t) {
+	if c.needsContextualWidening(t) {
 		var contextualType *Type
 		if contextualSignatureReturnType != nil {
 			contextualType = c.getIterationTypeOfGeneratorFunctionReturnType(kind, contextualSignatureReturnType, isAsyncGenerator)
@@ -21383,7 +21423,12 @@ func (c *Checker) checkIfExpressionRefinesParameter(fn *ast.Node, expr *ast.Node
 		antecedent = &ast.FlowNode{Flags: ast.FlowFlagsStart}
 	}
 	trueCondition := &ast.FlowNode{Flags: ast.FlowFlagsTrueCondition, Node: expr, Antecedent: antecedent}
-	trueType := c.removeFreshNegatedTypes(c.getFlowTypeOfReferenceEx(param.Name(), initType, initType, fn, trueCondition))
+	trueType := c.getFlowTypeOfReferenceEx(param.Name(), initType, initType, fn, trueCondition)
+	if c.strictControlFlowRefinement {
+		trueType = c.getWidenedNegatedLiteralType(trueType)
+	} else {
+		trueType = c.removeFreshNegatedTypes(trueType)
+	}
 	if trueType == initType {
 		return nil
 	}
@@ -26590,6 +26635,9 @@ func (c *Checker) getWidenedLiteralLikeTypeForContextualType(t *Type, contextual
 	if !c.isLiteralOfContextualType(t, contextualType) {
 		t = c.getWidenedUniqueESSymbolType(c.getWidenedLiteralType(t))
 	}
+	if c.strictControlFlowRefinement {
+		return c.getRegularTypeOfLiteralType(t)
+	}
 	// Fresh negated types introduced by control flow narrowing are widened away (dropped) when a
 	// narrowed value escapes into a location that does not itself want a negation, so that 'not X'
 	// does not leak into an inferred declaration. When the contextual type does mention a negation
@@ -26906,7 +26954,7 @@ func (c *Checker) addTypesToUnion(sourceTypes []*Type, types []*Type) ([]*Type, 
 		slices.SortStableFunc(types, CompareTypes)
 		unique := 1
 		for _, t := range types[1:] {
-			if t != types[unique-1] && !(isFreshNegatedType(t) && containsType(types, t.AsNegatedType().regularType)) {
+			if t != types[unique-1] && (c.strictControlFlowRefinement || !isFreshNegatedType(t) || !containsType(types, t.AsNegatedType().regularType)) {
 				types[unique] = t
 				unique++
 			}
@@ -27369,7 +27417,7 @@ func (c *Checker) addTypeToIntersection(typeSet *orderedSet[*Type], includes Typ
 	if flags&TypeFlagsIntersection != 0 {
 		return c.addTypesToIntersection(typeSet, includes, t.Types())
 	}
-	if flags&TypeFlagsNegated != 0 {
+	if flags&TypeFlagsNegated != 0 && !c.strictControlFlowRefinement {
 		if isFreshNegatedType(t) {
 			if typeSet.contains(t.AsNegatedType().regularType) {
 				return includes
@@ -28218,7 +28266,8 @@ func (c *Checker) getPropertyTypeForIndexType(originalObjectType *Type, objectTy
 				propType = c.getTypeOfSymbol(prop)
 			}
 			switch {
-			case accessExpression != nil && getAssignmentTargetKind(accessExpression) != AssignmentKindDefinite:
+			case accessExpression != nil && getAssignmentTargetKind(accessExpression) != AssignmentKindDefinite &&
+				(!c.strictControlFlowRefinement || accessFlags&AccessFlagsWriting == 0 || accessFlags&AccessFlagsExpressionPosition != 0):
 				return c.getFlowTypeOfReference(accessExpression, propType)
 			case accessNode != nil && ast.IsIndexedAccessTypeNode(accessNode) && c.containsMissingType(propType):
 				return c.getUnionType([]*Type{propType, c.undefinedType})

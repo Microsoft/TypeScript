@@ -1,3 +1,4 @@
+// @strictControlFlowRefinement: true,false
 enum Literal {
     ok = "ok"
 }

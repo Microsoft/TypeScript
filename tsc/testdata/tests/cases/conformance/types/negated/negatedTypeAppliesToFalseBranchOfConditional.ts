@@ -1,3 +1,4 @@
+// @strictControlFlowRefinement: true,false
 // https://github.com/Microsoft/TypeScript/issues/26240
 
 type OnlyNumber<T extends number> = T;

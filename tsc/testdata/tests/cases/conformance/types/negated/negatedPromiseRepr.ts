@@ -1,3 +1,4 @@
+// @strictControlFlowRefinement: true,false
 // @target: es6
 // inspired by a comment in https://github.com/Microsoft/TypeScript/issues/4196
 

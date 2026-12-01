@@ -1,3 +1,4 @@
+// @strictControlFlowRefinement: true,false
 // https://github.com/Microsoft/TypeScript/issues/4196
 // needs https://github.com/Microsoft/TypeScript/pull/26797 to work, as even though the mapped type can be
 // written, the key type `string & ~("foo" | "bar")` can't be represented as properties or string/number index

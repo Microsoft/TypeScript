@@ -21,11 +21,11 @@ function compoundFlow(value: number | string) {
 >1 : 1
 
         value;
->value : number
+>value : string | number
 
         if (value === 0) {
 >value === 0 : boolean
->value : number
+>value : string | number
 >0 : 0
 
             value;

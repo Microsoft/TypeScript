@@ -1,8 +1,10 @@
 negatedRealWorldControlFlowRegressions.ts(36,1): error TS2322: Type 'number' is not assignable to type 'number & not 0'.
   Type 'number' is not assignable to type 'not 0'.
+negatedRealWorldControlFlowRegressions.ts(53,9): error TS2339: Property 'threshold' does not exist on type '{ enabled: boolean; } | (Options & not false & not true)'.
+  Property 'threshold' does not exist on type '{ enabled: boolean; }'.
 
 
-==== negatedRealWorldControlFlowRegressions.ts (1 errors) ====
+==== negatedRealWorldControlFlowRegressions.ts (2 errors) ====
     function parseCommand(command: string): "start" | "stop" {
         if (command !== "start" && command !== "stop") {
             throw new Error("Invalid command");
@@ -59,6 +61,9 @@ negatedRealWorldControlFlowRegressions.ts(36,1): error TS2322: Type 'number' is 
     declare const rawOptions: boolean | Options;
     const options = typeof rawOptions === "boolean" ? { enabled: rawOptions } : rawOptions;
     options.threshold;
+            ~~~~~~~~~
+!!! error TS2339: Property 'threshold' does not exist on type '{ enabled: boolean; } | (Options & not false & not true)'.
+!!! error TS2339:   Property 'threshold' does not exist on type '{ enabled: boolean; }'.
     
     declare const input: unknown;
     const normalized = typeof input === "bigint" ? Number(input) : input;

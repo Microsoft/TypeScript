@@ -245,6 +245,22 @@ func (c *Checker) getTypeAtFlowAssignment(f *FlowState, flow *ast.FlowNode) Flow
 			return FlowType{t: c.unreachableNeverType}
 		}
 		if getAssignmentTargetKind(node) == AssignmentKindCompound {
+			if c.strictControlFlowRefinement {
+				if f.declaredType == c.autoType || f.declaredType == c.autoArrayType {
+					flowType := c.getTypeAtFlowNode(f, flow.Antecedent)
+					t := c.getWidenedNegatedLiteralType(c.getBaseTypeOfLiteralType(flowType.t))
+					return c.newFlowType(t, flowType.incomplete)
+				}
+				if c.maybeTypeOfKind(f.declaredType, TypeFlagsNullable) {
+					flowType := c.getTypeAtFlowNode(f, flow.Antecedent)
+					t := c.filterType(f.declaredType, func(t *Type) bool {
+						return t.flags&TypeFlagsNullable == 0 ||
+							c.hasTypeFacts(flowType.t, core.IfElse(t.flags&TypeFlagsUndefined != 0, TypeFactsEQUndefined, TypeFactsEQNull))
+					})
+					return c.newFlowType(t, flowType.incomplete)
+				}
+				return FlowType{t: f.declaredType}
+			}
 			flowType := c.getTypeAtFlowNode(f, flow.Antecedent)
 			return c.newFlowType(c.getTypeForCompoundAssignment(flowType.t), flowType.incomplete)
 		}
@@ -650,7 +666,7 @@ func (c *Checker) narrowTypeByEquality(t *Type, operator ast.Kind, value *ast.No
 		filtered := c.filterType(t, func(t *Type) bool {
 			return !(c.isUnitLikeType(t) && c.areTypesComparable(t, valueType))
 		})
-		// In the false branch of a strict literal comparison, introduce a fresh negation so that a base
+		// In the false branch of a strict literal comparison, introduce a negation so that a base
 		// type that overlaps the compared value records the exclusion. For example, the else branch of
 		// 'n === 0' where 'n: number' produces 'number & not 0'. The negation reduces away for
 		// constituents already disjoint from the value (e.g. 'string & not 0' -> 'string'). We restrict
@@ -762,9 +778,12 @@ func (c *Checker) narrowTypeByTypeName(t *Type, typeName string) *Type {
 
 func (c *Checker) narrowTypeByTypeFacts(t *Type, impliedType *Type, facts TypeFacts) *Type {
 	return c.mapType(t, func(t *Type) *Type {
-		if t.flags&TypeFlagsIntersection != 0 && containsFreshNegatedType(t) {
+		if t.flags&TypeFlagsIntersection != 0 && c.containsNegatedTypeForFlowNarrowing(t) {
 			return c.getIntersectionType(append(core.Map(t.Types(), func(t *Type) *Type {
-				if isFreshNegatedType(t) {
+				if c.strictControlFlowRefinement && isNegatedType(t) {
+					return t
+				}
+				if !c.strictControlFlowRefinement && isFreshNegatedType(t) {
 					if c.typesAreInDisjointDomainsIncludingObjects(impliedType, t.AsNegatedType().baseType) {
 						return c.unknownType
 					}
@@ -959,6 +978,9 @@ func (c *Checker) getNarrowedType(t *Type, candidate *Type, assumeTrue bool, che
 func (c *Checker) introduceNegationIntoNarrowedType(t *Type, candidate *Type) *Type {
 	if t.flags&TypeFlagsNever != 0 || candidate.flags&TypeFlagsNever != 0 {
 		return t
+	}
+	if c.strictControlFlowRefinement {
+		return c.getIntersectionType([]*Type{t, c.getNegatedType(candidate)})
 	}
 	return c.getIntersectionType([]*Type{t, c.getFreshNegatedType(candidate)})
 }
@@ -2043,7 +2065,7 @@ func (c *Checker) replacePrimitivesWithLiterals(typeWithPrimitives *Type, typeWi
 		c.maybeTypeOfKind(typeWithLiterals, TypeFlagsStringLiteral|TypeFlagsTemplateLiteral|TypeFlagsStringMapping|TypeFlagsNumberLiteral|TypeFlagsBigIntLiteral) {
 		return c.mapType(typeWithPrimitives, func(t *Type) *Type {
 			switch {
-			case t.flags&TypeFlagsIntersection != 0 && containsFreshNegatedType(t):
+			case t.flags&TypeFlagsIntersection != 0 && c.containsNegatedTypeForFlowNarrowing(t):
 				result := c.getIntersectionType(core.Map(t.Types(), func(t *Type) *Type {
 					return c.replacePrimitivesWithLiterals(t, typeWithLiterals)
 				}))

@@ -1,4 +1,5 @@
 // @strict: true
+// @strictControlFlowRefinement: false
 // @declaration: true
 
 interface BaseNode {

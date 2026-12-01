@@ -2159,6 +2159,7 @@ export interface RawCompilerOptions {
     strict?: boolean | undefined;
     strictBindCallApply?: boolean | undefined;
     strictBuiltinIteratorReturn?: boolean | undefined;
+    strictControlFlowRefinement?: boolean | undefined;
     strictFunctionTypes?: boolean | undefined;
     strictNullChecks?: boolean | undefined;
     strictPropertyInitialization?: boolean | undefined;
