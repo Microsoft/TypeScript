@@ -135,6 +135,9 @@ type classFieldsTransformer struct {
 
 	// Pre-bound callbacks to avoid repeated closure allocation.
 	isAnonymousClassNeedingAssignedName func(*anonymousFunctionDefinition) bool
+
+	// Lowers optional chains containing transformed private names.
+	optionalChains optionalChainLowering
 }
 
 func newClassFieldsTransformer(opts *transformers.TransformOptions) *transformers.Transformer {
@@ -188,6 +191,7 @@ func newClassFieldsTransformer(opts *transformers.TransformOptions) *transformer
 	tx.objectAssignmentElementVisitor = tx.EmitContext().NewNodeVisitor(tx.visitObjectAssignmentElement)
 	tx.substitutionVisitor = tx.EmitContext().NewNodeVisitor(tx.visitForSubstitution)
 	tx.isAnonymousClassNeedingAssignedName = tx.isAnonymousClassNeedingAssignedNameWorker
+	tx.optionalChains = optionalChainLowering{tx: &tx.Transformer, privateNames: tx}
 
 	return result
 }
@@ -1066,8 +1070,7 @@ func (tx *classFieldsTransformer) createPrivateIdentifierAccessHelper(info *priv
 func (tx *classFieldsTransformer) visitPropertyAccessExpression(node *ast.PropertyAccessExpression) *ast.Node {
 	if tx.isOptionalChainWithTransformedPrivateName(node.AsNode()) {
 		// a?.#x, a?.#x.y, a?.b.#x
-		result, _ := tx.transformOptionalChain(node.AsNode(), false /*captureThisArg*/, false /*isDelete*/)
-		return result
+		return tx.optionalChains.visitOptionalExpression(node.AsNode(), false /*captureThisArg*/, false /*isDelete*/)
 	}
 	if ast.IsPrivateIdentifier(node.Name()) {
 		info := tx.accessPrivateIdentifier(node.Name())
@@ -1123,8 +1126,7 @@ func (tx *classFieldsTransformer) visitPropertyAccessExpressionForSubstitution(n
 func (tx *classFieldsTransformer) visitElementAccessExpression(node *ast.ElementAccessExpression) *ast.Node {
 	if tx.isOptionalChainWithTransformedPrivateName(node.AsNode()) {
 		// a?.#x[y]
-		result, _ := tx.transformOptionalChain(node.AsNode(), false /*captureThisArg*/, false /*isDelete*/)
-		return result
+		return tx.optionalChains.visitOptionalExpression(node.AsNode(), false /*captureThisArg*/, false /*isDelete*/)
 	}
 	if tx.shouldTransformSuperInStaticInitializers && tx.currentClassElement != nil &&
 		ast.IsSuperProperty(node.AsNode()) &&
@@ -1295,15 +1297,13 @@ func (tx *classFieldsTransformer) createCopiableReceiverExpr(receiver *ast.Expre
 func (tx *classFieldsTransformer) visitCallExpression(node *ast.CallExpression) *ast.Node {
 	if tx.isOptionalChainWithTransformedPrivateName(node.AsNode()) {
 		// a?.#m(), a?.#x.m(), a?.b.#m()
-		result, _ := tx.transformOptionalChain(node.AsNode(), false /*captureThisArg*/, false /*isDelete*/)
-		return result
+		return tx.optionalChains.visitOptionalExpression(node.AsNode(), false /*captureThisArg*/, false /*isDelete*/)
+	}
+	if tx.isParenthesizedOptionalChainWithTransformedPrivateName(node.Expression) {
+		// a?.#m?.(), (a?.#m)(), (a?.#x.m)()
+		return tx.optionalChains.visitCallOfOptionalChain(node)
 	}
 	expression := ast.SkipOuterExpressions(node.Expression, ast.OEKAll)
-	if (ast.IsPropertyAccessExpression(expression) || ast.IsElementAccessExpression(expression)) &&
-		tx.isOptionalChainWithTransformedPrivateName(expression) {
-		// a?.#m?.(), (a?.#m)(), (a?.#x.m)()
-		return tx.visitCallOfOptionalChain(node, expression)
-	}
 	if ast.IsPropertyAccessExpression(expression) && ast.IsPrivateIdentifier(expression.AsPropertyAccessExpression().Name()) &&
 		tx.accessPrivateIdentifier(expression.AsPropertyAccessExpression().Name()) != nil {
 		// obj.#x()
@@ -1359,21 +1359,19 @@ func (tx *classFieldsTransformer) visitCallExpression(node *ast.CallExpression) 
 }
 
 func (tx *classFieldsTransformer) visitTaggedTemplateExpression(node *ast.TaggedTemplateExpression) *ast.Node {
-	tag := ast.SkipOuterExpressions(node.Tag, ast.OEKAll)
-	if (ast.IsPropertyAccessExpression(tag) || ast.IsElementAccessExpression(tag)) &&
-		tx.isOptionalChainWithTransformedPrivateName(tag) {
+	if tx.isParenthesizedOptionalChainWithTransformedPrivateName(node.Tag) {
 		// Bind the `this` correctly for tagged template literals when the tag is an optional chain, e.g. (a?.#m)``
-		target, thisArg := tx.transformOptionalChain(tag, true /*captureThisArg*/, false /*isDelete*/)
-		target = tx.Factory().RestoreOuterExpressions(node.Tag, target, ast.OEKAll)
+		target := tx.optionalChains.visitNonOptionalExpression(node.Tag, true /*captureThisArg*/, false /*isDelete*/).AsSyntheticReferenceExpression()
 		return tx.Factory().UpdateTaggedTemplateExpression(
 			node,
-			tx.Factory().NewFunctionBindCall(target, tx.cloneThisArg(thisArg), nil),
+			tx.Factory().NewFunctionBindCall(target.Expression, tx.optionalChains.cloneThisArg(target.ThisArg), nil),
 			nil, /*questionDotToken*/
 			nil, /*typeArguments*/
 			tx.Visitor().VisitNode(node.Template),
 			node.Flags,
 		)
 	}
+	tag := ast.SkipOuterExpressions(node.Tag, ast.OEKAll)
 	if ast.IsPropertyAccessExpression(tag) && ast.IsPrivateIdentifier(tag.AsPropertyAccessExpression().Name()) &&
 		tx.accessPrivateIdentifier(tag.AsPropertyAccessExpression().Name()) != nil {
 		// Bind the `this` correctly for tagged template literals when the tag is a private identifier property access.
@@ -1432,7 +1430,7 @@ func (tx *classFieldsTransformer) isOptionalChainWithTransformedPrivateName(node
 		if !isFlattenableOptionalChainLink(node) {
 			return false
 		}
-		if ast.IsPropertyAccessExpression(node) && ast.IsPrivateIdentifier(node.Name()) && tx.accessPrivateIdentifier(node.Name()) != nil {
+		if tx.optionalChains.getTransformedPrivateName(node) != nil {
 			found = true
 		}
 		if node.QuestionDotToken() != nil {
@@ -1442,201 +1440,18 @@ func (tx *classFieldsTransformer) isOptionalChainWithTransformedPrivateName(node
 	}
 }
 
-// isFlattenableOptionalChain reports whether `node` is the end of an optional chain that only
-// consists of property accesses, element accesses, and calls.
-func isFlattenableOptionalChain(node *ast.Node) bool {
-	for {
-		if !isFlattenableOptionalChainLink(node) {
-			return false
-		}
-		if node.QuestionDotToken() != nil {
-			return true
-		}
-		node = ast.SkipPartiallyEmittedExpressions(node.Expression())
-	}
-}
-
-// isFlattenableOptionalChainLink reports whether `node` is a property access, element access, or call
-// in an optional chain. Other links, e.g. a tagged template, are not permitted in an optional chain.
-func isFlattenableOptionalChainLink(node *ast.Node) bool {
-	return node.Flags&ast.NodeFlagsOptionalChain != 0 &&
-		(ast.IsPropertyAccessExpression(node) || ast.IsElementAccessExpression(node) || ast.IsCallExpression(node))
-}
-
-// transformOptionalChain lowers an optional chain containing transformed private names into a conditional
-// expression, similar to the ES2020 optional chain transform. For example:
-//
-//	a?.b.#c       ->  a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a.b, _C_c, "f")
-//	a?.#m()       ->  a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _C_instances, "m", _C_m).call(a)
-//	delete a?.#p.x -> a === null || a === void 0 ? true : delete __classPrivateFieldGet(a, _C_p, "f").x
-//
-// When `captureThisArg` is true, the `this` argument to use when calling the result is also returned.
-func (tx *classFieldsTransformer) transformOptionalChain(node *ast.Node, captureThisArg bool, isDelete bool) (result *ast.Expression, thisArg *ast.Expression) {
-	r := flattenChain(node)
-	expression := r.expression
-	chain := r.chain
-	left, leftThisArg := tx.visitOptionalChainBase(ast.SkipPartiallyEmittedExpressions(expression), isCallChain(chain[0]))
-	capturedLeft := left
-	leftExpression := tx.Factory().RestoreOuterExpressions(expression, capturedLeft, ast.OEKPartiallyEmittedExpressions)
-	if !transformers.IsSimpleCopiableExpression(capturedLeft) {
-		capturedLeft = tx.Factory().NewTempVariable()
-		tx.EmitContext().AddVariableDeclaration(capturedLeft)
-		leftExpression = tx.Factory().NewAssignmentExpression(capturedLeft, leftExpression)
-	}
-	rightExpression := capturedLeft
-	// The `this` argument for the next link in the chain, if it is a call.
-	callThisArg := leftThisArg
-
-	for i, segment := range chain {
-		var nextCallThisArg *ast.Expression
-		switch segment.Kind {
-		case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
-			isLast := i == len(chain)-1
-			var info *privateIdentifierInfo
-			if ast.IsPropertyAccessExpression(segment) && ast.IsPrivateIdentifier(segment.Name()) {
-				info = tx.accessPrivateIdentifier(segment.Name())
-			}
-			if isLast && captureThisArg {
-				rightExpression, thisArg = tx.captureReceiver(rightExpression)
-			} else if info != nil && !isLast && ast.IsCallExpression(chain[i+1]) {
-				// A private name access is replaced with a helper call, which does not preserve the `this`
-				// argument for a subsequent call, so we must capture the receiver for that call.
-				rightExpression, nextCallThisArg = tx.captureReceiver(rightExpression)
-			}
-			rightExpression = tx.createOptionalChainMemberAccess(segment, rightExpression, info)
-		case ast.KindCallExpression:
-			args := tx.Visitor().VisitNodes(segment.ArgumentList()).Nodes
-			if callThisArg != nil {
-				rightExpression = tx.Factory().NewFunctionCallCall(rightExpression, tx.cloneThisArg(callThisArg), args)
-			} else {
-				rightExpression = tx.Factory().NewCallExpression(rightExpression, nil, nil, tx.Factory().NewNodeList(args), ast.NodeFlagsNone)
-			}
-		}
-		callThisArg = nextCallThisArg
-		tx.EmitContext().SetOriginal(rightExpression, segment)
-	}
-
-	whenNull := tx.Factory().NewVoidZeroExpression()
-	if isDelete {
-		whenNull = tx.Factory().NewTrueExpression()
-		rightExpression = tx.Factory().NewDeleteExpression(rightExpression)
-	}
-	result = tx.Factory().NewConditionalExpression(
-		createNotNullCondition(tx.EmitContext(), leftExpression, capturedLeft, true /*invert*/),
-		tx.Factory().NewToken(ast.KindQuestionToken),
-		whenNull,
-		tx.Factory().NewToken(ast.KindColonToken),
-		rightExpression,
-	)
-	result.Loc = node.Loc
-	tx.EmitContext().SetOriginal(result, node)
-	return result, thisArg
-}
-
-// visitOptionalChainBase visits the expression at the start of an optional chain. When `captureThisArg`
-// is true, the `this` argument to use when calling the result is also returned, if there is one.
-func (tx *classFieldsTransformer) visitOptionalChainBase(node *ast.Expression, captureThisArg bool) (result *ast.Expression, thisArg *ast.Expression) {
-	if captureThisArg {
-		switch node.Kind {
-		case ast.KindParenthesizedExpression:
-			// `(a.b)?.()` calls `a.b` with `a` as the `this` argument.
-			result, thisArg = tx.visitOptionalChainBase(node.Expression(), captureThisArg)
-			return tx.Factory().UpdateParenthesizedExpression(node.AsParenthesizedExpression(), result), thisArg
-		case ast.KindPartiallyEmittedExpression:
-			result, thisArg = tx.visitOptionalChainBase(node.Expression(), captureThisArg)
-			return tx.Factory().UpdatePartiallyEmittedExpression(node.AsPartiallyEmittedExpression(), result), thisArg
-		case ast.KindPropertyAccessExpression, ast.KindElementAccessExpression:
-			if node.Flags&ast.NodeFlagsOptionalChain != 0 {
-				if isFlattenableOptionalChain(node) {
-					return tx.transformOptionalChain(node, captureThisArg, false /*isDelete*/)
-				}
-			} else if ast.IsSuperProperty(node) {
-				return tx.Visitor().VisitNode(node), tx.Visitor().VisitNode(tx.Factory().NewThisExpression())
-			} else {
-				var info *privateIdentifierInfo
-				if ast.IsPropertyAccessExpression(node) && ast.IsPrivateIdentifier(node.Name()) {
-					info = tx.accessPrivateIdentifier(node.Name())
-				}
-				result, thisArg = tx.captureReceiver(tx.Visitor().VisitNode(node.Expression()))
-				result = tx.createOptionalChainMemberAccess(node, result, info)
-				tx.EmitContext().SetOriginal(result, node)
-				result.Loc = node.Loc
-				return result, thisArg
-			}
-		}
-	}
-	return tx.Visitor().VisitNode(node), nil
-}
-
-// captureReceiver captures `receiver` in a temporary variable if it is not simple to copy, returning the
-// expression to use in place of the receiver and the expression to use when referring to it again.
-func (tx *classFieldsTransformer) captureReceiver(receiver *ast.Expression) (expression *ast.Expression, captured *ast.Expression) {
-	if transformers.IsSimpleCopiableExpression(receiver) {
-		return receiver, receiver
-	}
-	captured = tx.Factory().NewTempVariable()
-	tx.EmitContext().AddVariableDeclaration(captured)
-	return tx.Factory().NewAssignmentExpression(captured, receiver), captured
-}
-
-func (tx *classFieldsTransformer) cloneThisArg(thisArg *ast.Expression) *ast.Expression {
-	if tx.EmitContext().HasAutoGenerateInfo(thisArg) {
-		return thisArg
-	}
-	clone := thisArg.Clone(tx.Factory())
-	tx.EmitContext().AddEmitFlags(clone, printer.EFNoComments)
-	return clone
-}
-
-// createOptionalChainMemberAccess creates a non-optional property or element access of `receiver` for a
-// link of an optional chain, where `info` is the transformed private name being accessed, if any.
-func (tx *classFieldsTransformer) createOptionalChainMemberAccess(node *ast.Node, receiver *ast.Expression, info *privateIdentifierInfo) *ast.Expression {
-	if info != nil {
-		return tx.createPrivateIdentifierAccessHelper(info, receiver)
-	}
-	if ast.IsElementAccessExpression(node) {
-		return tx.Factory().NewElementAccessExpression(receiver, nil, tx.Visitor().VisitNode(node.AsElementAccessExpression().ArgumentExpression), ast.NodeFlagsNone)
-	}
-	name := node.Name()
-	if ast.IsPrivateIdentifier(name) {
-		// Untransformed or undeclared private name.
-		name = tx.Visitor().VisitNode(name)
-	}
-	// Identifier names are not visited, to prevent them from being substituted with class aliases.
-	return tx.Factory().NewPropertyAccessExpression(receiver, nil, name, ast.NodeFlagsNone)
-}
-
-// visitCallOfOptionalChain visits a call of an optional chain containing transformed private names that is
-// not a part of that chain, e.g. `a?.#m?.()` or `(a?.#m)()`, preserving the `this` argument of the call.
-func (tx *classFieldsTransformer) visitCallOfOptionalChain(node *ast.CallExpression, callee *ast.Expression) *ast.Node {
-	target, thisArg := tx.transformOptionalChain(callee, true /*captureThisArg*/, false /*isDelete*/)
-	target = tx.Factory().RestoreOuterExpressions(node.Expression, target, ast.OEKAll)
-	args := tx.Visitor().VisitNodes(node.Arguments).Nodes
-	var result *ast.Node
-	if node.QuestionDotToken != nil {
-		// `a?.#m?.()` -> `(a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, ...))?.call(a)`
-		result = tx.Factory().NewCallExpression(
-			tx.Factory().NewPropertyAccessExpression(target, node.QuestionDotToken, tx.Factory().NewIdentifier("call"), ast.NodeFlagsOptionalChain),
-			nil, /*questionDotToken*/
-			nil, /*typeArguments*/
-			tx.Factory().NewNodeList(append([]*ast.Node{tx.cloneThisArg(thisArg)}, args...)),
-			ast.NodeFlagsOptionalChain,
-		)
-	} else {
-		// `(a?.#m)()` -> `(a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, ...)).call(a)`
-		result = tx.Factory().NewFunctionCallCall(target, tx.cloneThisArg(thisArg), args)
-	}
-	tx.EmitContext().SetOriginal(result, node.AsNode())
-	result.Loc = node.Loc
-	return result
+// isParenthesizedOptionalChainWithTransformedPrivateName reports whether `node`, skipping parentheses, is a
+// property or element access ending an optional chain that contains a transformed private name, e.g. the
+// callee of `a?.#m?.()` or `(a?.#m)()`, or the operand of `delete a?.#p.x`.
+func (tx *classFieldsTransformer) isParenthesizedOptionalChainWithTransformedPrivateName(node *ast.Node) bool {
+	node = ast.SkipOuterExpressions(node, ast.OEKParentheses|ast.OEKPartiallyEmittedExpressions)
+	return (ast.IsPropertyAccessExpression(node) || ast.IsElementAccessExpression(node)) && tx.isOptionalChainWithTransformedPrivateName(node)
 }
 
 func (tx *classFieldsTransformer) visitDeleteExpression(node *ast.DeleteExpression) *ast.Node {
-	operand := ast.SkipOuterExpressions(node.Expression, ast.OEKParentheses|ast.OEKPartiallyEmittedExpressions)
-	if (ast.IsPropertyAccessExpression(operand) || ast.IsElementAccessExpression(operand)) && tx.isOptionalChainWithTransformedPrivateName(operand) {
+	if tx.isParenthesizedOptionalChainWithTransformedPrivateName(node.Expression) {
 		// `delete a?.#p.x` must not delete anything when `a` is nullish.
-		result, _ := tx.transformOptionalChain(operand, false /*captureThisArg*/, true /*isDelete*/)
-		return tx.Factory().RestoreOuterExpressions(node.Expression, result, ast.OEKParentheses|ast.OEKPartiallyEmittedExpressions)
+		return tx.optionalChains.visitNonOptionalExpression(node.Expression, false /*captureThisArg*/, true /*isDelete*/)
 	}
 	return tx.Visitor().VisitEachChild(node.AsNode())
 }
