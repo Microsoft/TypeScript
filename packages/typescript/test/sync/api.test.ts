@@ -134,6 +134,7 @@ import {
     type InterfaceType,
     type IntrinsicType,
     isErrorType,
+    isUniqueESSymbolType,
     JsxEmit,
     type LiteralType,
     type MappedType,
@@ -164,6 +165,7 @@ import {
     TypePredicateKind,
     type TypeReference,
     type UnionOrIntersectionType,
+    type UniqueESSymbolType,
     type UserPreferences,
 } from "@typescript/typescript/sync";
 import assert from "node:assert";
@@ -4923,6 +4925,104 @@ export const tuple: readonly [number, string?, ...boolean[]] = [1];
         assert.equal(type.isIntersectionType(), false);
     });
 
+    test("UnionType.getOrigin() preserves named unions without fabricating origins", () => {
+        const source = `
+export type Size = "small" | "medium" | "large";
+export declare const orNull: Size | null;
+export declare const plain: string | number;
+`;
+        using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true } }),
+            "/index.ts": source,
+        });
+        const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const project = snapshot.getConfiguredProject("/tsconfig.json")!;
+        const sizeSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("Size"));
+        assert.ok(sizeSymbol);
+        const size = project.checker.getDeclaredTypeOfSymbol(sizeSymbol);
+        const symbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("orNull"));
+        assert.ok(symbol);
+        const type = project.checker.getTypeOfSymbol(symbol);
+        assert.ok(type.isUnionType());
+        const members = type.getTypes();
+        assert.equal(members.length, 4);
+        assert.ok(members.every(member => member.isStringLiteralType() || member.flags === TypeFlags.Null));
+
+        const origin = type.getOrigin();
+        assert.ok(origin?.isUnionType());
+        assert.notStrictEqual(origin, type);
+        assert.strictEqual(type.getOrigin(), origin);
+        const originalMembers = origin.getTypes();
+        assert.equal(originalMembers.length, 2);
+        assert.ok(originalMembers.includes(size));
+        assert.ok(originalMembers.some(member => member.flags === TypeFlags.Null));
+        assert.strictEqual(size.getAliasSymbol(), sizeSymbol);
+        assert.ok(size.isUnionType());
+        assert.equal(size.getOrigin(), undefined);
+        assert.equal(origin.getOrigin(), undefined);
+
+        const plainSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("plain"));
+        assert.ok(plainSymbol);
+        const plain = project.checker.getTypeOfSymbol(plainSymbol);
+        assert.ok(plain.isUnionType());
+        assert.equal(plain.getOrigin(), undefined);
+    });
+
+    test("UniqueESSymbolType exposes escaped names and supports narrowing guards", () => {
+        const source = `
+export declare const __key: unique symbol;
+export declare const other: unique symbol;
+export interface Keyed { [__key]: number; [other]: string; }
+export declare const either: typeof __key | typeof other;
+declare class Holder { static readonly [__key]: unique symbol; }
+export declare const nested: typeof Holder[typeof __key];
+`;
+        using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, target: "esnext" } }),
+            "/index.ts": source,
+        });
+        const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const project = snapshot.getConfiguredProject("/tsconfig.json")!;
+        const keySymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("__key"));
+        const otherSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("other"));
+        const keyedSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("Keyed"));
+        const eitherSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("either"));
+        assert.ok(keySymbol && otherSymbol && keyedSymbol && eitherSymbol);
+        const key = project.checker.getTypeOfSymbol(keySymbol);
+        const other = project.checker.getTypeOfSymbol(otherSymbol);
+        assert.ok(key.isUniqueESSymbolType());
+        assert.ok(isUniqueESSymbolType(other));
+        const narrowedKey: UniqueESSymbolType = key;
+        const narrowedOther: UniqueESSymbolType = other;
+        const escapedName: __String = narrowedKey.escapedName;
+        assert.match(escapedName, /^__@__key@\d+$/);
+        assert.match(narrowedOther.escapedName, /^__@other@\d+$/);
+        assert.notEqual(escapedName, narrowedOther.escapedName);
+        assert.strictEqual(key.getSymbol(), keySymbol);
+        assert.equal(key.isLiteralType(), false);
+        const keyed = project.checker.getDeclaredTypeOfSymbol(keyedSymbol);
+        const properties = keyed.getProperties();
+        assert.deepEqual(properties.map(property => property.escapedName).sort(), [escapedName, other.escapedName].sort());
+
+        const nestedSymbol = project.checker.getSymbolAtPosition("/index.ts", source.indexOf("nested"));
+        assert.ok(nestedSymbol);
+        const nested = project.checker.getTypeOfSymbol(nestedSymbol);
+        assert.ok(nested.isUniqueESSymbolType());
+        assert.match(nested.escapedName, /^__@__@__key@\d+@\d+$/);
+        assert.ok(nested.escapedName.includes(escapedName));
+
+        const negatives = [
+            project.checker.getESSymbolType(),
+            project.checker.getStringLiteralType("key"),
+            keyed,
+            project.checker.getTypeOfSymbol(eitherSymbol),
+        ];
+        for (const type of negatives) {
+            assert.equal(type.isUniqueESSymbolType(), false);
+            assert.equal(isUniqueESSymbolType(type), false);
+        }
+    });
+
     test("UnionOrIntersectionType.getTypes() returns intersection members", () => {
         const { type, api: disposableAPI } = getTypeAtName(spawnAPI(typeFiles), "intersection:");
         using _api = disposableAPI;
@@ -5010,6 +5110,40 @@ export const tuple: readonly [number, string?, ...boolean[]] = [1];
         assert.ok(checkType);
         const extendsType = cond.getExtendsType();
         assert.ok(extendsType);
+    });
+
+    test("ConditionalType.getRoot() exposes the original definition", context => {
+        const source = `
+            type Unwrap<T> = T extends { value: infer U } ? U : never;
+            type Deferred<X> = Unwrap<X>;
+        `;
+        using api = spawnAPI({ ...typeFiles, "/src/types.ts": source });
+        const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const project = (snapshot.getConfiguredProject("/tsconfig.json"))!;
+        const checker = project.checker;
+        const type = checker.getTypeAtPosition("/src/types.ts", source.indexOf("Unwrap"));
+        assert.ok(type?.isConditionalType());
+        const root = type.getRoot();
+        assert.equal((root.node.resolve())?.kind, SyntaxKind.ConditionalType);
+        assert.equal(root.isDistributive, true);
+        assert.equal(root.checkType, type.getCheckType());
+        assert.equal(root.extendsType, type.getExtendsType());
+        assert.equal(root.inferTypeParameters.length, 1);
+        assert.ok(root.inferTypeParameters[0].isTypeParameter());
+        assert.equal(root.outerTypeParameters.length, 1);
+        assert.ok(root.outerTypeParameters[0].isTypeParameter());
+        assert.ok(root.alias);
+        assert.equal(root.alias.symbol, type.getAliasSymbol());
+        assert.equal(root.alias.typeArguments[0], (type.getAliasTypeArguments())[0]);
+
+        const deferred = checker.getTypeAtPosition("/src/types.ts", source.indexOf("Deferred"));
+        assert.ok(deferred?.isConditionalType());
+        assert.notEqual(deferred, type);
+        // @ts-ignore -- Internal client requests are exercised by source tests.
+        const client = api.client;
+        const request = context.mock.method(client, "apiRequest");
+        assert.equal(deferred.getRoot(), root);
+        assert.equal(request.mock.callCount(), 0);
     });
 
     test("ConditionalType.getTrueType() and getFalseType()", () => {
