@@ -17,6 +17,8 @@ import type { ObjectFlags } from "../../../enums/objectFlags.js";
 import type { TypeFlags } from "../../../enums/typeFlags.js";
 import type { TypePredicateKind } from "../../../enums/typePredicateKind.js";
 import type {
+    __String,
+    ConditionalTypeNode,
     IndexSignatureDeclaration,
     NamedTupleMember,
     ParameterDeclaration,
@@ -177,6 +179,8 @@ export interface Type {
     isBigIntLiteralType(): this is BigIntLiteralType;
     /** Whether this type is a boolean literal type */
     isBooleanLiteralType(): this is BooleanLiteralType;
+    /** Whether this type is a unique symbol type */
+    isUniqueESSymbolType(): this is UniqueESSymbolType;
     /** Whether this type is a type reference */
     isTypeReference(): this is TypeReference;
     /** Whether this type is a tuple type reference */
@@ -245,6 +249,12 @@ export interface BigIntLiteralType extends LiteralType {
 export interface BooleanLiteralType extends LiteralType {
     /** The boolean value of the literal */
     readonly value: boolean;
+}
+
+/** Unique symbol types (TypeFlags.UniqueESSymbol) */
+export interface UniqueESSymbolType extends Type {
+    /** The escaped name used for properties keyed by this unique symbol */
+    readonly escapedName: __String;
 }
 
 /** Object types (TypeFlags.Object) */
@@ -351,6 +361,11 @@ export interface UnionOrIntersectionType extends Type {
 
 /** Union types (TypeFlags.Union) */
 export interface UnionType extends UnionOrIntersectionType {
+    /** Get the denormalized union, intersection, or index type this union originates from, if any */
+    getOrigin: {
+        (): Type | undefined;
+        gen(): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]>;
+    };
 }
 
 /** Intersection types (TypeFlags.Intersection) */
@@ -401,6 +416,11 @@ export interface IndexedAccessType extends Type {
 
 /** Conditional types — T extends U ? X : Y (TypeFlags.Conditional) */
 export interface ConditionalType extends Type {
+    /** Get the root shared by this conditional type and its instantiations. */
+    getRoot: {
+        (): ConditionalTypeRoot;
+        gen(): Generator<ProtocolRequest, ConditionalTypeRoot, ProtocolResponse["result"]>;
+    };
     /** Get the check type T in `T extends U ? X : Y` */
     getCheckType: {
         (): Type;
@@ -421,6 +441,23 @@ export interface ConditionalType extends Type {
         (): Type;
         gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
     };
+}
+
+/** The original, uninstantiated definition of a conditional type. */
+export interface ConditionalTypeRoot {
+    readonly node: NodeHandle<ConditionalTypeNode>;
+    readonly checkType: Type;
+    readonly extendsType: Type;
+    readonly isDistributive: boolean;
+    readonly inferTypeParameters: readonly TypeParameter[];
+    readonly outerTypeParameters: readonly TypeParameter[];
+    readonly alias: TypeAlias | undefined;
+}
+
+/** A type's alias symbol and the type arguments supplied to it. */
+export interface TypeAlias {
+    readonly symbol: Symbol;
+    readonly typeArguments: readonly Type[];
 }
 
 /** Substitution types (TypeFlags.Substitution) */
@@ -555,11 +592,7 @@ export interface CompletionInfo {
     readonly entries: readonly CompletionEntry[];
 }
 
-export interface FormatDiagnosticsHost {
-    getCurrentDirectory(): string;
-    getCanonicalFileName(fileName: string): string;
-    getNewLine(): string;
-}
+export type { FormatDiagnosticsHost } from "../diagnosticFormatter.ts";
 
 export interface EmitOutputFile {
     readonly text: string;

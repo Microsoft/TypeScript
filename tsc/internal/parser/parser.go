@@ -3108,7 +3108,11 @@ func (p *Parser) newIdentifier(text string) *ast.Node {
 }
 
 func (p *Parser) createMissingIdentifier() *ast.Node {
-	return p.finishNode(p.newIdentifier(""), p.nodePos())
+	return p.createMissingIdentifierAt(p.nodePos())
+}
+
+func (p *Parser) createMissingIdentifierAt(pos int) *ast.Node {
+	return p.finishNodeWithEnd(p.newIdentifier(""), pos, pos)
 }
 
 func (p *Parser) parsePrivateIdentifier() *ast.Node {
@@ -5407,10 +5411,19 @@ func (p *Parser) parseSuperExpression() *ast.Expression {
 		startPos := p.nodePos()
 		typeArguments := p.tryParseTypeArgumentsInExpression()
 		if typeArguments != nil {
-			p.parseErrorAt(startPos, p.nodePos(), diagnostics.X_super_may_not_use_type_arguments)
-			if !p.isTemplateStartOfTaggedTemplate() {
-				expression = p.finishNode(p.factory.NewExpressionWithTypeArguments(expression, typeArguments), pos)
+			if p.isTemplateStartOfTaggedTemplate() {
+				// A template following `super<...>` parses as a tagged template whose tag is a recovered
+				// `super.` property access. End the property access at `super` with a missing identifier
+				// at `startPos`, and place the type arguments on the tagged template so they stay inside
+				// the AST with non-overlapping ranges. Only the missing member access is reported, as for
+				// `super` followed by a template without type arguments.
+				p.parseErrorAtCurrentToken(diagnostics.X_super_must_be_followed_by_an_argument_list_or_member_access)
+				name := p.createMissingIdentifierAt(startPos)
+				access := p.finishNodeWithEnd(p.factory.NewPropertyAccessExpression(expression, nil /*questionDotToken*/, name, ast.NodeFlagsNone), pos, startPos)
+				return p.parseTaggedTemplateRest(pos, access, nil /*questionDotToken*/, typeArguments)
 			}
+			p.parseErrorAt(startPos, p.nodePos(), diagnostics.X_super_may_not_use_type_arguments)
+			expression = p.finishNode(p.factory.NewExpressionWithTypeArguments(expression, typeArguments), pos)
 		}
 	}
 	if p.token == ast.KindOpenParenToken || p.token == ast.KindDotToken || p.token == ast.KindOpenBracketToken {
