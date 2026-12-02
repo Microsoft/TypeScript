@@ -9671,20 +9671,29 @@ export const obj = { m: 1, s: "hi", b: true };
     });
 
     test("symbolToTypeParameterDeclarations preserves constraints and defaults", () => {
-        const source = `interface Box<T extends string = "default", U = T> {} interface Plain {}`;
+        const source = `
+            interface Box<T extends string = "default", U = T> {}
+            type Alias<T extends string = "default", U = T> = { value: T; other: U };
+            interface Plain {}
+            type PlainAlias = string;
+        `;
         using api = spawnAPI({ "/tsconfig.json": "{}", "/main.ts": source });
         const snapshot = api.createSnapshot({ openProjects: ["/tsconfig.json"] });
         const project = snapshot.getConfiguredProject("/tsconfig.json")!;
-        const symbol = project.checker.getSymbolAtPosition("/main.ts", source.indexOf("Box"));
-        assert.ok(symbol);
-        const declarations = project.checker.symbolToTypeParameterDeclarations(symbol);
-        assert.ok(declarations);
-        assert.equal(declarations.length, 2);
-        assert.equal(api.printer.printNode(declarations[0]), `T extends string = "default"`);
-        assert.equal(api.printer.printNode(declarations[1]), "U = T");
-        const plain = project.checker.getSymbolAtPosition("/main.ts", source.indexOf("Plain"));
-        assert.ok(plain);
-        assert.equal(project.checker.symbolToTypeParameterDeclarations(plain), undefined);
+        for (const name of ["Box", "Alias"]) {
+            const symbol = project.checker.getSymbolAtPosition("/main.ts", source.indexOf(name));
+            assert.ok(symbol);
+            const declarations = project.checker.symbolToTypeParameterDeclarations(symbol);
+            assert.ok(declarations, name);
+            assert.equal(declarations.length, 2);
+            assert.equal(api.printer.printNode(declarations[0]), `T extends string = "default"`);
+            assert.equal(api.printer.printNode(declarations[1]), "U = T");
+        }
+        for (const name of ["Plain", "PlainAlias"]) {
+            const plain = project.checker.getSymbolAtPosition("/main.ts", source.indexOf(name));
+            assert.ok(plain);
+            assert.equal(project.checker.symbolToTypeParameterDeclarations(plain), undefined);
+        }
     });
 
     test("typeParameterToDeclaration preserves constraints and defaults", () => {
