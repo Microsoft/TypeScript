@@ -20,7 +20,10 @@ import type {
     CompilerOptions,
     PluginImport,
 } from "./compilerOptions.generated.ts";
-import type { UserPreferences } from "./userPreferences.generated.ts";
+import type {
+    FormatCodeSettings,
+    UserPreferences,
+} from "./userPreferences.generated.ts";
 
 export { CaseSensitivity } from "../../enums/caseSensitivity.js";
 export { JsxEmit } from "../../enums/jsxEmit.js";
@@ -35,7 +38,7 @@ export { SymbolOwnerKind } from "../../enums/symbolOwnerKind.js";
 export type { PathKey, RootedDirectoryPath, RootedFilePath, RootedPath } from "../ast/index.ts";
 export type { CompilerOptions, PluginImport } from "./compilerOptions.generated.ts";
 export * from "./compilerOptions.generated.ts";
-export type { UserPreferences } from "./userPreferences.generated.ts";
+export type { FormatCodeSettings, UserPreferences } from "./userPreferences.generated.ts";
 
 export type APIMethod<TParams, TResult> = { params: TParams; result: TResult; };
 
@@ -44,9 +47,10 @@ export interface APIMethodInfo {
     releaseSourceFile: APIMethod<ReleaseSourceFileParams, unknown>;
     retainSourceFile: APIMethod<RetainSourceFileParams, RetainSourceFileResponse>;
     getCachedSourceFile: APIMethod<GetCachedSourceFileParams, SourceFileResponse>;
-    getSymbolOfDeclaration: APIMethod<GetSymbolOfDeclarationParams, SymbolResponse>;
+    getSymbolOfDeclaration: APIMethod<GetSymbolOfDeclarationParams, SymbolResponse | null>;
     batchRequests: APIMethod<BatchRequestsParams, BatchRequestsResponse>;
     initialize: APIMethod<null, InitializeResponse>;
+    getDefaultFormatCodeSettings: APIMethod<null, FormatCodeSettings>;
     createSnapshot: APIMethod<CreateSnapshotParams, CreateSnapshotResponse>;
     updateSnapshot: APIMethod<UpdateSnapshotParams, CreateSnapshotResponse>;
     getCurrentLanguageServerSnapshot: APIMethod<GetCurrentLanguageServerSnapshotParams, CreateSnapshotResponse>;
@@ -59,8 +63,12 @@ export interface APIMethodInfo {
     createModuleResolver: APIMethod<CreateModuleResolverParams, number>;
     releaseModuleResolver: APIMethod<ReleaseModuleResolverParams, unknown>;
     resolveModuleName: APIMethod<ResolveModuleNameParams, ResolveModuleNameResult>;
+    resolveTypeReferenceDirective: APIMethod<ResolveTypeReferenceDirectiveParams, ResolveTypeReferenceDirectiveResult>;
+    getEffectiveTypeRoots: APIMethod<CompilerOptionsParams, RootedDirectoryPath[]>;
+    getTsBuildInfoEmitOutputFilePath: APIMethod<CompilerOptionsParams, RootedFilePath | null>;
     parseCommandLine: APIMethod<ParseCommandLineParams, ConfigFileResponse>;
     readConfigFile: APIMethod<ReadConfigFileParams, ReadConfigFileResponse>;
+    parseConfigFileTextToJson: APIMethod<ParseConfigFileTextToJsonParams, ReadConfigFileResponse>;
     parseJsonConfigFileContent: APIMethod<ParseJsonConfigFileContentParams, ConfigFileResponse>;
     parseConfigFile: APIMethod<ParseConfigFileParams, ConfigFileResponse>;
     createSourceFile: APIMethod<CreateSourceFileParams, SourceFileResponse>;
@@ -108,6 +116,7 @@ export interface APIMethodInfo {
     getTargetOfType: APIMethod<GetTypePropertyParams, TypeResponse>;
     getFreshTypeOfType: APIMethod<GetTypePropertyParams, TypeResponse | null>;
     getRegularTypeOfType: APIMethod<GetTypePropertyParams, TypeResponse | null>;
+    getOriginOfType: APIMethod<GetTypePropertyParams, TypeResponse | null>;
     getTypesOfType: APIMethod<GetTypePropertyParams, TypeResponse[] | null>;
     getTypeParametersOfType: APIMethod<GetTypePropertyParams, TypeResponse[] | null>;
     getOuterTypeParametersOfType: APIMethod<GetTypePropertyParams, TypeResponse[] | null>;
@@ -125,10 +134,16 @@ export interface APIMethodInfo {
     getConstraintTypeOfMappedType: APIMethod<GetTypePropertyParams, TypeResponse>;
     getNameTypeOfMappedType: APIMethod<GetTypePropertyParams, TypeResponse | null>;
     getTemplateTypeOfMappedType: APIMethod<GetTypePropertyParams, TypeResponse>;
+    getRootOfConditionalType: APIMethod<GetTypePropertyParams, ConditionalTypeRootResponse>;
     getTypeParametersOfSignature: APIMethod<GetSignaturePropertyParams, TypeResponse[] | null>;
+    getTypeArgumentsForResolvedSignature: APIMethod<GetSignaturePropertyParams, TypeResponse[]>;
     getParametersOfSignature: APIMethod<GetSignaturePropertyParams, SymbolResponse[] | null>;
     getThisParameterOfSignature: APIMethod<GetSignaturePropertyParams, SymbolResponse | null>;
     getTargetOfSignature: APIMethod<GetSignaturePropertyParams, SignatureResponse | null>;
+    isOptionalParameter: APIMethod<CheckerNodeParams, boolean>;
+    getTypeOfAssignmentPattern: APIMethod<CheckerNodeParams, TypeResponse | null>;
+    isValidPropertyAccess: APIMethod<IsValidPropertyAccessParams, boolean>;
+    getSymbolsOfParameterPropertyDeclaration: APIMethod<CheckerNodeParams, ParameterPropertySymbolsResponse>;
     getContextualType: APIMethod<GetContextualTypeParams, TypeResponse | null>;
     getContextualTypeForArgument: APIMethod<GetContextualTypeForArgumentParams, TypeResponse | null>;
     getAwaitedType: APIMethod<CheckerTypeParams, TypeResponse | null>;
@@ -153,6 +168,15 @@ export interface APIMethodInfo {
     typeToTypeNode: APIMethod<TypeToTypeNodeParams, SourceFileResponse | null>;
     signatureToSignatureDeclaration: APIMethod<SignatureToSignatureDeclarationParams, SourceFileResponse | null>;
     typeToString: APIMethod<TypeToTypeNodeParams, unknown>;
+    symbolToString: APIMethod<SymbolToStringParams, string>;
+    symbolToEntityName: APIMethod<SymbolToNodeParams, SourceFileResponse | null>;
+    symbolToExpression: APIMethod<SymbolToNodeParams, SourceFileResponse | null>;
+    symbolToParameterDeclaration: APIMethod<SymbolToDeclarationParams, SourceFileResponse | null>;
+    symbolToTypeParameterDeclarations: APIMethod<SymbolToDeclarationParams, SourceFileResponse[] | null>;
+    typeParameterToDeclaration: APIMethod<TypeToTypeNodeParams, SourceFileResponse | null>;
+    indexInfoToIndexSignatureDeclaration: APIMethod<IndexInfoToIndexSignatureDeclarationParams, SourceFileResponse | null>;
+    typePredicateToString: APIMethod<TypePredicateToStringParams, string>;
+    signatureToString: APIMethod<SignatureToStringParams, string>;
     isContextSensitive: APIMethod<GetContextualTypeParams, boolean>;
     getReturnTypeOfSignature: APIMethod<GetSignaturePropertyParams, TypeResponse>;
     getRestTypeOfSignature: APIMethod<CheckerSignatureParams, TypeResponse>;
@@ -180,6 +204,7 @@ export interface APIMethodInfo {
     getImmediateAliasedSymbol: APIMethod<CheckerSymbolParams, SymbolResponse | null>;
     getTargetSymbol: APIMethod<CheckerSymbolParams, SymbolResponse>;
     getMergedSymbol: APIMethod<CheckerSymbolParams, SymbolResponse>;
+    getRootSymbols: APIMethod<CheckerSymbolParams, SymbolResponse[]>;
     getSymbolOfNode: APIMethod<CheckerNodeParams, SymbolResponse | null>;
     getSymbolOfDeclarationForChecker: APIMethod<CheckerNodeParams, SymbolResponse | null>;
     getParentOfSymbolForChecker: APIMethod<CheckerSymbolParams, SymbolResponse | null>;
@@ -417,6 +442,25 @@ export interface ResolveModuleNameResult {
     trace?: string[] | undefined;
 }
 
+export interface ResolveTypeReferenceDirectiveParams {
+    snapshot?: number | undefined;
+    inProgressSnapshot?: number | undefined;
+    resolver: number;
+    typeReferenceDirectiveName: string;
+    containingFile: DocumentIdentifier;
+    resolutionMode?: ResolutionMode | undefined;
+}
+
+export interface ResolveTypeReferenceDirectiveResult {
+    resolvedTypeReferenceDirective?: ResolvedTypeReferenceDirective | undefined;
+    /** Trace is provided when compilerOptions.traceResolution is true. */
+    trace?: string[] | undefined;
+}
+
+export interface CompilerOptionsParams {
+    compilerOptions: CompilerOptions;
+}
+
 export interface ParseCommandLineParams {
     commandLine: readonly string[] | null;
 }
@@ -439,6 +483,11 @@ export interface ReadConfigFileParams {
 export interface ReadConfigFileResponse {
     config: unknown;
     error?: DiagnosticResponse | undefined;
+}
+
+export interface ParseConfigFileTextToJsonParams {
+    fileName: string;
+    jsonText: string;
 }
 
 export interface ParseJsonConfigFileContentParams {
@@ -547,6 +596,10 @@ export interface TypeResponse {
      * strings because JSON cannot represent bigint; absent values are omitted.
      */
     value?: unknown | undefined;
+    /** UniqueESSymbolType data */
+    escapedName?: string | undefined;
+    /** UnionType data */
+    origin?: number | undefined;
     /** ObjectType / TypeReference / StringMappingType / IndexType target */
     target?: number | undefined;
     /** InterfaceType type parameters */
@@ -564,6 +617,7 @@ export interface TypeResponse {
     /** ConditionalType data */
     checkType?: number | undefined;
     extendsType?: number | undefined;
+    conditionalRootNode?: string | undefined;
     /** SubstitutionType data */
     baseType?: number | undefined;
     substConstraint?: number | undefined;
@@ -789,11 +843,39 @@ export interface GetTypePropertyParams {
     objectId: number;
 }
 
+export interface ConditionalTypeRootResponse {
+    checkType: TypeResponse;
+    extendsType: TypeResponse;
+    isDistributive: boolean;
+    inferTypeParameters?: TypeResponse[] | undefined;
+    outerTypeParameters?: TypeResponse[] | undefined;
+    alias?: TypeAliasResponse | undefined;
+}
+
 /** GetSignaturePropertyParams is used for all signature sub-property endpoints. */
 export interface GetSignaturePropertyParams {
     snapshot: number;
     project: number;
     objectId: number;
+}
+
+/** CheckerNodeParams are parameters for checker methods that operate on a node location. */
+export interface CheckerNodeParams {
+    snapshot: number;
+    project: number;
+    location: string;
+}
+
+export interface IsValidPropertyAccessParams {
+    snapshot: number;
+    project: number;
+    location: string;
+    propertyName: string;
+}
+
+export interface ParameterPropertySymbolsResponse {
+    parameter: SymbolResponse;
+    property: SymbolResponse;
 }
 
 /** GetContextualTypeParams returns the contextual type for a node. */
@@ -862,13 +944,6 @@ export interface GetIntrinsicTypeParams {
     project: number;
 }
 
-/** CheckerNodeParams are parameters for checker methods that operate on a node location. */
-export interface CheckerNodeParams {
-    snapshot: number;
-    project: number;
-    location: string;
-}
-
 export interface GetPrivateIdentifierPropertyOfTypeParams {
     snapshot: number;
     project: number;
@@ -932,6 +1007,62 @@ export interface SignatureToSignatureDeclarationParams {
     project: number;
     signature: number;
     kind: number;
+    location?: string | undefined;
+    flags?: number | undefined;
+}
+
+export interface SymbolToStringParams {
+    snapshot: number;
+    project: number;
+    symbol: SymbolReference;
+    location?: string | undefined;
+    meaning?: number | undefined;
+    flags?: number | undefined;
+}
+
+export interface SymbolToNodeParams {
+    snapshot: number;
+    project: number;
+    symbol: SymbolReference;
+    meaning: number;
+    location?: string | undefined;
+    flags?: number | undefined;
+}
+
+export interface SymbolToDeclarationParams {
+    snapshot: number;
+    project: number;
+    symbol: SymbolReference;
+    location?: string | undefined;
+    flags?: number | undefined;
+}
+
+export interface IndexInfoToIndexSignatureDeclarationParams {
+    snapshot: number;
+    project: number;
+    keyType: number;
+    valueType: number;
+    isReadonly?: boolean | undefined;
+    declaration?: string | undefined;
+    location?: string | undefined;
+    flags?: number | undefined;
+}
+
+export interface TypePredicateToStringParams {
+    snapshot: number;
+    project: number;
+    kind: number;
+    parameterName?: string | undefined;
+    parameterIndex?: number | undefined;
+    type?: number | undefined;
+    location?: string | undefined;
+    flags?: number | undefined;
+}
+
+export interface SignatureToStringParams {
+    snapshot: number;
+    project: number;
+    signature: number;
     location?: string | undefined;
     flags?: number | undefined;
 }
@@ -1126,6 +1257,11 @@ export interface PrintNodeParams {
     preserveSourceNewlines?: boolean | undefined;
     neverAsciiEscape?: boolean | undefined;
     terminateUnterminatedLiterals?: boolean | undefined;
+    emitNodes?: Record<number, PrintEmitNode | null> | undefined;
+    /** OriginalFiles are the source files containing the nodes referenced by OriginalNodes. */
+    originalFiles?: readonly SourceFileDescriptor[] | undefined;
+    /** OriginalNodes maps encoded node indices to the parsed nodes they were created from. */
+    originalNodes?: Record<number, PrintOriginalNode | null> | undefined;
 }
 
 export interface EmitParams {
@@ -1271,10 +1407,12 @@ export interface BatchRequest {
         | "getDeclarationDiagnostics"
         | "getDeclarationEmit"
         | "getDeclaredTypeOfSymbol"
+        | "getDefaultFormatCodeSettings"
         | "getDefaultFromTypeParameter"
         | "getDefaultProjectForFile"
         | "getDocumentationComment"
         | "getESSymbolType"
+        | "getEffectiveTypeRoots"
         | "getEmitOutput"
         | "getExportSpecifierLocalTargetSymbol"
         | "getExportSymbolOfSymbol"
@@ -1311,6 +1449,7 @@ export interface BatchRequest {
         | "getNumberLiteralType"
         | "getNumberType"
         | "getObjectTypeOfType"
+        | "getOriginOfType"
         | "getOuterTypeParametersOfType"
         | "getParameterType"
         | "getParametersOfSignature"
@@ -1333,6 +1472,8 @@ export interface BatchRequest {
         | "getResolvedTypeReferenceDirectiveFromTypeReferenceDirective"
         | "getRestTypeOfSignature"
         | "getReturnTypeOfSignature"
+        | "getRootOfConditionalType"
+        | "getRootSymbols"
         | "getSemanticDiagnostics"
         | "getShorthandAssignmentValueSymbol"
         | "getSignatureFromDeclaration"
@@ -1354,6 +1495,7 @@ export interface BatchRequest {
         | "getSymbolsAtLocations"
         | "getSymbolsAtPositions"
         | "getSymbolsInScope"
+        | "getSymbolsOfParameterPropertyDeclaration"
         | "getSymbolsOfSourceFiles"
         | "getSyntacticDiagnostics"
         | "getTargetOfSignature"
@@ -1364,11 +1506,14 @@ export interface BatchRequest {
         | "getThisTypeOfType"
         | "getTrueType"
         | "getTrueTypeOfConditionalType"
+        | "getTsBuildInfoEmitOutputFilePath"
         | "getTypeArguments"
+        | "getTypeArgumentsForResolvedSignature"
         | "getTypeAtLocation"
         | "getTypeAtLocations"
         | "getTypeAtPosition"
         | "getTypeFromTypeNode"
+        | "getTypeOfAssignmentPattern"
         | "getTypeOfPropertyOfType"
         | "getTypeOfSymbol"
         | "getTypeOfSymbolAtLocation"
@@ -1386,15 +1531,19 @@ export interface BatchRequest {
         | "getWellKnownSignatures"
         | "getWellKnownSymbols"
         | "getWidenedType"
+        | "indexInfoToIndexSignatureDeclaration"
         | "initialize"
         | "isArrayLikeType"
         | "isArrayType"
         | "isContextSensitive"
         | "isImplementationOfOverload"
+        | "isOptionalParameter"
         | "isReadonlySymbol"
         | "isTypeAssignableTo"
+        | "isValidPropertyAccess"
         | "parseCommandLine"
         | "parseConfigFile"
+        | "parseConfigFileTextToJson"
         | "parseJsonConfigFileContent"
         | "printNode"
         | "readConfigFile"
@@ -1403,16 +1552,25 @@ export interface BatchRequest {
         | "releaseSourceFile"
         | "resolveModuleName"
         | "resolveName"
+        | "resolveTypeReferenceDirective"
         | "retainSourceFile"
         | "saveHeapProfile"
         | "signatureToSignatureDeclaration"
+        | "signatureToString"
         | "startCPUProfile"
         | "stopCPUProfile"
+        | "symbolToEntityName"
+        | "symbolToExpression"
+        | "symbolToParameterDeclaration"
+        | "symbolToString"
+        | "symbolToTypeParameterDeclarations"
         | "toLineColumnOffset"
         | "transpileDeclaration"
         | "transpileDeclarationFromFile"
         | "transpileModule"
         | "transpileModuleFromFile"
+        | "typeParameterToDeclaration"
+        | "typePredicateToString"
         | "typeToString"
         | "typeToTypeNode"
         | "updateSnapshot";
@@ -1467,10 +1625,12 @@ export interface BatchResponse {
         | "getDeclarationDiagnostics"
         | "getDeclarationEmit"
         | "getDeclaredTypeOfSymbol"
+        | "getDefaultFormatCodeSettings"
         | "getDefaultFromTypeParameter"
         | "getDefaultProjectForFile"
         | "getDocumentationComment"
         | "getESSymbolType"
+        | "getEffectiveTypeRoots"
         | "getEmitOutput"
         | "getExportSpecifierLocalTargetSymbol"
         | "getExportSymbolOfSymbol"
@@ -1507,6 +1667,7 @@ export interface BatchResponse {
         | "getNumberLiteralType"
         | "getNumberType"
         | "getObjectTypeOfType"
+        | "getOriginOfType"
         | "getOuterTypeParametersOfType"
         | "getParameterType"
         | "getParametersOfSignature"
@@ -1529,6 +1690,8 @@ export interface BatchResponse {
         | "getResolvedTypeReferenceDirectiveFromTypeReferenceDirective"
         | "getRestTypeOfSignature"
         | "getReturnTypeOfSignature"
+        | "getRootOfConditionalType"
+        | "getRootSymbols"
         | "getSemanticDiagnostics"
         | "getShorthandAssignmentValueSymbol"
         | "getSignatureFromDeclaration"
@@ -1550,6 +1713,7 @@ export interface BatchResponse {
         | "getSymbolsAtLocations"
         | "getSymbolsAtPositions"
         | "getSymbolsInScope"
+        | "getSymbolsOfParameterPropertyDeclaration"
         | "getSymbolsOfSourceFiles"
         | "getSyntacticDiagnostics"
         | "getTargetOfSignature"
@@ -1560,11 +1724,14 @@ export interface BatchResponse {
         | "getThisTypeOfType"
         | "getTrueType"
         | "getTrueTypeOfConditionalType"
+        | "getTsBuildInfoEmitOutputFilePath"
         | "getTypeArguments"
+        | "getTypeArgumentsForResolvedSignature"
         | "getTypeAtLocation"
         | "getTypeAtLocations"
         | "getTypeAtPosition"
         | "getTypeFromTypeNode"
+        | "getTypeOfAssignmentPattern"
         | "getTypeOfPropertyOfType"
         | "getTypeOfSymbol"
         | "getTypeOfSymbolAtLocation"
@@ -1582,15 +1749,19 @@ export interface BatchResponse {
         | "getWellKnownSignatures"
         | "getWellKnownSymbols"
         | "getWidenedType"
+        | "indexInfoToIndexSignatureDeclaration"
         | "initialize"
         | "isArrayLikeType"
         | "isArrayType"
         | "isContextSensitive"
         | "isImplementationOfOverload"
+        | "isOptionalParameter"
         | "isReadonlySymbol"
         | "isTypeAssignableTo"
+        | "isValidPropertyAccess"
         | "parseCommandLine"
         | "parseConfigFile"
+        | "parseConfigFileTextToJson"
         | "parseJsonConfigFileContent"
         | "printNode"
         | "readConfigFile"
@@ -1599,16 +1770,25 @@ export interface BatchResponse {
         | "releaseSourceFile"
         | "resolveModuleName"
         | "resolveName"
+        | "resolveTypeReferenceDirective"
         | "retainSourceFile"
         | "saveHeapProfile"
         | "signatureToSignatureDeclaration"
+        | "signatureToString"
         | "startCPUProfile"
         | "stopCPUProfile"
+        | "symbolToEntityName"
+        | "symbolToExpression"
+        | "symbolToParameterDeclaration"
+        | "symbolToString"
+        | "symbolToTypeParameterDeclarations"
         | "toLineColumnOffset"
         | "transpileDeclaration"
         | "transpileDeclarationFromFile"
         | "transpileModule"
         | "transpileModuleFromFile"
+        | "typeParameterToDeclaration"
+        | "typePredicateToString"
         | "typeToString"
         | "typeToTypeNode"
         | "updateSnapshot";
@@ -1784,6 +1964,11 @@ export interface PackageId {
     peerDependencies: string;
 }
 
+export interface TypeAliasResponse {
+    symbol: SymbolResponse;
+    typeArguments?: TypeResponse[] | undefined;
+}
+
 export interface ImportAdderAction {
     kind: "importSymbol";
     symbol?: SymbolReference | undefined;
@@ -1811,6 +1996,25 @@ export interface DiagnosticPositionResponse {
 export interface DiagnosticSourceLineResponse {
     line: number;
     text: string;
+}
+
+/**
+ * PrintEmitNode carries the EmitFlags and synthetic comments a client attaches to a
+ * specific node (by index) via EmitContext before printing.
+ */
+export interface PrintEmitNode {
+    emitFlags?: number | undefined;
+    leadingComments?: PrintSynthesizedComment[] | undefined;
+    trailingComments?: PrintSynthesizedComment[] | undefined;
+}
+
+/**
+ * PrintOriginalNode identifies a parsed node by the index of its source file in
+ * PrintNodeParams.OriginalFiles and its index within that file.
+ */
+export interface PrintOriginalNode {
+    file: number;
+    index: number;
 }
 
 export interface EmitOutputFile {
@@ -1885,6 +2089,14 @@ export interface ModuleResolutionEntry {
 export interface CompletionEntryLabelDetailsResponse {
     detail?: string | undefined;
     description?: string | undefined;
+}
+
+/** PrintSynthesizedComment is a synthetic comment attached to a node via EmitContext */
+export interface PrintSynthesizedComment {
+    kind: number;
+    text: string;
+    hasTrailingNewLine?: boolean | undefined;
+    hasLeadingNewLine?: boolean | undefined;
 }
 
 export interface CreateProgramOptions {
