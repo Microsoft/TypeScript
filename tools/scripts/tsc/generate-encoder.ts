@@ -891,9 +891,9 @@ function emitSingleChildDecoder(w: CodeWriter, node: NodeType, info: EncoderNode
         else if (m === cp) {
             if (ct === "rawNodeList") {
                 w.write(`nodes := d.allocNodeSlice(len(childIndices))`);
-                w.write("for i, ci := range childIndices {");
+                w.write("for _, ci := range childIndices {");
                 w.push();
-                w.write("nodes[i] = d.nodes[ci]");
+                w.write("nodes = append(nodes, d.nodes[ci])");
                 w.pop();
                 w.write("}");
                 args.push("nodes");
@@ -1485,12 +1485,16 @@ function emitNodeGeneratedImports(w: CodeWriter) {
     w.write(`    getFirstToken,`);
     w.write(`    getLastToken,`);
     w.write(`    getTokenPosOfNode,`);
+    w.write(`    isJSDoc,`);
+    w.write(`    type JSDoc,`);
     w.write(`    ModifierFlags,`);
+    w.write(`    type Modifier,`);
     w.write(`    type Node,`);
     w.write(`    type NodeArray,`);
     w.write(`    type SourceFile,`);
     w.write(`    SyntaxKind,`);
     w.write(`} from "../../ast/index.ts";`);
+    w.write(`import { getModifiers } from "../../ast/modifiers.ts";`);
     w.write(`import {`);
     w.write(`    childProperties,`);
     w.write(`    KIND_NODE_LIST,`);
@@ -1540,11 +1544,11 @@ function emitRemoteNodeList(w: CodeWriter) {
     w.write(`    private _cursorNodeIndex: number = 0;`);
     w.write(``);
     w.write(`    get pos(): number {`);
-    w.write(`        return this.view.getUint32(this._byteIndex + NODE_OFFSET_POS, true);`);
+    w.write(`        return this.view.getInt32(this._byteIndex + NODE_OFFSET_POS, true);`);
     w.write(`    }`);
     w.write(``);
     w.write(`    get end(): number {`);
-    w.write(`        return this.view.getUint32(this._byteIndex + NODE_OFFSET_END, true);`);
+    w.write(`        return this.view.getInt32(this._byteIndex + NODE_OFFSET_END, true);`);
     w.write(`    }`);
     w.write(``);
     w.write(`    get next(): number {`);
@@ -1749,15 +1753,15 @@ function emitRemoteNodeClassOpen(w: CodeWriter) {
     w.write(`        }`);
     w.write(`    }`);
     w.write(``);
-    w.write(`    get jsDoc(): readonly Node[] | undefined {`);
+    w.write(`    get jsDoc(): readonly JSDoc[] | undefined {`);
     w.write(`        if (!this.hasChildren()) {`);
     w.write(`            return undefined;`);
     w.write(`        }`);
-    w.write(`        let result: Node[] | undefined;`);
+    w.write(`        let result: JSDoc[] | undefined;`);
     w.write(`        let next = this.index + 1;`);
     w.write(`        do {`);
     w.write(`            const child = this.getOrCreateChildAtNodeIndex(next);`);
-    w.write(`            if (!(child instanceof RemoteNodeList) && child.kind === SyntaxKind.JSDoc) {`);
+    w.write(`            if (!(child instanceof RemoteNodeList) && isJSDoc(child)) {`);
     w.write(`                (result ??= []).push(child);`);
     w.write(`            }`);
     w.write(`            next = child.next;`);
@@ -2028,6 +2032,10 @@ function emitExtendedDataGetters(w: CodeWriter) {
 }
 
 function emitRemoteNodeClassClose(w: CodeWriter) {
+    w.write(`    getModifiers(): readonly Modifier[] | undefined {`);
+    w.write(`        return getModifiers(this as unknown as Node);`);
+    w.write(`    }`);
+    w.write(``);
     w.write(`    // ═══ Other property getters ═══`);
     w.write(``);
     w.write(`    get flags(): number {`);
