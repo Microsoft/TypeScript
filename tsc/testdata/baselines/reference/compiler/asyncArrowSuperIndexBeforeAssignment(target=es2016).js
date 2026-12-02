@@ -54,8 +54,8 @@ class Derived extends Base {
             value: { get: () => super.value, set: v => super.value = v }
         });
         return __awaiter(this, void 0, void 0, function* () {
-            const read = (...args_1) => __awaiter(this, [...args_1], void 0, function* (value = _superIndex("value")) { return value; });
-            const call = () => __awaiter(this, void 0, void 0, function* () { return (() => __awaiter(this, void 0, void 0, function* () { return _superIndex("method").call(this); }))(); });
+            const read = (...args_1) => __awaiter(this, [...args_1], void 0, function* (value = _superIndex("value").value) { return value; });
+            const call = () => __awaiter(this, void 0, void 0, function* () { return (() => __awaiter(this, void 0, void 0, function* () { return _superIndex("method").value.call(this); }))(); });
             _super.value = 2;
             return [yield read(), yield call()];
         });
@@ -65,7 +65,7 @@ class Derived extends Base {
             const cache = Object.create(null);
             return name => cache[name] || (cache[name] = { get value() { return geti(name); }, set value(v) { seti(name, v); } });
         })(name => super[name], (name, value) => super[name] = value);
-        const read = () => __awaiter(this, void 0, void 0, function* () { return _superIndex("value"); });
+        const read = () => __awaiter(this, void 0, void 0, function* () { return _superIndex("value").value; });
         const write = () => __awaiter(this, void 0, void 0, function* () { _superIndex("value").value = 2; });
         return write().then(read);
     }
