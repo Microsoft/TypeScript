@@ -1364,7 +1364,7 @@ func (tx *classFieldsTransformer) visitTaggedTemplateExpression(node *ast.Tagged
 		target := tx.optionalChains.visitNonOptionalExpression(node.Tag, true /*captureThisArg*/, false /*isDelete*/).AsSyntheticReferenceExpression()
 		return tx.Factory().UpdateTaggedTemplateExpression(
 			node,
-			tx.Factory().NewFunctionBindCall(target.Expression, tx.optionalChains.cloneThisArg(target.ThisArg), nil),
+			tx.optionalChains.bindCallTarget(target.Expression, target.ThisArg),
 			nil, /*questionDotToken*/
 			nil, /*typeArguments*/
 			tx.Visitor().VisitNode(node.Template),

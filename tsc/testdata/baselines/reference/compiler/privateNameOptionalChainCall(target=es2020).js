@@ -70,32 +70,32 @@ class A {
         _A_o.set(this, void 0);
     }
     test(a, b, g) {
-        var _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t;
-        a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_instances, "m", _A_m).call(a);
-        a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_instances, "m", _A_m).call(a, 1, 2);
-        (_b = f(a)) === null || _b === void 0 ? void 0 : __classPrivateFieldGet(_b, _A_instances, "m", _A_m).call(_b, f(1));
-        a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_c = __classPrivateFieldGet(a, _A_instances, "m", _A_m).call(a), _A_instances, "m", _A_m).call(_c);
-        (_d = a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_instances, "m", _A_m).call(a)) === null || _d === void 0 ? void 0 : __classPrivateFieldGet(_d, _A_instances, "m", _A_m).call(_d);
-        (_e = a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_o, "f")) === null || _e === void 0 ? void 0 : __classPrivateFieldGet(_e, _A_instances, "m", _A_m).call(_e);
-        a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_f = __classPrivateFieldGet(a, _A_o, "f"), _A_instances, "m", _A_m).call(_f);
-        (_g = b?.x) === null || _g === void 0 ? void 0 : __classPrivateFieldGet(_g, _A_instances, "m", _A_m).call(_g);
-        b === null || b === void 0 ? void 0 : __classPrivateFieldGet(_h = b.x, _A_instances, "m", _A_m).call(_h);
-        (_j = g?.()) === null || _j === void 0 ? void 0 : __classPrivateFieldGet(_j, _A_instances, "m", _A_m).call(_j);
-        (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_instances, "m", _A_m))?.call(a);
-        ((_k = f(a)) === null || _k === void 0 ? void 0 : __classPrivateFieldGet(_k, _A_instances, "m", _A_m))?.call(_k, 1);
-        (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_fn, "f"))?.call(a, 1);
+        var _b, _c, _d, _e, _f, _g, _h, _j, _k, _l, _m, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _0, _1, _2, _3, _4, _5, _6, _7;
+        a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_b = a, _A_instances, "m", _A_m).call(_b);
+        a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_c = a, _A_instances, "m", _A_m).call(_c, 1, 2);
+        (_d = f(a)) === null || _d === void 0 ? void 0 : __classPrivateFieldGet(_d, _A_instances, "m", _A_m).call(_d, f(1));
+        a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_f = __classPrivateFieldGet(_e = a, _A_instances, "m", _A_m).call(_e), _A_instances, "m", _A_m).call(_f);
+        (_h = a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_g = a, _A_instances, "m", _A_m).call(_g)) === null || _h === void 0 ? void 0 : __classPrivateFieldGet(_h, _A_instances, "m", _A_m).call(_h);
+        (_j = a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_o, "f")) === null || _j === void 0 ? void 0 : __classPrivateFieldGet(_j, _A_instances, "m", _A_m).call(_j);
+        a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_k = __classPrivateFieldGet(a, _A_o, "f"), _A_instances, "m", _A_m).call(_k);
+        (_l = b?.x) === null || _l === void 0 ? void 0 : __classPrivateFieldGet(_l, _A_instances, "m", _A_m).call(_l);
+        b === null || b === void 0 ? void 0 : __classPrivateFieldGet(_m = b.x, _A_instances, "m", _A_m).call(_m);
+        (_o = g?.()) === null || _o === void 0 ? void 0 : __classPrivateFieldGet(_o, _A_instances, "m", _A_m).call(_o);
+        (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_p = a, _A_instances, "m", _A_m))?.call(_p);
+        ((_q = f(a)) === null || _q === void 0 ? void 0 : __classPrivateFieldGet(_q, _A_instances, "m", _A_m))?.call(_q, 1);
+        (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_r = a, _A_fn, "f"))?.call(_r, 1);
         (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_fn, "f"))?.call(undefined, 1);
-        ((_l = a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_o, "f")) === null || _l === void 0 ? void 0 : __classPrivateFieldGet(_l, _A_instances, "m", _A_m))?.call(_l);
-        (_o = (_m = a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_instances, "m", _A_m)) === null || _m === void 0 ? void 0 : __classPrivateFieldGet(_m.call(a), _A_o, "f")) === null || _o === void 0 ? void 0 : __classPrivateFieldGet(_o, _A_instances, "m", _A_m).call(_o);
-        (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_instances, "m", _A_m)).call(a);
-        (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_instances, "m", _A_m))?.call(a);
-        (b === null || b === void 0 ? void 0 : __classPrivateFieldGet(_p = b.x, _A_instances, "m", _A_m))?.call(_p, 1);
-        ((_q = f(b)) === null || _q === void 0 ? void 0 : __classPrivateFieldGet(_r = _q.x, _A_instances, "m", _A_m))?.call(_r, 1);
-        (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_instances, "m", _A_m)).bind(a) `x${1}`;
+        ((_s = a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_o, "f")) === null || _s === void 0 ? void 0 : __classPrivateFieldGet(_s, _A_instances, "m", _A_m))?.call(_s);
+        (_v = (_u = a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_t = a, _A_instances, "m", _A_m)) === null || _u === void 0 ? void 0 : __classPrivateFieldGet(_u.call(_t), _A_o, "f")) === null || _v === void 0 ? void 0 : __classPrivateFieldGet(_v, _A_instances, "m", _A_m).call(_v);
+        (typeof (_x = (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_w = a, _A_instances, "m", _A_m))) === "function" ? _x : { call: _x }).call(_w);
+        (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_y = a, _A_instances, "m", _A_m))?.call(_y);
+        (b === null || b === void 0 ? void 0 : __classPrivateFieldGet(_z = b.x, _A_instances, "m", _A_m))?.call(_z, 1);
+        ((_0 = f(b)) === null || _0 === void 0 ? void 0 : __classPrivateFieldGet(_1 = _0.x, _A_instances, "m", _A_m))?.call(_1, 1);
+        (typeof (_3 = (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_2 = a, _A_instances, "m", _A_m))) === "function" ? _3.bind(_2) : _3) `x${1}`;
         _a === null || _a === void 0 ? void 0 : __classPrivateFieldGet(_a, _a, "m", _A_sm).call(_a);
-        (_s = f(_a)) === null || _s === void 0 ? void 0 : __classPrivateFieldGet(_s, _a, "m", _A_sm).call(_s);
+        (_4 = f(_a)) === null || _4 === void 0 ? void 0 : __classPrivateFieldGet(_4, _a, "m", _A_sm).call(_4);
         this === null || this === void 0 ? void 0 : __classPrivateFieldGet(this, _A_instances, "m", _A_m).call(this);
-        a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_instances, "m", _A_m).call(a, a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_instances, "m", _A_m).call(a), (_t = b?.x) === null || _t === void 0 ? void 0 : __classPrivateFieldGet(_t, _A_instances, "m", _A_m).call(_t));
+        a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_5 = a, _A_instances, "m", _A_m).call(_5, a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_6 = a, _A_instances, "m", _A_m).call(_6), (_7 = b?.x) === null || _7 === void 0 ? void 0 : __classPrivateFieldGet(_7, _A_instances, "m", _A_m).call(_7));
     }
 }
 _a = A, _A_fn = new WeakMap(), _A_o = new WeakMap(), _A_instances = new WeakSet(), _A_m = function _A_m(...args) { return this; }, _A_sm = function _A_sm() { return this; };

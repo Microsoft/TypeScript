@@ -1,0 +1,322 @@
+//// [tests/cases/compiler/privateNameOptionalChainReview.ts] ////
+
+=== privateNameOptionalChainReview.ts ===
+export {};
+
+function assert(value: boolean) {
+>assert : (value: boolean) => void
+>value : boolean
+
+    if (!value) throw new Error("assertion failed");
+>!value : boolean
+>value : boolean
+>new Error("assertion failed") : Error
+>Error : ErrorConstructor
+>"assertion failed" : "assertion failed"
+}
+
+const object = { method() { return this; } };
+>object : { method(): any; }
+>{ method() { return this; } } : { method(): { method(): any; }; }
+>method : () => { method(): any; }
+>this : { method(): any; }
+
+assert((object.method!)?.() === object);
+>assert((object.method!)?.() === object) : void
+>assert : (value: boolean) => void
+>(object.method!)?.() === object : boolean
+>(object.method!)?.() : { method(): any; }
+>(object.method!) : () => { method(): any; }
+>object.method! : () => { method(): any; }
+>object.method : () => { method(): any; }
+>object : { method(): any; }
+>method : () => { method(): any; }
+>object : { method(): any; }
+
+class C {
+>C : C
+
+    #value = 1;
+>#value : number
+>1 : 1
+
+    #notCallable: any = 0;
+>#notCallable : any
+>0 : 0
+
+    changeReceiver() {}
+>changeReceiver : () => void
+
+    get #getter() {
+>#getter : (this: C, ...args: unknown[]) => C
+
+        this.changeReceiver();
+>this.changeReceiver() : void
+>this.changeReceiver : () => void
+>this : this
+>changeReceiver : () => void
+
+        return function(this: C, ...args: unknown[]) { return this; };
+>function(this: C, ...args: unknown[]) { return this; } : (this: C, ...args: unknown[]) => C
+>this : C
+>args : unknown[]
+>this : C
+    }
+
+    static test() {
+>test : () => void
+
+        let receiver: C | undefined = new C();
+>receiver : C | undefined
+>new C() : C
+>C : typeof C
+
+        const original = receiver;
+>original : C
+>receiver : C
+
+        const other = new C();
+>other : C
+>new C() : C
+>C : typeof C
+
+        receiver.changeReceiver = () => { receiver = other; };
+>receiver.changeReceiver = () => { receiver = other; } : () => void
+>receiver.changeReceiver : () => void
+>receiver : C
+>changeReceiver : () => void
+>() => { receiver = other; } : () => void
+>receiver = other : C
+>receiver : C | undefined
+>other : C
+
+        assert(receiver?.#getter() === original);
+>assert(receiver?.#getter() === original) : void
+>assert : (value: boolean) => void
+>receiver?.#getter() === original : boolean
+>receiver?.#getter() : C
+>receiver?.#getter : (this: C, ...args: unknown[]) => C
+>receiver : C
+>original : C
+
+        receiver = original;
+>receiver = original : C
+>receiver : C | undefined
+>original : C
+
+        assert(receiver?.#getter?.() === original);
+>assert(receiver?.#getter?.() === original) : void
+>assert : (value: boolean) => void
+>receiver?.#getter?.() === original : boolean
+>receiver?.#getter?.() : C
+>receiver?.#getter : (this: C, ...args: unknown[]) => C
+>receiver : C
+>original : C
+
+        receiver = original;
+>receiver = original : C
+>receiver : C | undefined
+>original : C
+
+        assert((receiver?.#getter)?.() === original);
+>assert((receiver?.#getter)?.() === original) : void
+>assert : (value: boolean) => void
+>(receiver?.#getter)?.() === original : boolean
+>(receiver?.#getter)?.() : C
+>(receiver?.#getter) : (this: C, ...args: unknown[]) => C
+>receiver?.#getter : (this: C, ...args: unknown[]) => C
+>receiver : C
+>original : C
+
+        receiver = original;
+>receiver = original : C
+>receiver : C | undefined
+>original : C
+
+        assert((receiver?.#getter)!(1) === original);
+>assert((receiver?.#getter)!(1) === original) : void
+>assert : (value: boolean) => void
+>(receiver?.#getter)!(1) === original : boolean
+>(receiver?.#getter)!(1) : C
+>(receiver?.#getter)! : (this: C, ...args: unknown[]) => C
+>(receiver?.#getter) : (this: C, ...args: unknown[]) => C
+>receiver?.#getter : (this: C, ...args: unknown[]) => C
+>receiver : C
+>1 : 1
+>original : C
+
+        receiver = original;
+>receiver = original : C
+>receiver : C | undefined
+>original : C
+
+        assert((receiver?.#getter)!`x${1}` === original);
+>assert((receiver?.#getter)!`x${1}` === original) : void
+>assert : (value: boolean) => void
+>(receiver?.#getter)!`x${1}` === original : boolean
+>(receiver?.#getter)!`x${1}` : C
+>(receiver?.#getter)! : (this: C, ...args: unknown[]) => C
+>(receiver?.#getter) : (this: C, ...args: unknown[]) => C
+>receiver?.#getter : (this: C, ...args: unknown[]) => C
+>receiver : C
+>`x${1}` : string
+>1 : 1
+>original : C
+
+        let effects = 0;
+>effects : number
+>0 : 0
+
+        let threw = false;
+>threw : boolean
+>false : false
+
+        function effect() { effects++; return 1; }
+>effect : () => number
+>effects++ : number
+>effects : number
+>1 : 1
+
+        receiver = [undefined as C | undefined][0];
+>receiver = [undefined as C | undefined][0] : C | undefined
+>receiver : C | undefined
+>[undefined as C | undefined][0] : C | undefined
+>[undefined as C | undefined] : (C | undefined)[]
+>undefined as C | undefined : C | undefined
+>undefined : undefined
+>0 : 0
+
+        try { (receiver?.#getter)!(effect()); } catch { threw = true; }
+>(receiver?.#getter)!(effect()) : C
+>(receiver?.#getter)! : (this: C, ...args: unknown[]) => C
+>(receiver?.#getter) : ((this: C, ...args: unknown[]) => C) | undefined
+>receiver?.#getter : ((this: C, ...args: unknown[]) => C) | undefined
+>receiver : C | undefined
+>effect() : number
+>effect : () => number
+>threw = true : true
+>threw : boolean
+>true : true
+
+        assert(threw && effects === 1);
+>assert(threw && effects === 1) : void
+>assert : (value: boolean) => void
+>threw && effects === 1 : boolean
+>threw : boolean
+>effects === 1 : boolean
+>effects : number
+>1 : 1
+
+        threw = false;
+>threw = false : false
+>threw : boolean
+>false : false
+
+        try { (receiver?.#getter)!`x${effect()}`; } catch { threw = true; }
+>(receiver?.#getter)!`x${effect()}` : C
+>(receiver?.#getter)! : (this: C, ...args: unknown[]) => C
+>(receiver?.#getter) : ((this: C, ...args: unknown[]) => C) | undefined
+>receiver?.#getter : ((this: C, ...args: unknown[]) => C) | undefined
+>receiver : C | undefined
+>`x${effect()}` : string
+>effect() : number
+>effect : () => number
+>threw = true : true
+>threw : boolean
+>true : true
+
+        assert(threw && effects === 2);
+>assert(threw && effects === 2) : void
+>assert : (value: boolean) => void
+>threw && effects === 2 : boolean
+>threw : boolean
+>effects === 2 : boolean
+>effects : number
+>2 : 2
+
+        receiver = original;
+>receiver = original : C
+>receiver : C | undefined
+>original : C
+
+        threw = false;
+>threw = false : false
+>threw : boolean
+>false : false
+
+        try { (receiver?.#notCallable)(effect()); } catch { threw = true; }
+>(receiver?.#notCallable)(effect()) : any
+>(receiver?.#notCallable) : any
+>receiver?.#notCallable : any
+>receiver : C
+>effect() : number
+>effect : () => number
+>threw = true : true
+>threw : boolean
+>true : true
+
+        assert(threw && effects === 3);
+>assert(threw && effects === 3) : void
+>assert : (value: boolean) => void
+>threw && effects === 3 : boolean
+>threw : boolean
+>effects === 3 : boolean
+>effects : number
+>3 : 3
+
+        threw = false;
+>threw = false : false
+>threw : boolean
+>false : false
+
+        try { (receiver?.#notCallable)`x${effect()}`; } catch { threw = true; }
+>(receiver?.#notCallable)`x${effect()}` : any
+>(receiver?.#notCallable) : any
+>receiver?.#notCallable : any
+>receiver : C
+>`x${effect()}` : string
+>effect() : number
+>effect : () => number
+>threw = true : true
+>threw : boolean
+>true : true
+
+        assert(threw && effects === 4);
+>assert(threw && effects === 4) : void
+>assert : (value: boolean) => void
+>threw && effects === 4 : boolean
+>threw : boolean
+>effects === 4 : boolean
+>effects : number
+>4 : 4
+
+        try {
+            eval?.("new C()").#value;
+>eval?.("new C()").#value : any
+>eval?.("new C()") : any
+>eval : (x: string) => any
+>"new C()" : "new C()"
+
+            throw new Error("eval was direct");
+>new Error("eval was direct") : Error
+>Error : ErrorConstructor
+>"eval was direct" : "eval was direct"
+
+        } catch (e) {
+>e : unknown
+
+            assert(e instanceof ReferenceError);
+>assert(e instanceof ReferenceError) : void
+>assert : (value: boolean) => void
+>e instanceof ReferenceError : boolean
+>e : unknown
+>ReferenceError : ReferenceErrorConstructor
+        }
+    }
+}
+C.test();
+>C.test() : void
+>C.test : () => void
+>C : typeof C
+>test : () => void
+

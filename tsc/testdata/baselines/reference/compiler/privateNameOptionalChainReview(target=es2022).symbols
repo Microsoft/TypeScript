@@ -1,0 +1,216 @@
+//// [tests/cases/compiler/privateNameOptionalChainReview.ts] ////
+
+=== privateNameOptionalChainReview.ts ===
+export {};
+
+function assert(value: boolean) {
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>value : Symbol(value, Decl(privateNameOptionalChainReview.ts, 2, 16))
+
+    if (!value) throw new Error("assertion failed");
+>value : Symbol(value, Decl(privateNameOptionalChainReview.ts, 2, 16))
+>Error : Symbol(Error, Decl(lib.es5.d.ts, --, --), Decl(lib.es5.d.ts, --, --), Decl(lib.es2022.error.d.ts, --, --))
+}
+
+const object = { method() { return this; } };
+>object : Symbol(object, Decl(privateNameOptionalChainReview.ts, 6, 5))
+>method : Symbol(method, Decl(privateNameOptionalChainReview.ts, 6, 16))
+>this : Symbol(object, Decl(privateNameOptionalChainReview.ts, 6, 14))
+
+assert((object.method!)?.() === object);
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>object.method : Symbol(method, Decl(privateNameOptionalChainReview.ts, 6, 16))
+>object : Symbol(object, Decl(privateNameOptionalChainReview.ts, 6, 5))
+>method : Symbol(method, Decl(privateNameOptionalChainReview.ts, 6, 16))
+>object : Symbol(object, Decl(privateNameOptionalChainReview.ts, 6, 5))
+
+class C {
+>C : Symbol(C, Decl(privateNameOptionalChainReview.ts, 7, 40))
+
+    #value = 1;
+>#value : Symbol(C.#value, Decl(privateNameOptionalChainReview.ts, 9, 9))
+
+    #notCallable: any = 0;
+>#notCallable : Symbol(C.#notCallable, Decl(privateNameOptionalChainReview.ts, 10, 15))
+
+    changeReceiver() {}
+>changeReceiver : Symbol(C.changeReceiver, Decl(privateNameOptionalChainReview.ts, 11, 26))
+
+    get #getter() {
+>#getter : Symbol(C.#getter, Decl(privateNameOptionalChainReview.ts, 12, 23))
+
+        this.changeReceiver();
+>this.changeReceiver : Symbol(C.changeReceiver, Decl(privateNameOptionalChainReview.ts, 11, 26))
+>this : Symbol(C, Decl(privateNameOptionalChainReview.ts, 7, 40))
+>changeReceiver : Symbol(C.changeReceiver, Decl(privateNameOptionalChainReview.ts, 11, 26))
+
+        return function(this: C, ...args: unknown[]) { return this; };
+>this : Symbol(this, Decl(privateNameOptionalChainReview.ts, 15, 24))
+>C : Symbol(C, Decl(privateNameOptionalChainReview.ts, 7, 40))
+>args : Symbol(args, Decl(privateNameOptionalChainReview.ts, 15, 32))
+>this : Symbol(this, Decl(privateNameOptionalChainReview.ts, 15, 24))
+    }
+
+    static test() {
+>test : Symbol(C.test, Decl(privateNameOptionalChainReview.ts, 16, 5))
+
+        let receiver: C | undefined = new C();
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>C : Symbol(C, Decl(privateNameOptionalChainReview.ts, 7, 40))
+>C : Symbol(C, Decl(privateNameOptionalChainReview.ts, 7, 40))
+
+        const original = receiver;
+>original : Symbol(original, Decl(privateNameOptionalChainReview.ts, 20, 13))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+
+        const other = new C();
+>other : Symbol(other, Decl(privateNameOptionalChainReview.ts, 21, 13))
+>C : Symbol(C, Decl(privateNameOptionalChainReview.ts, 7, 40))
+
+        receiver.changeReceiver = () => { receiver = other; };
+>receiver.changeReceiver : Symbol(C.changeReceiver, Decl(privateNameOptionalChainReview.ts, 11, 26))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>changeReceiver : Symbol(C.changeReceiver, Decl(privateNameOptionalChainReview.ts, 11, 26))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>other : Symbol(other, Decl(privateNameOptionalChainReview.ts, 21, 13))
+
+        assert(receiver?.#getter() === original);
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>receiver?.#getter : Symbol(C.#getter, Decl(privateNameOptionalChainReview.ts, 12, 23))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>original : Symbol(original, Decl(privateNameOptionalChainReview.ts, 20, 13))
+
+        receiver = original;
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>original : Symbol(original, Decl(privateNameOptionalChainReview.ts, 20, 13))
+
+        assert(receiver?.#getter?.() === original);
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>receiver?.#getter : Symbol(C.#getter, Decl(privateNameOptionalChainReview.ts, 12, 23))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>original : Symbol(original, Decl(privateNameOptionalChainReview.ts, 20, 13))
+
+        receiver = original;
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>original : Symbol(original, Decl(privateNameOptionalChainReview.ts, 20, 13))
+
+        assert((receiver?.#getter)?.() === original);
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>receiver?.#getter : Symbol(C.#getter, Decl(privateNameOptionalChainReview.ts, 12, 23))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>original : Symbol(original, Decl(privateNameOptionalChainReview.ts, 20, 13))
+
+        receiver = original;
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>original : Symbol(original, Decl(privateNameOptionalChainReview.ts, 20, 13))
+
+        assert((receiver?.#getter)!(1) === original);
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>receiver?.#getter : Symbol(C.#getter, Decl(privateNameOptionalChainReview.ts, 12, 23))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>original : Symbol(original, Decl(privateNameOptionalChainReview.ts, 20, 13))
+
+        receiver = original;
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>original : Symbol(original, Decl(privateNameOptionalChainReview.ts, 20, 13))
+
+        assert((receiver?.#getter)!`x${1}` === original);
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>receiver?.#getter : Symbol(C.#getter, Decl(privateNameOptionalChainReview.ts, 12, 23))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>original : Symbol(original, Decl(privateNameOptionalChainReview.ts, 20, 13))
+
+        let effects = 0;
+>effects : Symbol(effects, Decl(privateNameOptionalChainReview.ts, 33, 11))
+
+        let threw = false;
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+
+        function effect() { effects++; return 1; }
+>effect : Symbol(effect, Decl(privateNameOptionalChainReview.ts, 34, 26))
+>effects : Symbol(effects, Decl(privateNameOptionalChainReview.ts, 33, 11))
+
+        receiver = [undefined as C | undefined][0];
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>undefined : Symbol(undefined)
+>C : Symbol(C, Decl(privateNameOptionalChainReview.ts, 7, 40))
+
+        try { (receiver?.#getter)!(effect()); } catch { threw = true; }
+>receiver?.#getter : Symbol(C.#getter, Decl(privateNameOptionalChainReview.ts, 12, 23))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>effect : Symbol(effect, Decl(privateNameOptionalChainReview.ts, 34, 26))
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+
+        assert(threw && effects === 1);
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+>effects : Symbol(effects, Decl(privateNameOptionalChainReview.ts, 33, 11))
+
+        threw = false;
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+
+        try { (receiver?.#getter)!`x${effect()}`; } catch { threw = true; }
+>receiver?.#getter : Symbol(C.#getter, Decl(privateNameOptionalChainReview.ts, 12, 23))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>effect : Symbol(effect, Decl(privateNameOptionalChainReview.ts, 34, 26))
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+
+        assert(threw && effects === 2);
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+>effects : Symbol(effects, Decl(privateNameOptionalChainReview.ts, 33, 11))
+
+        receiver = original;
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>original : Symbol(original, Decl(privateNameOptionalChainReview.ts, 20, 13))
+
+        threw = false;
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+
+        try { (receiver?.#notCallable)(effect()); } catch { threw = true; }
+>receiver?.#notCallable : Symbol(C.#notCallable, Decl(privateNameOptionalChainReview.ts, 10, 15))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>effect : Symbol(effect, Decl(privateNameOptionalChainReview.ts, 34, 26))
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+
+        assert(threw && effects === 3);
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+>effects : Symbol(effects, Decl(privateNameOptionalChainReview.ts, 33, 11))
+
+        threw = false;
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+
+        try { (receiver?.#notCallable)`x${effect()}`; } catch { threw = true; }
+>receiver?.#notCallable : Symbol(C.#notCallable, Decl(privateNameOptionalChainReview.ts, 10, 15))
+>receiver : Symbol(receiver, Decl(privateNameOptionalChainReview.ts, 19, 11))
+>effect : Symbol(effect, Decl(privateNameOptionalChainReview.ts, 34, 26))
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+
+        assert(threw && effects === 4);
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>threw : Symbol(threw, Decl(privateNameOptionalChainReview.ts, 34, 11))
+>effects : Symbol(effects, Decl(privateNameOptionalChainReview.ts, 33, 11))
+
+        try {
+            eval?.("new C()").#value;
+>eval : Symbol(eval, Decl(lib.es5.d.ts, --, --))
+
+            throw new Error("eval was direct");
+>Error : Symbol(Error, Decl(lib.es5.d.ts, --, --), Decl(lib.es5.d.ts, --, --), Decl(lib.es2022.error.d.ts, --, --))
+
+        } catch (e) {
+>e : Symbol(e, Decl(privateNameOptionalChainReview.ts, 53, 17))
+
+            assert(e instanceof ReferenceError);
+>assert : Symbol(assert, Decl(privateNameOptionalChainReview.ts, 0, 10))
+>e : Symbol(e, Decl(privateNameOptionalChainReview.ts, 53, 17))
+>ReferenceError : Symbol(ReferenceError, Decl(lib.es5.d.ts, --, --), Decl(lib.es5.d.ts, --, --))
+        }
+    }
+}
+C.test();
+>C.test : Symbol(C.test, Decl(privateNameOptionalChainReview.ts, 16, 5))
+>C : Symbol(C, Decl(privateNameOptionalChainReview.ts, 7, 40))
+>test : Symbol(C.test, Decl(privateNameOptionalChainReview.ts, 16, 5))
+

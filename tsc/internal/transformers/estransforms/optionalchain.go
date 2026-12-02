@@ -82,10 +82,10 @@ func (oc *optionalChainLowering) getTransformedPrivateName(node *ast.Node) *priv
 	return nil
 }
 
-// captureThisArg captures `expression` in a temporary variable if it is not simple to copy, returning the
-// expression to use in its place and the expression to use as the `this` argument of a later call.
-func (oc *optionalChainLowering) captureThisArg(expression *ast.Expression) (*ast.Expression, *ast.Expression) {
-	if transformers.IsSimpleCopiableExpression(expression) {
+// captureThisArg captures `expression` in a temporary variable when it cannot safely be reused as the
+// `this` argument of a later call. A private getter can change an identifier receiver.
+func (oc *optionalChainLowering) captureThisArg(expression *ast.Expression, captureIdentifier bool) (*ast.Expression, *ast.Expression) {
+	if transformers.IsSimpleCopiableExpression(expression) && (!captureIdentifier || !ast.IsIdentifier(expression) || oc.tx.EmitContext().HasAutoGenerateInfo(expression)) {
 		return expression, expression
 	}
 	thisArg := oc.tx.Factory().NewTempVariable()
@@ -100,6 +100,39 @@ func (oc *optionalChainLowering) cloneThisArg(thisArg *ast.Expression) *ast.Expr
 	clone := thisArg.Clone(oc.tx.Factory())
 	oc.tx.EmitContext().AddEmitFlags(clone, printer.EFNoComments)
 	return clone
+}
+
+// Preserve non-callable values until the call or tag evaluates its arguments.
+func (oc *optionalChainLowering) bindCallTarget(expression *ast.Expression, thisArg *ast.Expression) *ast.Expression {
+	target := oc.tx.Factory().NewTempVariable()
+	oc.tx.EmitContext().AddVariableDeclaration(target)
+	return oc.tx.Factory().NewConditionalExpression(
+		oc.tx.Factory().NewStrictEqualityExpression(
+			oc.tx.Factory().NewTypeOfExpression(oc.tx.Factory().NewAssignmentExpression(target, expression)),
+			oc.tx.Factory().NewStringLiteral("function", ast.TokenFlagsNone),
+		),
+		oc.tx.Factory().NewToken(ast.KindQuestionToken),
+		oc.tx.Factory().NewFunctionBindCall(target, oc.cloneThisArg(thisArg), nil),
+		oc.tx.Factory().NewToken(ast.KindColonToken),
+		target,
+	)
+}
+
+func (oc *optionalChainLowering) callTarget(expression *ast.Expression) *ast.Expression {
+	target := oc.tx.Factory().NewTempVariable()
+	oc.tx.EmitContext().AddVariableDeclaration(target)
+	return oc.tx.Factory().NewConditionalExpression(
+		oc.tx.Factory().NewStrictEqualityExpression(
+			oc.tx.Factory().NewTypeOfExpression(oc.tx.Factory().NewAssignmentExpression(target, expression)),
+			oc.tx.Factory().NewStringLiteral("function", ast.TokenFlagsNone),
+		),
+		oc.tx.Factory().NewToken(ast.KindQuestionToken),
+		target,
+		oc.tx.Factory().NewToken(ast.KindColonToken),
+		oc.tx.Factory().NewObjectLiteralExpression(oc.tx.Factory().NewNodeList([]*ast.Node{
+			oc.tx.Factory().NewPropertyAssignment(nil, oc.tx.Factory().NewIdentifier("call"), nil, nil, target),
+		}), false),
+	)
 }
 
 // visitPropertyName visits the name of a property access. Identifier names are not visited, to prevent them
@@ -144,7 +177,11 @@ func (oc *optionalChainLowering) visitCallOfOptionalChain(node *ast.CallExpressi
 		)
 	} else {
 		// `(a?.b)()` -> `(a === null || a === void 0 ? void 0 : a.b).call(a)`
-		res = oc.tx.Factory().NewFunctionCallCall(synth.Expression, synth.ThisArg, args.Nodes)
+		if oc.privateNames != nil {
+			res = oc.tx.Factory().NewFunctionCallCall(oc.callTarget(synth.Expression), synth.ThisArg, args.Nodes)
+		} else {
+			res = oc.tx.Factory().NewFunctionCallCall(synth.Expression, synth.ThisArg, args.Nodes)
+		}
 	}
 	res.Loc = node.Loc
 	oc.tx.EmitContext().SetOriginal(res, node.AsNode())
@@ -193,7 +230,7 @@ func (oc *optionalChainLowering) visitPropertyOrElementAccessExpression(node *as
 
 	var thisArg *ast.Expression
 	if captureThisArg {
-		expression, thisArg = oc.captureThisArg(expression)
+		expression, thisArg = oc.captureThisArg(expression, oc.getTransformedPrivateName(node) != nil)
 	}
 
 	if info := oc.getTransformedPrivateName(node); info != nil {
@@ -315,11 +352,11 @@ func (oc *optionalChainLowering) visitOptionalExpression(node *ast.Node, capture
 			isLast := i == len(chain)-1
 			info := oc.getTransformedPrivateName(segment)
 			if isLast && captureThisArg {
-				rightExpression, thisArg = oc.captureThisArg(rightExpression)
+				rightExpression, thisArg = oc.captureThisArg(rightExpression, info != nil)
 			} else if info != nil && !isLast && ast.IsCallExpression(chain[i+1]) {
 				// A transformed private name access is a helper call, which does not pass its receiver as
 				// the `this` argument of a subsequent call, so the receiver must be captured for that call.
-				rightExpression, nextCallThisArg = oc.captureThisArg(rightExpression)
+				rightExpression, nextCallThisArg = oc.captureThisArg(rightExpression, true)
 			}
 			rightExpression = oc.createMemberAccess(segment, rightExpression, info)
 		case ast.KindCallExpression:
@@ -327,6 +364,9 @@ func (oc *optionalChainLowering) visitOptionalExpression(node *ast.Node, capture
 			if callThisArg != nil {
 				rightExpression = oc.tx.Factory().NewFunctionCallCall(rightExpression, oc.cloneThisArg(callThisArg), args.Nodes)
 			} else {
+				if i == 0 && ast.IsIdentifier(rightExpression) && rightExpression.Text() == "eval" {
+					rightExpression = oc.tx.Factory().NewCommaExpression(oc.tx.Factory().NewNumericLiteral("0", ast.TokenFlagsNone), rightExpression)
+				}
 				rightExpression = oc.tx.Factory().NewCallExpression(rightExpression, nil /*questionDotToken*/, nil /*typeArguments*/, args, ast.NodeFlagsNone)
 			}
 		}
