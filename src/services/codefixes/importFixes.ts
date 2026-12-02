@@ -80,7 +80,9 @@ import {
     ImportSpecifier,
     insertImports,
     InternalSymbolName,
+    isBindingElement,
     isDefaultImport,
+    isExternalModuleNameRelative,
     isExternalModuleReference,
     isFullSourceFile,
     isIdentifier,
@@ -97,6 +99,7 @@ import {
     isJSXTagName,
     isNamedImports,
     isNamespaceImport,
+    isNonGlobalAmbientModule,
     isRequireVariableStatement,
     isSourceFileJS,
     isStringLiteral,
@@ -325,8 +328,25 @@ function createImportAdderWorker(sourceFile: SourceFile | FutureSourceFile, prog
     function addImportForModuleSymbol(symbolAlias: Symbol, isValidTypeOnlyUseSite: boolean, referenceImport: ImportOrRequireAliasDeclaration) {
         // Adds import for module, import alias will be symbolAlias.name
         const checker = program.getTypeChecker();
-        const moduleSymbol = checker.getAliasedSymbol(symbolAlias);
-        Debug.assert(moduleSymbol.flags & SymbolFlags.Module, "Expected symbol to be a module");
+        const resolvedSymbol = checker.getAliasedSymbol(symbolAlias);
+        let moduleSymbol: Symbol;
+        if (resolvedSymbol.flags & SymbolFlags.Module) {
+            moduleSymbol = resolvedSymbol;
+        }
+        else {
+            // Plain-value `export =` (e.g. CSS modules) resolves to a non-module symbol;
+            // recover the external module symbol from the reference import's specifier.
+            const declaration = isBindingElement(referenceImport)
+                ? findAncestor(referenceImport, isVariableDeclarationInitializedToRequire)
+                : referenceImport;
+            const moduleSpecifierNode = declaration && tryGetModuleSpecifierFromDeclaration(declaration);
+            const resolvedModule = moduleSpecifierNode && checker.resolveExternalModuleName(moduleSpecifierNode);
+            if (!resolvedModule || resolvedModule.declarations?.some(d => isNonGlobalAmbientModule(d) && (d.name.text.includes("*") || isExternalModuleNameRelative(d.name.text)))) {
+                addVerbatimImport(referenceImport);
+                return;
+            }
+            moduleSymbol = resolvedModule;
+        }
         const moduleSpecifierResolutionHost = createModuleSpecifierResolutionHost(program, host);
         const moduleSpecifierResult = moduleSpecifiers.getModuleSpecifiersWithCacheInfo(moduleSymbol, checker, compilerOptions, sourceFile, moduleSpecifierResolutionHost, preferences, /*options*/ undefined, /*forAutoImport*/ true);
 
@@ -347,7 +367,8 @@ function createImportAdderWorker(sourceFile: SourceFile | FutureSourceFile, prog
         const importKind = isImportDeclaration(referenceImport) ?
             isDefaultImport(referenceImport) ? ImportKind.Default : ImportKind.Namespace :
             isImportSpecifier(referenceImport) ? ImportKind.Named :
-            isImportClause(referenceImport) && !!referenceImport.name ? ImportKind.Default : ImportKind.Namespace;
+            isImportClause(referenceImport) && !!referenceImport.name ? ImportKind.Default :
+            isImportEqualsDeclaration(referenceImport) ? ImportKind.CommonJS : ImportKind.Namespace;
 
         const exportInfo = [{
             symbol: symbolAlias,
@@ -370,7 +391,7 @@ function createImportAdderWorker(sourceFile: SourceFile | FutureSourceFile, prog
         );
 
         let fix: FixAddNewImport | ImportFixWithModuleSpecifier;
-        if (existingFix && importKind !== ImportKind.Namespace && existingFix.kind !== ImportFixKind.UseNamespace && existingFix.kind !== ImportFixKind.JsdocTypeImport) {
+        if (existingFix && importKind !== ImportKind.Namespace && importKind !== ImportKind.CommonJS && existingFix.kind !== ImportFixKind.UseNamespace && existingFix.kind !== ImportFixKind.JsdocTypeImport) {
             fix = {
                 ...existingFix,
                 addAsTypeOnly,
@@ -378,6 +399,10 @@ function createImportAdderWorker(sourceFile: SourceFile | FutureSourceFile, prog
             };
         }
         else {
+            if (existingFix === undefined && !moduleSpecifierResult.moduleSpecifiers.length) {
+                addVerbatimImport(referenceImport);
+                return;
+            }
             fix = {
                 kind: ImportFixKind.AddNew,
                 moduleSpecifierKind: existingFix !== undefined ? existingFix.moduleSpecifierKind : moduleSpecifierResult.kind,
