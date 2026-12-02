@@ -46,18 +46,18 @@ class A {
         _A_arr.set(this, [1]);
     }
     test(a, obj) {
-        var _a, _b, _c, _d, _e, _f;
+        var _a, _b, _c, _d, _e;
         __classPrivateFieldSet(a, _A_p, 1, "f");
         __classPrivateFieldSet(_a = a, _A_p, __classPrivateFieldGet(_a, _A_p, "f") + 1, "f");
         __classPrivateFieldSet(_b = a, _A_p, (_c = __classPrivateFieldGet(_b, _A_p, "f"), _c++, _c), "f");
         a === null || a === void 0 ? true : delete __classPrivateFieldGet(a, _A_p, "f");
         a === null || a === void 0 ? true : delete __classPrivateFieldGet(a, _A_instances, "m", _A_m);
         a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_arr, "f")[0] = 1;
-        __classPrivateFieldSet(a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_d = a, _A_instances, "m", _A_m).call(_d), _A_p, 2, "f");
+        __classPrivateFieldSet(a === null || a === void 0 ? void 0 : (() => { }).call.call(__classPrivateFieldGet(_d = a, _A_instances, "m", _A_m), _d), _A_p, 2, "f");
         ({ x: ({ set value(_a) { __classPrivateFieldSet(a, _A_p, _a, "f"); } }).value } = obj);
         [({ set value(_a) { __classPrivateFieldSet(a, _A_p, _a, "f"); } }).value] = obj;
         for (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_p, "f") of []) { }
-        (typeof (_f = a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_e = a, _A_instances, "m", _A_m)) === "function" ? _f.bind(_e) : _f) `x`;
+        (() => { }).call.bind(a === null || a === void 0 ? void 0 : __classPrivateFieldGet(_e = a, _A_instances, "m", _A_m), _e) `x`;
         a === null || a === void 0 ? void 0 : a.;
         a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_p, "f").;
         new (a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _A_instances, "m", _A_m))();

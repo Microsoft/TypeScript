@@ -98,17 +98,17 @@ let E = (() => {
         #p = 2;
         #m() { return this; }
         static test(o, e) {
-            var _a, _b, _c, _d;
+            var _a, _b, _c, _d, _e, _f;
             o === null || o === void 0 ? void 0 : __classPrivateFieldGet(o, _classThis, "f", _E_s);
-            o === null || o === void 0 ? void 0 : __classPrivateFieldGet(_a = o, _classThis, "m", _E_sm).call(_a);
-            (o === null || o === void 0 ? void 0 : __classPrivateFieldGet(_b = o, _classThis, "m", _E_sm))?.call(_b);
+            o === null || o === void 0 ? void 0 : (() => { }).call.call(__classPrivateFieldGet(_a = o, _classThis, "m", _E_sm), _a);
+            ((_c = (o === null || o === void 0 ? void 0 : __classPrivateFieldGet(_b = o, _classThis, "m", _E_sm))) === null || _c === void 0 ? void 0 : (() => { }).call.bind(_c, _b))?.();
             e?.#p;
             e?.#m();
             (o === null || o === void 0 ? void 0 : __classPrivateFieldGet(o, _classThis, "f", _E_inst))?.#p;
             o === null || o === void 0 ? void 0 : __classPrivateFieldGet(o, _classThis, "f", _E_inst).#p;
             o === null || o === void 0 ? void 0 : __classPrivateFieldGet(o, _classThis, "f", _E_inst).#m();
-            (_c = f(o)) === null || _c === void 0 ? void 0 : __classPrivateFieldGet(_c, _classThis, "f", _E_inst).#m();
-            (o === null || o === void 0 ? void 0 : (_d = __classPrivateFieldGet(o, _classThis, "f", _E_inst)).#m)?.call(_d);
+            (_d = f(o)) === null || _d === void 0 ? void 0 : __classPrivateFieldGet(_d, _classThis, "f", _E_inst).#m();
+            ((_f = (o === null || o === void 0 ? void 0 : (_e = __classPrivateFieldGet(o, _classThis, "f", _E_inst)).#m)) === null || _f === void 0 ? void 0 : (() => { }).call.bind(_f, _e))?.();
             (o === null || o === void 0 ? void 0 : __classPrivateFieldGet(o, _classThis, "f", _E_inst))?.#m?.();
         }
         static {

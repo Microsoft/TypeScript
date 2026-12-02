@@ -1,6 +1,8 @@
 package estransforms
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/internal/ast"
 	"github.com/microsoft/TypeScript/tsc/internal/debug"
 	"github.com/microsoft/TypeScript/tsc/internal/printer"
@@ -83,9 +85,10 @@ func (oc *optionalChainLowering) getTransformedPrivateName(node *ast.Node) *priv
 }
 
 // captureThisArg captures `expression` in a temporary variable when it cannot safely be reused as the
-// `this` argument of a later call. A private getter can change an identifier receiver.
-func (oc *optionalChainLowering) captureThisArg(expression *ast.Expression, captureIdentifier bool) (*ast.Expression, *ast.Expression) {
-	if transformers.IsSimpleCopiableExpression(expression) && (!captureIdentifier || !ast.IsIdentifier(expression) || oc.tx.EmitContext().HasAutoGenerateInfo(expression)) {
+// `this` argument of a later call. In class fields lowering, even an identifier can change during
+// property-key or getter evaluation.
+func (oc *optionalChainLowering) captureThisArg(expression *ast.Expression) (*ast.Expression, *ast.Expression) {
+	if transformers.IsSimpleCopiableExpression(expression) && (oc.privateNames == nil || !ast.IsIdentifier(expression) || oc.tx.EmitContext().HasAutoGenerateInfo(expression)) {
 		return expression, expression
 	}
 	thisArg := oc.tx.Factory().NewTempVariable()
@@ -102,36 +105,43 @@ func (oc *optionalChainLowering) cloneThisArg(thisArg *ast.Expression) *ast.Expr
 	return clone
 }
 
-// Preserve non-callable values until the call or tag evaluates its arguments.
-func (oc *optionalChainLowering) bindCallTarget(expression *ast.Expression, thisArg *ast.Expression) *ast.Expression {
-	target := oc.tx.Factory().NewTempVariable()
-	oc.tx.EmitContext().AddVariableDeclaration(target)
-	return oc.tx.Factory().NewConditionalExpression(
-		oc.tx.Factory().NewStrictEqualityExpression(
-			oc.tx.Factory().NewTypeOfExpression(oc.tx.Factory().NewAssignmentExpression(target, expression)),
-			oc.tx.Factory().NewStringLiteral("function", ast.TokenFlagsNone),
-		),
-		oc.tx.Factory().NewToken(ast.KindQuestionToken),
-		oc.tx.Factory().NewFunctionBindCall(target, oc.cloneThisArg(thisArg), nil),
-		oc.tx.Factory().NewToken(ast.KindColonToken),
-		target,
+// Get Function.prototype.call without using a potentially shadowed global identifier.
+func (oc *optionalChainLowering) functionPrototypeCall() *ast.Expression {
+	factory := oc.tx.Factory()
+	emptyFunction := factory.NewArrowFunction(
+		nil, /*modifiers*/
+		nil, /*typeParameters*/
+		factory.NewNodeList(nil),
+		nil, /*returnType*/
+		nil, /*fullSignature*/
+		factory.NewToken(ast.KindEqualsGreaterThanToken),
+		factory.NewBlock(factory.NewNodeList(nil), false),
 	)
+	return factory.NewPropertyAccessExpression(emptyFunction, nil, factory.NewIdentifier("call"), ast.NodeFlagsNone)
 }
 
-func (oc *optionalChainLowering) callTarget(expression *ast.Expression) *ast.Expression {
-	target := oc.tx.Factory().NewTempVariable()
-	oc.tx.EmitContext().AddVariableDeclaration(target)
-	return oc.tx.Factory().NewConditionalExpression(
-		oc.tx.Factory().NewStrictEqualityExpression(
-			oc.tx.Factory().NewTypeOfExpression(oc.tx.Factory().NewAssignmentExpression(target, expression)),
-			oc.tx.Factory().NewStringLiteral("function", ast.TokenFlagsNone),
-		),
-		oc.tx.Factory().NewToken(ast.KindQuestionToken),
-		target,
-		oc.tx.Factory().NewToken(ast.KindColonToken),
-		oc.tx.Factory().NewObjectLiteralExpression(oc.tx.Factory().NewNodeList([]*ast.Node{
-			oc.tx.Factory().NewPropertyAssignment(nil, oc.tx.Factory().NewIdentifier("call"), nil, nil, target),
-		}), false),
+// Bind the intrinsic rather than the target: this captures the reference without looking up any
+// properties on the target or checking its callability before the arguments or substitutions run.
+func (oc *optionalChainLowering) bindCallTarget(target *ast.Expression, thisArg *ast.Expression) *ast.Expression {
+	return oc.tx.Factory().NewFunctionBindCall(oc.functionPrototypeCall(), target, []*ast.Node{oc.cloneThisArg(thisArg)})
+}
+
+func (oc *optionalChainLowering) callWithReceiver(target *ast.Expression, thisArg *ast.Expression, args []*ast.Node) *ast.Expression {
+	if oc.privateNames != nil {
+		// Call the target itself, not its `call` property, and check callability only after evaluating args.
+		return oc.tx.Factory().NewFunctionCallCall(oc.functionPrototypeCall(), target, append([]*ast.Node{thisArg}, args...))
+	}
+	return oc.tx.Factory().NewFunctionCallCall(target, thisArg, args)
+}
+
+func (oc *optionalChainLowering) createNullishConditional(left *ast.Expression, capturedLeft *ast.Expression, whenNull *ast.Expression, whenNotNull *ast.Expression) *ast.Expression {
+	factory := oc.tx.Factory()
+	return factory.NewConditionalExpression(
+		createNotNullCondition(oc.tx.EmitContext(), left, capturedLeft, true /*invert*/),
+		factory.NewToken(ast.KindQuestionToken),
+		whenNull,
+		factory.NewToken(ast.KindColonToken),
+		whenNotNull,
 	)
 }
 
@@ -167,29 +177,27 @@ func (oc *optionalChainLowering) visitCallOfOptionalChain(node *ast.CallExpressi
 	synth := expression.AsSyntheticReferenceExpression()
 	var res *ast.Node
 	if node.QuestionDotToken != nil {
-		// `a?.#m?.()` -> `(a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, ...))?.call(a)`
-		res = oc.tx.Factory().NewCallExpression(
-			oc.tx.Factory().NewPropertyAccessExpression(synth.Expression, node.QuestionDotToken, oc.tx.Factory().NewIdentifier("call"), ast.NodeFlagsOptionalChain),
-			nil, /*questionDotToken*/
-			nil, /*typeArguments*/
-			oc.tx.Factory().NewNodeList(append([]*ast.Node{oc.cloneThisArg(synth.ThisArg)}, args.Nodes...)),
-			ast.NodeFlagsOptionalChain,
+		// Keep the optional call so any following links still short-circuit with it.
+		factory := oc.tx.Factory()
+		target := factory.NewTempVariable()
+		oc.tx.EmitContext().AddVariableDeclaration(target)
+		callee := oc.createNullishConditional(
+			factory.NewAssignmentExpression(target, synth.Expression),
+			target,
+			factory.NewVoidZeroExpression(),
+			oc.bindCallTarget(target, synth.ThisArg),
 		)
+		res = factory.UpdateCallExpression(node, callee, node.QuestionDotToken, nil /*typeArguments*/, args, node.Flags)
 	} else {
-		// `(a?.b)()` -> `(a === null || a === void 0 ? void 0 : a.b).call(a)`
-		if oc.privateNames != nil {
-			res = oc.tx.Factory().NewFunctionCallCall(oc.callTarget(synth.Expression), synth.ThisArg, args.Nodes)
-		} else {
-			res = oc.tx.Factory().NewFunctionCallCall(synth.Expression, synth.ThisArg, args.Nodes)
-		}
+		res = oc.callWithReceiver(synth.Expression, synth.ThisArg, args.Nodes)
 	}
 	res.Loc = node.Loc
 	oc.tx.EmitContext().SetOriginal(res, node.AsNode())
 	return res
 }
 
-// visitParenthesizedExpression visits a parenthesized or partially emitted expression.
-func (oc *optionalChainLowering) visitParenthesizedExpression(node *ast.Expression, captureThisArg bool, isDelete bool) *ast.Expression {
+// visitOuterExpression visits a wrapper that preserves the reference of its inner expression.
+func (oc *optionalChainLowering) visitOuterExpression(node *ast.Expression, captureThisArg bool, isDelete bool) *ast.Expression {
 	expression := oc.visitNonOptionalExpression(node.Expression(), captureThisArg, isDelete)
 	var thisArg *ast.Expression
 	if ast.IsSyntheticReferenceExpression(expression) {
@@ -198,9 +206,12 @@ func (oc *optionalChainLowering) visitParenthesizedExpression(node *ast.Expressi
 		thisArg = expression.AsSyntheticReferenceExpression().ThisArg
 		expression = expression.AsSyntheticReferenceExpression().Expression
 	}
-	if ast.IsParenthesizedExpression(node) {
+	switch node.Kind {
+	case ast.KindParenthesizedExpression:
 		expression = oc.tx.Factory().UpdateParenthesizedExpression(node.AsParenthesizedExpression(), expression)
-	} else {
+	case ast.KindExpressionWithTypeArguments:
+		expression = oc.tx.Factory().UpdateExpressionWithTypeArguments(node.AsExpressionWithTypeArguments(), expression, node.TypeArgumentList())
+	default:
 		expression = oc.tx.Factory().UpdatePartiallyEmittedExpression(node.AsPartiallyEmittedExpression(), expression)
 	}
 	if thisArg != nil {
@@ -230,7 +241,7 @@ func (oc *optionalChainLowering) visitPropertyOrElementAccessExpression(node *as
 
 	var thisArg *ast.Expression
 	if captureThisArg {
-		expression, thisArg = oc.captureThisArg(expression, oc.getTransformedPrivateName(node) != nil)
+		expression, thisArg = oc.captureThisArg(expression)
 	}
 
 	if info := oc.getTransformedPrivateName(node); info != nil {
@@ -260,8 +271,8 @@ func (oc *optionalChainLowering) visitPropertyOrElementAccessExpression(node *as
 func (oc *optionalChainLowering) visitNonOptionalExpression(node *ast.Expression, captureThisArg bool, isDelete bool) *ast.Expression {
 	if captureThisArg || isDelete {
 		switch node.Kind {
-		case ast.KindParenthesizedExpression, ast.KindPartiallyEmittedExpression:
-			return oc.visitParenthesizedExpression(node, captureThisArg, isDelete)
+		case ast.KindParenthesizedExpression, ast.KindPartiallyEmittedExpression, ast.KindExpressionWithTypeArguments:
+			return oc.visitOuterExpression(node, captureThisArg, isDelete)
 		case ast.KindElementAccessExpression, ast.KindPropertyAccessExpression:
 			return oc.visitPropertyOrElementAccessExpression(node, captureThisArg, isDelete)
 		}
@@ -284,8 +295,9 @@ func flattenChain(chain *ast.Node) flattenResult {
 	for !ast.IsTaggedTemplateExpression(chain) && chain.QuestionDotToken() == nil {
 		chain = ast.SkipPartiallyEmittedExpressions(chain.Expression())
 		debug.Assert(!isNonNullChain(chain))
-		links = append([]*ast.Node{chain}, links...)
+		links = append(links, chain)
 	}
+	slices.Reverse(links)
 	return flattenResult{chain.Expression(), links}
 }
 
@@ -318,7 +330,6 @@ func isFlattenableOptionalChainLink(node *ast.Node) bool {
 // `?.` token. For example:
 //
 //	a?.b.c          ->  a === null || a === void 0 ? void 0 : a.b.c
-//	a?.#m()         ->  a === null || a === void 0 ? void 0 : __classPrivateFieldGet(a, _C_instances, "m", _C_m).call(a)
 //	delete a?.#p.x  ->  a === null || a === void 0 ? true : delete __classPrivateFieldGet(a, _C_p, "f").x
 //
 // When `captureThisArg` is true, the result is a synthetic reference containing the `this` argument to use
@@ -352,17 +363,17 @@ func (oc *optionalChainLowering) visitOptionalExpression(node *ast.Node, capture
 			isLast := i == len(chain)-1
 			info := oc.getTransformedPrivateName(segment)
 			if isLast && captureThisArg {
-				rightExpression, thisArg = oc.captureThisArg(rightExpression, info != nil)
+				rightExpression, thisArg = oc.captureThisArg(rightExpression)
 			} else if info != nil && !isLast && ast.IsCallExpression(chain[i+1]) {
 				// A transformed private name access is a helper call, which does not pass its receiver as
 				// the `this` argument of a subsequent call, so the receiver must be captured for that call.
-				rightExpression, nextCallThisArg = oc.captureThisArg(rightExpression, true)
+				rightExpression, nextCallThisArg = oc.captureThisArg(rightExpression)
 			}
 			rightExpression = oc.createMemberAccess(segment, rightExpression, info)
 		case ast.KindCallExpression:
 			args := oc.tx.Visitor().VisitNodes(segment.ArgumentList())
 			if callThisArg != nil {
-				rightExpression = oc.tx.Factory().NewFunctionCallCall(rightExpression, oc.cloneThisArg(callThisArg), args.Nodes)
+				rightExpression = oc.callWithReceiver(rightExpression, oc.cloneThisArg(callThisArg), args.Nodes)
 			} else {
 				if i == 0 && ast.IsIdentifier(rightExpression) && rightExpression.Text() == "eval" {
 					rightExpression = oc.tx.Factory().NewCommaExpression(oc.tx.Factory().NewNumericLiteral("0", ast.TokenFlagsNone), rightExpression)
@@ -379,13 +390,7 @@ func (oc *optionalChainLowering) visitOptionalExpression(node *ast.Node, capture
 		whenNull = oc.tx.Factory().NewTrueExpression()
 		rightExpression = oc.tx.Factory().NewDeleteExpression(rightExpression)
 	}
-	target := oc.tx.Factory().NewConditionalExpression(
-		createNotNullCondition(oc.tx.EmitContext(), leftExpression, capturedLeft, true /*invert*/),
-		oc.tx.Factory().NewToken(ast.KindQuestionToken),
-		whenNull,
-		oc.tx.Factory().NewToken(ast.KindColonToken),
-		rightExpression,
-	)
+	target := oc.createNullishConditional(leftExpression, capturedLeft, whenNull, rightExpression)
 	target.Loc = node.Loc
 	if thisArg != nil {
 		target = oc.tx.Factory().NewSyntheticReferenceExpression(target, thisArg)

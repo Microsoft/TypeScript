@@ -80,9 +80,10 @@ type classLexicalEnvironment struct {
 
 // classLexicalEnv is a linked list of class lexical environments.
 type classLexicalEnv struct {
-	previous   *classLexicalEnv
-	data       *classLexicalEnvironment
-	privateEnv *privateEnvironment
+	previous                   *classLexicalEnv
+	data                       *classLexicalEnvironment
+	privateEnv                 *privateEnvironment
+	optionalChainNeedsLowering map[*ast.Node]bool
 }
 
 type classFieldsTransformer struct {
@@ -701,11 +702,10 @@ func (tx *classFieldsTransformer) visitMethodOrAccessorDeclaration(node *ast.Nod
 	functionName := tx.getHoistedFunctionName(node)
 	if functionName != nil {
 		modifiers := tx.extractNonStaticNonAccessorModifiers(node)
-		tx.EmitContext().StartVariableEnvironment()
 		saved := tx.inIterationStatement
 		tx.inIterationStatement = false
+		params := tx.EmitContext().VisitParameters(node.ParameterList(), tx.Visitor())
 		body := tx.EmitContext().VisitFunctionBody(node.Body(), tx.Visitor())
-		params := tx.Visitor().VisitNodes(node.ParameterList())
 		tx.inIterationStatement = saved
 
 		funcExpr := tx.Factory().NewFunctionExpression(modifiers, node.BodyData().AsteriskToken, functionName, nil, params, nil, nil, body)
@@ -1425,26 +1425,44 @@ func (tx *classFieldsTransformer) visitTaggedTemplateExpression(node *ast.Tagged
 // transformed. Such a chain cannot keep its `?.` token, as the transformed private name access is not a
 // property access that can be short-circuited, so the chain must be lowered to a conditional expression.
 func (tx *classFieldsTransformer) isOptionalChainWithTransformedPrivateName(node *ast.Node) bool {
+	env := tx.lexicalEnvironment
+	if env == nil {
+		return false
+	}
+
+	var links []*ast.Node
 	found := false
 	for {
 		if !isFlattenableOptionalChainLink(node) {
 			return false
 		}
-		if tx.optionalChains.getTransformedPrivateName(node) != nil {
-			found = true
+		if cached, ok := env.optionalChainNeedsLowering[node]; ok {
+			found = cached
+			break
 		}
+		links = append(links, node)
 		if node.QuestionDotToken() != nil {
-			return found
+			break
 		}
 		node = ast.SkipPartiallyEmittedExpressions(node.Expression())
 	}
+
+	if env.optionalChainNeedsLowering == nil {
+		env.optionalChainNeedsLowering = make(map[*ast.Node]bool)
+	}
+	// Remember each prefix of the run so visiting its inner expressions doesn't rescan it.
+	for _, link := range slices.Backward(links) {
+		found = found || tx.optionalChains.getTransformedPrivateName(link) != nil
+		env.optionalChainNeedsLowering[link] = found
+	}
+	return found
 }
 
-// isParenthesizedOptionalChainWithTransformedPrivateName reports whether `node`, skipping parentheses, is a
-// property or element access ending an optional chain that contains a transformed private name, e.g. the
-// callee of `a?.#m?.()` or `(a?.#m)()`, or the operand of `delete a?.#p.x`.
+// isParenthesizedOptionalChainWithTransformedPrivateName reports whether `node`, skipping outer wrappers,
+// is a property or element access ending an optional chain that contains a transformed private name,
+// e.g. the callee of `a?.#m?.()` or `(a?.#m)()`, or the operand of `delete a?.#p.x`.
 func (tx *classFieldsTransformer) isParenthesizedOptionalChainWithTransformedPrivateName(node *ast.Node) bool {
-	node = ast.SkipOuterExpressions(node, ast.OEKParentheses|ast.OEKPartiallyEmittedExpressions)
+	node = ast.SkipOuterExpressions(node, ast.OEKParentheses|ast.OEKPartiallyEmittedExpressions|ast.OEKExpressionsWithTypeArguments)
 	return (ast.IsPropertyAccessExpression(node) || ast.IsElementAccessExpression(node)) && tx.isOptionalChainWithTransformedPrivateName(node)
 }
 
