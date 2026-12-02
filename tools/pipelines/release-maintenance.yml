@@ -102,6 +102,8 @@ jobs:
               - bash: npx hereby validate --all
                 displayName: hereby validate --all
                 condition: and(succeeded(), eq(variables['ReleaseConfigChanged'], 'true'))
+                env:
+                  TMPDIR: $(Agent.TempDirectory)
 
               - bash: node "$AGENT_TEMPDIRECTORY/release-maintenance.mjs" commit
                 ${{ if eq(parameters.operation, 'sync-branch') }}:
@@ -124,6 +126,7 @@ jobs:
                   displayName: Publish ${{ parameters.operation }}
                   env:
                     GH_TOKEN: $(GH_TOKEN)
+                    TMPDIR: $(Agent.TempDirectory)
 
                 - ${{ if ne(parameters.distinct_id, '') }}:
                     - bash: node "$AGENT_TEMPDIRECTORY/release-maintenance.mjs" post-result
