@@ -274,6 +274,11 @@ const customStructures: Structure[] = [
                 documentation: "The kind(s) of this reference (read, write, etc.).",
             },
             {
+                name: "_vs_resolutionStatus",
+                type: { kind: "reference", name: "VSResolutionStatusKind" },
+                documentation: "Whether this entry has been confirmed as a reference.",
+            },
+            {
                 name: "_vs_location",
                 type: { kind: "reference", name: "Location" },
                 documentation: "The location of this reference.",
@@ -814,6 +819,16 @@ const customEnumerations: Enumeration[] = [
         ],
     },
     {
+        name: "VSResolutionStatusKind",
+        type: { kind: "base", name: "integer" },
+        values: [
+            { name: "ConfirmedAsReference", value: 0 },
+            { name: "ConfirmedAsNotReference", value: 1 },
+            { name: "NotConfirmed", value: 2 },
+            { name: "NotProcessed", value: 3 },
+        ],
+    },
+    {
         name: "CodeLensKind",
         type: {
             kind: "base",
@@ -1115,7 +1130,7 @@ function patchAndPreprocessModel() {
                 documentation: "Provider options for the VS auto-insert feature via textDocument/_vs_onAutoInsert.",
             });
             structure.properties.push({
-                name: "_vs_referencesProvider",
+                name: "_vs_ReferencesProvider",
                 type: { kind: "base", name: "boolean" },
                 optional: true,
                 documentation: "The server provides VS-specific grouped references via textDocument/_vs_references.",

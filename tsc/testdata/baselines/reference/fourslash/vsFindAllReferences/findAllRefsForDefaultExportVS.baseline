@@ -12,6 +12,7 @@
     "_vs_kind": [
       17
     ],
+    "_vs_resolutionStatus": 0,
     "_vs_location": {
       "uri": "file:///a.ts",
       "range": {
@@ -78,6 +79,7 @@
     "_vs_kind": [
       17
     ],
+    "_vs_resolutionStatus": 0,
     "_vs_location": {
       "uri": "file:///b.ts",
       "range": {
@@ -160,6 +162,7 @@
     "_vs_kind": [
       3
     ],
+    "_vs_resolutionStatus": 0,
     "_vs_location": {
       "uri": "file:///b.ts",
       "range": {
@@ -190,6 +193,7 @@
     "_vs_kind": [
       17
     ],
+    "_vs_resolutionStatus": 0,
     "_vs_location": {
       "uri": "file:///b.ts",
       "range": {
@@ -272,6 +276,7 @@
     "_vs_kind": [
       3
     ],
+    "_vs_resolutionStatus": 0,
     "_vs_location": {
       "uri": "file:///b.ts",
       "range": {

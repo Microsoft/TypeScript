@@ -5395,7 +5395,7 @@ type ServerCapabilities struct {
 	VSOnAutoInsertProvider *VSOnAutoInsertOptions `json:"_vs_onAutoInsertProvider,omitzero"`
 
 	// The server provides VS-specific grouped references via textDocument/_vs_references.
-	VSReferencesProvider *bool `json:"_vs_referencesProvider,omitzero"`
+	VSReferencesProvider *bool `json:"_vs_ReferencesProvider,omitzero"`
 }
 
 var _ json.UnmarshalerFrom = (*ServerCapabilities)(nil)
@@ -8947,6 +8947,9 @@ type VSReferenceItem struct {
 	// The kind(s) of this reference (read, write, etc.).
 	VSKind *[]VSReferenceKind `json:"_vs_kind,omitzero"`
 
+	// Whether this entry has been confirmed as a reference.
+	VSResolutionStatus VSResolutionStatusKind `json:"_vs_resolutionStatus" lsp:"required"`
+
 	// The location of this reference.
 	VSLocation Location `json:"_vs_location" lsp:"required"`
 
@@ -10673,6 +10676,27 @@ func (e VSReferenceKind) String() string {
 		return fmt.Sprintf("VSReferenceKind(%d)", e)
 	}
 	return _VSReferenceKind_name[_VSReferenceKind_index[i]:_VSReferenceKind_index[i+1]]
+}
+
+type VSResolutionStatusKind int32
+
+const (
+	VSResolutionStatusKindConfirmedAsReference    VSResolutionStatusKind = 0
+	VSResolutionStatusKindConfirmedAsNotReference VSResolutionStatusKind = 1
+	VSResolutionStatusKindNotConfirmed            VSResolutionStatusKind = 2
+	VSResolutionStatusKindNotProcessed            VSResolutionStatusKind = 3
+)
+
+const _VSResolutionStatusKind_name = "ConfirmedAsReferenceConfirmedAsNotReferenceNotConfirmedNotProcessed"
+
+var _VSResolutionStatusKind_index = [...]uint16{0, 20, 43, 55, 67}
+
+func (e VSResolutionStatusKind) String() string {
+	i := int(e) - 0
+	if i < 0 || i >= len(_VSResolutionStatusKind_index)-1 {
+		return fmt.Sprintf("VSResolutionStatusKind(%d)", e)
+	}
+	return _VSResolutionStatusKind_name[_VSResolutionStatusKind_index[i]:_VSResolutionStatusKind_index[i+1]]
 }
 
 type CodeLensKind string

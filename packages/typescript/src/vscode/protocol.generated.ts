@@ -2744,6 +2744,10 @@ export interface VSReferenceItem {
      */
     _vs_kind?: VSReferenceKind[] | undefined;
     /**
+     * Whether this entry has been confirmed as a reference.
+     */
+    _vs_resolutionStatus: VSResolutionStatusKind;
+    /**
      * The location of this reference.
      */
     _vs_location: Location;
@@ -2762,6 +2766,8 @@ export interface VSReferenceItem {
 }
 
 export type VSReferenceKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17;
+
+export type VSResolutionStatusKind = 0 | 1 | 2 | 3;
 
 /**
  * A workspace edit represents changes to many resources managed in the workspace. The edit

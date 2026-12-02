@@ -10,6 +10,7 @@
     "_vs_kind": [
       17
     ],
+    "_vs_resolutionStatus": 0,
     "_vs_location": {
       "uri": "file:///main.ts",
       "range": {
@@ -42,6 +43,7 @@
     "_vs_kind": [
       3
     ],
+    "_vs_resolutionStatus": 0,
     "_vs_location": {
       "uri": "file:///main.ts",
       "range": {

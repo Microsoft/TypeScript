@@ -938,6 +938,42 @@ func TestUnmarshalEmptyObject(t *testing.T) {
 	})
 }
 
+func TestInitializeResultVisualStudioReferencesCapability(t *testing.T) {
+	t.Parallel()
+
+	data, err := json.Marshal(&InitializeResult{
+		Capabilities: &ServerCapabilities{VSReferencesProvider: new(true)},
+	})
+	assert.NilError(t, err)
+
+	var clientResult struct {
+		Capabilities struct {
+			VSReferencesProvider bool `json:"_vs_ReferencesProvider"`
+		} `json:"capabilities"`
+	}
+	assert.NilError(t, json.Unmarshal(data, &clientResult))
+	assert.Assert(t, clientResult.Capabilities.VSReferencesProvider,
+		"Visual Studio did not recognize the VS references provider: %s", data)
+}
+
+func TestVisualStudioReferenceItemResolutionStatus(t *testing.T) {
+	t.Parallel()
+
+	data, err := json.Marshal(&VSReferenceItem{
+		VSLocation: Location{Uri: "file:///a.ts"},
+		VSKind:     &[]VSReferenceKind{VSReferenceKindRead},
+	})
+	assert.NilError(t, err)
+
+	var clientItem struct {
+		ResolutionStatus *int32 `json:"_vs_resolutionStatus"`
+	}
+	assert.NilError(t, json.Unmarshal(data, &clientItem))
+	assert.Assert(t, clientItem.ResolutionStatus != nil,
+		"Visual Studio requires a resolution status even when it is zero: %s", data)
+	assert.Equal(t, *clientItem.ResolutionStatus, int32(0))
+}
+
 func TestMarshalOmitsZeroOptionalFields(t *testing.T) {
 	t.Parallel()
 
