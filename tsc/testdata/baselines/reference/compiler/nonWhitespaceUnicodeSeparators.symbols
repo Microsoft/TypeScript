@@ -2,10 +2,10 @@
 
 === a.ts ===
 varnel;
->nel : Symbol(nel, Decl(a.ts, 0, 3), Decl(b.js, 0, 3))
+>nel : Symbol(nel, Decl(a.ts, 0, 4), Decl(b.js, 0, 4))
 
 var​zwsp;
->zwsp : Symbol(zwsp, Decl(a.ts, 1, 3), Decl(b.js, 1, 3))
+>zwsp : Symbol(zwsp, Decl(a.ts, 1, 4), Decl(b.js, 1, 4))
 
 var᠎mvs;
 >mvs : Symbol(mvs, Decl(a.ts, 2, 4))
@@ -20,10 +20,10 @@ var c = 1;​var d = 2;
 
 === b.js ===
 varnel;
->nel : Symbol(nel, Decl(a.ts, 0, 3), Decl(b.js, 0, 3))
+>nel : Symbol(nel, Decl(a.ts, 0, 4), Decl(b.js, 0, 4))
 
 var​zwsp;
->zwsp : Symbol(zwsp, Decl(a.ts, 1, 3), Decl(b.js, 1, 3))
+>zwsp : Symbol(zwsp, Decl(a.ts, 1, 4), Decl(b.js, 1, 4))
 
 === c.tsx ===
 declare var React: any;

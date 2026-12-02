@@ -37,5 +37,5 @@ var nel;
 var zwsp;
 //// [c.js]
 "use strict";
-const x = React.createElement("div", null, "text");
-const y = React.createElement("div", null, "text");
+const x = React.createElement("div", null, "\u200Btext\u200B");
+const y = React.createElement("div", null, "\u0085text\u0085");
