@@ -47,17 +47,17 @@ var App;
     App.input = "text";
     App.Label = () => null;
     App.components = { Label: App.Label };
-    App.Field = () => <App.label><App.input type={App.input}/>{App.label}<App.Label></App.Label><App.components.Label /></App.label>;
+    App.Field = () => <label><input type={App.input}/>{App.label}<App.Label></App.Label><App.components.Label /></label>;
 })(App || (exports.App = App = {}));
 exports.label = "Module";
-const Label = () => <exports.label>{exports.label}</exports.label>;
+const Label = () => <label>{exports.label}</label>;
 exports.Label = Label;
 //// [imported.jsx]
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.field = void 0;
 const app_1 = require("./app");
-exports.field = <app_1.label title={app_1.label}><app_1.Label /></app_1.label>;
+exports.field = <label title={app_1.label}><app_1.Label /></label>;
 //// [merged1.jsx]
 "use strict";
 var Merged;
@@ -70,5 +70,5 @@ var Merged;
 "use strict";
 var Merged;
 (function (Merged) {
-    Merged.Field = () => <Merged.label><Merged.input type={Merged.input}/>{Merged.label}<Merged.Label /></Merged.label>;
+    Merged.Field = () => <label><input type={Merged.input}/>{Merged.label}<Merged.Label /></label>;
 })(Merged || (Merged = {}));

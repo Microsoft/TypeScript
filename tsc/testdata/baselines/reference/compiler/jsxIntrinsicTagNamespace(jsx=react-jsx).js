@@ -48,7 +48,7 @@ var App;
     App.input = "text";
     App.Label = () => null;
     App.components = { Label: App.Label };
-    App.Field = () => (0, jsx_runtime_1.jsxs)(App.label, { children: [(0, jsx_runtime_1.jsx)(App.input, { type: App.input }), App.label, (0, jsx_runtime_1.jsx)(App.Label, {}), (0, jsx_runtime_1.jsx)(App.components.Label, {})] });
+    App.Field = () => (0, jsx_runtime_1.jsxs)("label", { children: [(0, jsx_runtime_1.jsx)("input", { type: App.input }), App.label, (0, jsx_runtime_1.jsx)(App.Label, {}), (0, jsx_runtime_1.jsx)(App.components.Label, {})] });
 })(App || (exports.App = App = {}));
 exports.label = "Module";
 const Label = () => (0, jsx_runtime_1.jsx)("label", { children: exports.label });
@@ -72,5 +72,5 @@ var Merged;
 "use strict";
 var Merged;
 (function (Merged) {
-    Merged.Field = () => _jsxs(Merged.label, { children: [_jsx(Merged.input, { type: Merged.input }), Merged.label, _jsx(Merged.Label, {})] });
+    Merged.Field = () => _jsxs("label", { children: [_jsx("input", { type: Merged.input }), Merged.label, _jsx(Merged.Label, {})] });
 })(Merged || (Merged = {}));

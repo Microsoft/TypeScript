@@ -47,8 +47,8 @@ var App;
     App.input = "text";
     App.Label = () => null;
     App.components = { Label: App.Label };
-    App.Field = () => React.createElement(App.label, null,
-        React.createElement(App.input, { type: App.input }),
+    App.Field = () => React.createElement("label", null,
+        React.createElement("input", { type: App.input }),
         App.label,
         React.createElement(App.Label, null),
         React.createElement(App.components.Label, null));
@@ -75,8 +75,8 @@ var Merged;
 "use strict";
 var Merged;
 (function (Merged) {
-    Merged.Field = () => React.createElement(Merged.label, null,
-        React.createElement(Merged.input, { type: Merged.input }),
+    Merged.Field = () => React.createElement("label", null,
+        React.createElement("input", { type: Merged.input }),
         Merged.label,
         React.createElement(Merged.Label, null));
 })(Merged || (Merged = {}));
