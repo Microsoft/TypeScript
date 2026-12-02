@@ -74,7 +74,7 @@ declare module 'input' {
 export {};
 
 //// [/home/src/workspaces/project/producer/dist/tsconfig.tsbuildinfo] *new* 
-{"version":"FakeTSVersion","root":[2],"fileNames":["lib.es2020.d.ts","../index.ts"],"fileInfos":[{"version":"8859c12c614ce56ba9a18e58384a198f-/// <reference no-default-lib=\"true\"/>\ninterface Boolean {}\ninterface Function {}\ninterface CallableFunction {}\ninterface NewableFunction {}\ninterface IArguments {}\ninterface Number { toExponential: any; }\ninterface Object {}\ninterface RegExp {}\ninterface String { charAt: any; }\ninterface Array<T> { length: number; [n: number]: T; }\ninterface ReadonlyArray<T> {}\ninterface SymbolConstructor {\n    (desc?: string | number): symbol;\n    for(name: string): symbol;\n    readonly toStringTag: symbol;\n}\ndeclare var Symbol: SymbolConstructor;\ninterface Symbol {\n    readonly [Symbol.toStringTag]: string;\n}\ndeclare const console: { log(msg: any): void; };","affectsGlobalScope":true,"impliedNodeFormat":1},{"version":"5db005431628d0037c2fc136bf7654c7-declare module 'input' { export const value: number; }\n","signature":"a6c9c8115f87b440d148380a0edeb889-declare module 'input' {\n    const value: number;\n}\nexport {};\n","impliedNodeFormat":1}],"options":{"composite":true,"emitDeclarationOnly":true,"declaration":true,"module":99,"moduleResolution":100,"moduleDetection":3,"outDir":"./","rootDir":"..","strict":true,"target":7},"semanticDiagnosticsPerFile":[[2,[{"pos":15,"end":22,"code":2664,"category":1,"messageKey":"Invalid_module_name_in_augmentation_module_0_cannot_be_found_2664","messageArgs":["input"]}]]],"latestChangedDtsFile":"./index.d.ts"}
+{"version":"FakeTSVersion","root":[2],"fileNames":["lib.es2020.d.ts","../index.ts"],"fileInfos":[{"version":"8859c12c614ce56ba9a18e58384a198f-/// <reference no-default-lib=\"true\"/>\ninterface Boolean {}\ninterface Function {}\ninterface CallableFunction {}\ninterface NewableFunction {}\ninterface IArguments {}\ninterface Number { toExponential: any; }\ninterface Object {}\ninterface RegExp {}\ninterface String { charAt: any; }\ninterface Array<T> { length: number; [n: number]: T; }\ninterface ReadonlyArray<T> {}\ninterface SymbolConstructor {\n    (desc?: string | number): symbol;\n    for(name: string): symbol;\n    readonly toStringTag: symbol;\n}\ndeclare var Symbol: SymbolConstructor;\ninterface Symbol {\n    readonly [Symbol.toStringTag]: string;\n}\ndeclare const console: { log(msg: any): void; };","affectsGlobalScope":true,"impliedNodeFormat":1},{"version":"5db005431628d0037c2fc136bf7654c7-declare module 'input' { export const value: number; }\n","signature":"a6c9c8115f87b440d148380a0edeb889-declare module 'input' {\n    const value: number;\n}\nexport {};\n","impliedNodeFormat":1,"moduleAugmentations":"268:54:declare module 'input' { export const value: number; };"}],"options":{"composite":true,"emitDeclarationOnly":true,"declaration":true,"module":99,"moduleResolution":100,"moduleDetection":3,"outDir":"./","rootDir":"..","strict":true,"target":7},"semanticDiagnosticsPerFile":[[2,[{"pos":15,"end":22,"code":2664,"category":1,"messageKey":"Invalid_module_name_in_augmentation_module_0_cannot_be_found_2664","messageArgs":["input"]}]]],"latestChangedDtsFile":"./index.d.ts"}
 //// [/home/src/workspaces/project/producer/dist/tsconfig.tsbuildinfo.readable.baseline.txt] *new* 
 {
   "version": "FakeTSVersion",
@@ -111,7 +111,8 @@ export {};
       "original": {
         "version": "5db005431628d0037c2fc136bf7654c7-declare module 'input' { export const value: number; }\n",
         "signature": "a6c9c8115f87b440d148380a0edeb889-declare module 'input' {\n    const value: number;\n}\nexport {};\n",
-        "impliedNodeFormat": 1
+        "impliedNodeFormat": 1,
+        "moduleAugmentations": "268:54:declare module 'input' { export const value: number; };"
       }
     }
   ],
@@ -145,7 +146,7 @@ export {};
     ]
   ],
   "latestChangedDtsFile": "./index.d.ts",
-  "size": 1518
+  "size": 1605
 }
 
 producer/tsconfig.json::

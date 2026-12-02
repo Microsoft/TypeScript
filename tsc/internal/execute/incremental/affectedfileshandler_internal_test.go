@@ -8,6 +8,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/collections"
 	"github.com/microsoft/TypeScript/tsc/internal/compiler"
 	"github.com/microsoft/TypeScript/tsc/internal/core"
+	"github.com/microsoft/TypeScript/tsc/internal/parser"
 	"github.com/microsoft/TypeScript/tsc/internal/tsoptions"
 	"github.com/microsoft/TypeScript/tsc/internal/tspath"
 	"github.com/microsoft/TypeScript/tsc/internal/vfs"
@@ -31,6 +32,149 @@ func buildAndEmitTestProgram(t *testing.T, fs vfs.FS) {
 	program := buildTestProgram(t, fs)
 	assert.Equal(t, len(program.GetSemanticDiagnostics(t.Context(), nil)), 0)
 	assert.Equal(t, len(program.Emit(t.Context(), compiler.EmitOptions{}).Diagnostics), 0)
+}
+
+func TestModuleAugmentationRemovalInvalidatesCachedDiagnostics(t *testing.T) {
+	t.Parallel()
+	if !bundled.Embedded {
+		t.Skip("bundled files are not embedded")
+	}
+
+	fs := bundled.WrapFS(vfstest.FromMap(map[string]string{
+		"/tsconfig.json": `{"compilerOptions":{"noEmit":true,"incremental":true}}`,
+		"/library.ts":    `export const version = '1.0';`,
+		"/augmentation.ts": `import './library';
+
+declare module './library' {
+	const version: string;
+}`,
+	}, tspath.CaseSensitive))
+
+	old := buildTestProgram(t, fs)
+	initial := old.GetSemanticDiagnostics(t.Context(), nil)
+	found := false
+	for _, diagnostic := range initial {
+		if diagnostic.Code() == 2451 {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("initial build should report TS2451, got: %v", initial)
+	}
+	if diagnostics := old.Emit(t.Context(), compiler.EmitOptions{}).Diagnostics; len(diagnostics) != 0 {
+		t.Fatalf("initial emit diagnostics: %v", diagnostics)
+	}
+
+	assert.NilError(t, fs.WriteFile("/augmentation.ts", `import './library';`))
+
+	current := buildTestProgram(t, fs)
+
+	actual := current.GetSemanticDiagnostics(t.Context(), nil)
+	for _, diagnostic := range actual {
+		if diagnostic.Code() == 2451 &&
+			diagnostic.File() != nil &&
+			diagnostic.File().FileName().AsString() == "/library.ts" {
+			t.Fatalf("stale TS2451 remains in library.ts after removing the augmentation: %v", diagnostic)
+		}
+	}
+	if len(actual) != 0 {
+		t.Fatalf("unexpected diagnostics after removing the augmentation: %v", actual)
+	}
+}
+
+func TestModuleAugmentationWithoutImportInvalidatesCachedDiagnostics(t *testing.T) {
+	t.Parallel()
+	if !bundled.Embedded {
+		t.Skip("bundled files are not embedded")
+	}
+
+	fs := bundled.WrapFS(vfstest.FromMap(map[string]string{
+		"/tsconfig.json": `{"compilerOptions":{"noEmit":true,"incremental":true}}`,
+		"/library.ts":    `export const version = '1.0';`,
+		"/augmentation.ts": `export {};
+
+declare module './library' {
+	const version: string;
+}`,
+	}, tspath.CaseSensitive))
+
+	old := buildTestProgram(t, fs)
+	initial := old.GetSemanticDiagnostics(t.Context(), nil)
+	found := false
+	for _, diagnostic := range initial {
+		if diagnostic.Code() == 2451 {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("initial build should report TS2451, got: %v", initial)
+	}
+
+	if diagnostics := old.Emit(t.Context(), compiler.EmitOptions{}).Diagnostics; len(diagnostics) != 0 {
+		t.Fatalf("initial emit diagnostics: %v", diagnostics)
+	}
+
+	assert.NilError(t, fs.WriteFile("/augmentation.ts", `export {};`))
+
+	current := buildTestProgram(t, fs)
+	actual := current.GetSemanticDiagnostics(t.Context(), nil)
+	for _, diagnostic := range actual {
+		if diagnostic.Code() == 2451 &&
+			diagnostic.File() != nil &&
+			diagnostic.File().FileName().AsString() == "/library.ts" {
+			t.Fatalf("stale TS2451 remains in library.ts after removing the augmentation: %v", diagnostic)
+		}
+	}
+	if len(actual) != 0 {
+		t.Fatalf("unexpected diagnostics after removing the augmentation: %v", actual)
+	}
+}
+
+func TestModuleAugmentationChangeInvalidatesCachedDiagnostics(t *testing.T) {
+	t.Parallel()
+	if !bundled.Embedded {
+		t.Skip("bundled files are not embedded")
+	}
+
+	fs := bundled.WrapFS(vfstest.FromMap(map[string]string{
+		"/tsconfig.json": `{"compilerOptions":{"noEmit":true,"incremental":true}}`,
+		"/library.ts":    `export const version = '1.0';`,
+		"/augmentation.ts": `import './library';
+
+declare module './library' {
+	const version: string;
+}`,
+	}, tspath.CaseSensitive))
+
+	old := buildTestProgram(t, fs)
+	initial := old.GetSemanticDiagnostics(t.Context(), nil)
+	found := false
+	for _, diagnostic := range initial {
+		if diagnostic.Code() == 2451 {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("initial build should report TS2451, got: %v", initial)
+	}
+	if diagnostics := old.Emit(t.Context(), compiler.EmitOptions{}).Diagnostics; len(diagnostics) != 0 {
+		t.Fatalf("initial emit diagnostics: %v", diagnostics)
+	}
+
+	assert.NilError(t, fs.WriteFile("/augmentation.ts", `import './library';
+
+declare module './library' {
+	interface Metadata {}
+}`))
+
+	current := buildTestProgram(t, fs)
+	actual := current.GetSemanticDiagnostics(t.Context(), nil)
+	if len(actual) != 0 {
+		t.Fatalf("unexpected diagnostics after changing the augmentation: %v", actual)
+	}
 }
 
 func TestUpdateShapeSignatureCachedResult(t *testing.T) {
@@ -97,4 +241,40 @@ func TestCollectFilesAffectedByChangedDefaultLibrary(t *testing.T) {
 	assert.Assert(t, h.hasAllFilesExcludingDefaultLibraryFile.Load())
 	assert.Assert(t, result.Has(program.program.GetSourceFile("/a.ts")))
 	assert.Assert(t, !result.Has(lib))
+}
+
+func TestModuleAugmentationFingerprintWithUnicodePrefix(t *testing.T) {
+	t.Parallel()
+
+	declaration := `declare module './library' {
+    interface Metadata {}
+}`
+
+	parse := func(prefix string) *ast.SourceFile {
+		return parser.ParseSourceFile(
+			ast.SourceFileParseOptions{FileName: "/main.ts"},
+			prefix+"\nexport {};\n"+declaration,
+			core.ScriptKindTS,
+		)
+	}
+
+	asciiFile := parse("const prefix = 'plain';")
+	unicodeFile := parse("const prefix = 'café ☀️';")
+
+	if len(asciiFile.ModuleAugmentations) != 1 {
+		t.Fatalf("expected one ASCII module augmentation, got %d", len(asciiFile.ModuleAugmentations))
+	}
+	if len(unicodeFile.ModuleAugmentations) != 1 {
+		t.Fatalf("expected one Unicode module augmentation, got %d", len(unicodeFile.ModuleAugmentations))
+	}
+
+	asciiFingerprint := moduleAugmentationsFingerprint(asciiFile.ModuleAugmentations)
+	unicodeFingerprint := moduleAugmentationsFingerprint(unicodeFile.ModuleAugmentations)
+
+	if asciiFingerprint == "" {
+		t.Fatal("expected a non-empty module augmentation fingerprint")
+	}
+	if unicodeFingerprint != asciiFingerprint {
+		t.Fatalf("Unicode prefix changed the fingerprint:\nASCII:   %q\nUnicode: %q", asciiFingerprint, unicodeFingerprint)
+	}
 }

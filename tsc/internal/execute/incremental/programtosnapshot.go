@@ -110,6 +110,7 @@ func (t *toProgramSnapshot) computeProgramFileChanges() {
 			version := t.snapshot.computeHash(versionText)
 			impliedNodeFormat := t.program.GetSourceFileMetaData(file.PathKey()).ImpliedNodeFormat
 			affectsGlobalScope := fileAffectsGlobalScope(file)
+			moduleAugmentations := moduleAugmentationsFingerprint(file.ModuleAugmentations)
 			var signature string
 			newReferences := getReferencedFiles(t.program, file)
 			if newReferences != nil {
@@ -161,14 +162,54 @@ func (t *toProgramSnapshot) computeProgramFileChanges() {
 				signature = version
 			}
 			t.snapshot.fileInfos.Store(file.PathKey(), &FileInfo{
-				version:            version,
-				signature:          signature,
-				affectsGlobalScope: affectsGlobalScope,
-				impliedNodeFormat:  impliedNodeFormat,
+				version:             version,
+				signature:           signature,
+				affectsGlobalScope:  affectsGlobalScope,
+				impliedNodeFormat:   impliedNodeFormat,
+				moduleAugmentations: moduleAugmentations,
 			})
 		})
 	}
 	wg.RunAndWait()
+
+	t.invalidateChangedModuleAugmentationTargets()
+}
+
+func (t *toProgramSnapshot) invalidateChangedModuleAugmentationTargets() {
+	if t.oldProgram == nil {
+		return
+	}
+
+	invalidateReferences := func(refs *referenceMap, owner tspath.PathKey) {
+		if references, ok := refs.getReferences(owner); ok {
+			for path := range references.Keys() {
+				t.snapshot.semanticDiagnosticsPerFile.Delete(path)
+				t.snapshot.emitDiagnosticsPerFile.Delete(path)
+			}
+		}
+	}
+
+	// Invalidate targets from removed or changed augmentations.
+	t.oldProgram.snapshot.fileInfos.Range(func(path tspath.PathKey, oldInfo *FileInfo) bool {
+		newInfo, exists := t.snapshot.fileInfos.Load(path)
+		if oldInfo.moduleAugmentations != "" &&
+			(!exists ||
+				oldInfo.moduleAugmentations != newInfo.moduleAugmentations) {
+			invalidateReferences(&t.oldProgram.snapshot.referencedMap, path)
+		}
+		return true
+	})
+
+	// Invalidate targets from added or changed augmentations.
+	t.snapshot.fileInfos.Range(func(path tspath.PathKey, newInfo *FileInfo) bool {
+		oldInfo, exists := t.oldProgram.snapshot.fileInfos.Load(path)
+		if newInfo.moduleAugmentations != "" &&
+			(!exists ||
+				newInfo.moduleAugmentations != oldInfo.moduleAugmentations) {
+			invalidateReferences(&t.snapshot.referencedMap, path)
+		}
+		return true
+	})
 }
 
 func (t *toProgramSnapshot) handleFileDelete() {
