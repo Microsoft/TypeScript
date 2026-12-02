@@ -219,6 +219,7 @@ Notes are preserved as Markdown. Duplicate old APIs and invalid decisions are er
 | `Type.isIntersection` | mapped | `Type.isIntersectionType` |  |
 | `Type.isLiteral` | mapped | `Type.isLiteralType` |  |
 | `Type.isNumberLiteral` | mapped | `Type.isNumberLiteralType` |  |
+| `Type.isStringLiteral` | mapped | `Type.isStringLiteralType` | Semantic type predicate; ts.isStringLiteral instead tests an AST node. |
 | `Type.isUnion` | mapped | `Type.isUnionType` |  |
 | `Type.isUnionOrIntersection` | low priority |  |  |
 | `TypeChecker.getAugmentedPropertiesOfType` | omitted |  | use `Type.getApparentProperties()` instead |

@@ -69,10 +69,11 @@ Types not compared:
 getResolvedProjectReferences
 getSourceFiles
 
-# LanguageService methods missing from Project (64)
+# LanguageService methods missing from LanguageService (64)
 applyCodeActionCommand
 cleanupSemanticCache
 commentSelection
+dispose
 findReferences
 findRenameLocations
 getApplicableRefactors
@@ -83,7 +84,6 @@ getCombinedCodeFix
 getCompilerOptionsDiagnostics
 getCompletionEntryDetails
 getCompletionEntrySymbol
-getCompletionsAtPosition
 getDefinitionAndBoundSpan
 getDefinitionAtPosition
 getDocCommentTemplateAtPosition

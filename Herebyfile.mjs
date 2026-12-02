@@ -760,12 +760,34 @@ export const generateAPI = task({
 });
 
 async function runGenerateAPIDiff() {
-    await run("node", ["tools/scripts/gen/apiDiff.mts"]);
+    const { default: cache } = await import("./tools/scripts/gen/cache.mts");
+    await cache({
+        cwd: __dirname,
+        inputs: [
+            __filename,
+            "tools/scripts/gen/apiDiff.mts",
+            "tools/scripts/gen/apiDecisions.mts",
+            "tools/scripts/gen/utils.mts",
+            "tsc/testdata/apiDecisions.md",
+            "packages/typescript/src/**/*.ts",
+            "packages/typescript/enums/*.d.ts",
+            "packages/typescript/vendor/**/*.d.ts",
+            "packages/typescript/tsconfig*.json",
+            "packages/typescript/package.json",
+            "node_modules/typescript/package.json",
+            "node_modules/typescript/lib/*.d.ts",
+            "node_modules/@types/**/*.d.ts",
+        ],
+        outputs: ["tsc/testdata/apiDiff.txt"],
+        commands: [["node", "tools/scripts/gen/apiDiff.mts"]],
+        envInputs: [],
+        force: !!options.force,
+    });
 }
 
 export const generateAPIDiff = task({
     name: "generate:api-diff",
-    description: "Generates the API compatibility report.",
+    description: "Generates the API compatibility report. Pass --force to regenerate unchanged files.",
     dependencies: [generateAST, generateAPI],
     outputs: ["tsc/testdata/apiDiff.txt"],
     run: runGenerateAPIDiff,
