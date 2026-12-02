@@ -212,7 +212,7 @@ Notes are preserved as Markdown. Duplicate old APIs and invalid decisions are er
 | `Symbol.getEscapedName` | mapped | `Symbol.escapedName` |  |
 | `Symbol.getFlags` | mapped | `Symbol.flags` |  |
 | `Symbol.getName` | mapped | `Symbol.name` |  |
-| `Type.getConstraint` | mapped | `TypeParameter.getConstraint` | Available as an async method on TypeParameter, not as a public Type property. Narrow with type.isTypeParameter() before calling; the old method returned undefined for non-type-parameters. See packages/typescript/src/api/async/types.ts. |
+| `Type.getConstraint` | mapped | `Checker.getBaseConstraintOfType` | Resolves chained constraints to their base constraint and also accepts non-type-parameter types. TypeParameter.getConstraint instead returns the direct constraint. |
 | `Type.getDefault` | mapped | `TypeParameter.getDefault` | Available as an async method on TypeParameter, not as a public Type property. Narrow with type.isTypeParameter() before calling; the old method returned undefined for non-type-parameters. See packages/typescript/src/api/async/types.ts. |
 | `Type.getFlags` | mapped | `Type.flags` |  |
 | `Type.isClass` | omitted |  | Intentionally omitted: class and non-class interface types share InterfaceType, so the legacy predicate unsoundly excludes non-class interfaces in the false branch. See https://github.com/microsoft/TypeScript/pull/65584. Intentionally omitted: class and non-class interface types share InterfaceType, so the legacy isClass(): this is InterfaceType predicate unsoundly excludes non-class interfaces in the false branch. Accepted departure from Strada; see https://github.com/microsoft/TypeScript/pull/65584. |

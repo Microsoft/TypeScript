@@ -163,8 +163,11 @@ function getEntryPointExports(program: ts.Program, checker: ts.TypeChecker, entr
         const moduleSymbol = checker.getSymbolAtLocation(sourceFile);
         if (!moduleSymbol) throw new Error(`Could not resolve API entry point ${entryPoint}`);
         for (const exportedSymbol of checker.getExportsOfModule(moduleSymbol)) {
+            const symbol = resolveAlias(exportedSymbol, checker);
+            const declarations = exportedSymbol.declarations ?? [];
+            if (declarations.length > 0 && declarations.every(isInternalExport) || isInternalSymbol(symbol)) continue;
             const symbols = exports.get(exportedSymbol.name) ?? new Set<ts.Symbol>();
-            symbols.add(resolveAlias(exportedSymbol, checker));
+            symbols.add(symbol);
             exports.set(exportedSymbol.name, symbols);
         }
     }
@@ -182,6 +185,7 @@ function getExportedMembers(exports: EntryPointExports, checker: ts.TypeChecker)
         for (const symbol of symbols) {
             if (!(symbol.flags & (ts.SymbolFlags.Class | ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias))) continue;
             for (const property of checker.getPropertiesOfType(checker.getDeclaredTypeOfSymbol(symbol))) {
+                if (isInternalSymbol(property)) continue;
                 if (
                     property.declarations?.some(declaration =>
                         hasModifier(declaration, ts.SyntaxKind.PrivateKeyword)
@@ -237,6 +241,7 @@ function getExportedTypesWithMethods(exports: EntryPointExports): Map<string, [n
         const methods = new Set<string>();
         for (const symbol of symbols) {
             for (const declaration of symbol.declarations ?? []) {
+                if (isInternal(declaration)) continue;
                 if (ts.isClassDeclaration(declaration) || ts.isInterfaceDeclaration(declaration)) {
                     addPublicMethods(declaration.members, methods);
                 }
@@ -251,6 +256,7 @@ function addPublicMethods(members: ts.NodeArray<ts.ClassElement | ts.TypeElement
     for (const member of members) {
         if (
             (ts.isMethodDeclaration(member) || ts.isMethodSignature(member))
+            && !isInternal(member)
             && !hasModifier(member, ts.SyntaxKind.PrivateKeyword)
             && !hasModifier(member, ts.SyntaxKind.ProtectedKeyword)
         ) {
@@ -288,6 +294,7 @@ function getExportedTopLevelFunctions(exports: EntryPointExports, checker: ts.Ty
             const declaration = symbol.valueDeclaration;
             if (
                 declaration
+                && !isInternalSymbol(symbol)
                 && checker.getTypeOfSymbolAtLocation(symbol, declaration).getCallSignatures().length > 0
             ) {
                 functions.add(exportName);
@@ -300,6 +307,26 @@ function getExportedTopLevelFunctions(exports: EntryPointExports, checker: ts.Ty
 
 function hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
     return ts.canHaveModifiers(node) && ts.getModifiers(node)?.some(modifier => modifier.kind === kind) === true;
+}
+
+function isInternal(node: ts.Node): boolean {
+    return ts.getJSDocTags(node).some(tag => tag.tagName.text === "internal");
+}
+
+function isInternalSymbol(symbol: ts.Symbol): boolean {
+    const declarations = symbol.declarations ?? [];
+    return declarations.length > 0 && declarations.every(isInternal);
+}
+
+function getExportDeclaration(declaration: ts.ExportSpecifier | ts.NamespaceExport): ts.ExportDeclaration {
+    const parent = ts.isExportSpecifier(declaration) ? declaration.parent.parent : declaration.parent;
+    if (!ts.isExportDeclaration(parent)) throw new Error(`Invalid export ${declaration.getText()}`);
+    return parent;
+}
+
+function isInternalExport(declaration: ts.Declaration): boolean {
+    return isInternal(declaration)
+        || (ts.isExportSpecifier(declaration) || ts.isNamespaceExport(declaration)) && isInternal(getExportDeclaration(declaration));
 }
 
 function getPropertyName(name: ts.PropertyName): string | undefined {
