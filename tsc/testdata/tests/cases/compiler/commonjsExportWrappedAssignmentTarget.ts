@@ -34,7 +34,7 @@ export function update() {
 
 export function destructure(v: any) {
     [(value)] = v;
-    ({ k: (value as any) } = v);
+    ({ k: (/*target*/ value as any) } = v);
     [value!] = v;
     ({ k: (value satisfies any) } = v);
     [<any>value] = v;
@@ -84,7 +84,7 @@ export function update() {
 
 export function destructure(v: any) {
     [(value)] = v;
-    ({ k: (value as any) } = v);
+    ({ k: (/*target*/ value as any) } = v);
     [value!] = v;
     ({ k: (value satisfies any) } = v);
     [<any>value] = v;

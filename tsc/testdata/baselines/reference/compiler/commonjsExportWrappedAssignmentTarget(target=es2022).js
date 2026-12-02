@@ -32,7 +32,7 @@ export function update() {
 
 export function destructure(v: any) {
     [(value)] = v;
-    ({ k: (value as any) } = v);
+    ({ k: (/*target*/ value as any) } = v);
     [value!] = v;
     ({ k: (value satisfies any) } = v);
     [<any>value] = v;
@@ -82,7 +82,7 @@ export function update() {
 
 export function destructure(v: any) {
     [(value)] = v;
-    ({ k: (value as any) } = v);
+    ({ k: (/*target*/ value as any) } = v);
     [value!] = v;
     ({ k: (value satisfies any) } = v);
     [<any>value] = v;
@@ -96,6 +96,18 @@ export function destructure(v: any) {
 
 //// [local.js]
 "use strict";
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
+var _a, _b, _c, _d;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.alias = exports.value = void 0;
 exports.assign = assign;
@@ -107,39 +119,39 @@ let value = 0;
 exports.value = value;
 exports.alias = value;
 function assign(v) {
-    (value) = v;
-    value = v;
-    value = v;
-    value = v;
-    value = v;
-    value = v;
+    exports.alias = exports.value = (value) = v;
+    exports.alias = exports.value = value = v;
+    exports.alias = exports.value = value = v;
+    exports.alias = exports.value = value = v;
+    exports.alias = exports.value = value = v;
+    exports.alias = exports.value = value = v;
 }
 function compound(v) {
-    value += v;
-    (value) **= v;
-    value &&= v;
-    value ||= v;
-    (value) ??= v;
+    exports.alias = exports.value = value += v;
+    exports.alias = exports.value = (value) **= v;
+    exports.alias = exports.value = value &&= v;
+    exports.alias = exports.value = value ||= v;
+    exports.alias = exports.value = (value) ??= v;
 }
 function update() {
-    (value)++;
-    --value;
-    value++;
-    ++value;
-    value--;
-    return [(value)++, --value, value--, ++value, value++];
+    exports.alias = exports.value = ((value)++, (value));
+    exports.alias = exports.value = --value;
+    exports.alias = exports.value = (value++, value);
+    exports.alias = exports.value = ++value;
+    exports.alias = exports.value = (value--, value);
+    return [(exports.alias = exports.value = (_a = (value)++, (value)), _a), exports.alias = exports.value = --value, (exports.alias = exports.value = (_b = value--, value), _b), exports.alias = exports.value = ++value, (exports.alias = exports.value = (_c = value++, value), _c)];
 }
 function destructure(v) {
-    [(value)] = v;
-    ({ k: value } = v);
-    [value] = v;
-    ({ k: value } = v);
-    [value] = v;
-    [...value] = v;
-    ({ ...value } = v);
-    ({ k: [value] } = v);
-    [value = 1] = v;
-    return ([value] = v);
+    (exports.alias = exports.value = value = v[0]);
+    (/*target*/ exports.alias = exports.value = value = v.k);
+    exports.alias = exports.value = value = v[0];
+    (exports.alias = exports.value = value = v.k);
+    exports.alias = exports.value = value = v[0];
+    exports.alias = exports.value = value = v.slice();
+    (exports.alias = exports.value = value = __rest(v, []));
+    (exports.alias = exports.value = value = v.k[0]);
+    _d = v[0], exports.alias = exports.value = value = _d === void 0 ? 1 : _d;
+    return (exports.alias = exports.value = value = v[0], v);
 }
 function unexported(value, obj) {
     value = 1;
@@ -150,6 +162,18 @@ function unexported(value, obj) {
 }
 //// [direct.js]
 "use strict";
+var __rest = (this && this.__rest) || function (s, e) {
+    var t = {};
+    for (var p in s) if (Object.prototype.hasOwnProperty.call(s, p) && e.indexOf(p) < 0)
+        t[p] = s[p];
+    if (s != null && typeof Object.getOwnPropertySymbols === "function")
+        for (var i = 0, p = Object.getOwnPropertySymbols(s); i < p.length; i++) {
+            if (e.indexOf(p[i]) < 0 && Object.prototype.propertyIsEnumerable.call(s, p[i]))
+                t[p[i]] = s[p[i]];
+        }
+    return t;
+};
+var _a, _b, _c, _d;
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.alias = exports.value = void 0;
 exports.assign = assign;
@@ -159,36 +183,36 @@ exports.destructure = destructure;
 exports.value = 0;
 exports.alias = exports.value;
 function assign(v) {
-    (exports.value) = v;
-    exports.value = v;
-    exports.value = v;
-    exports.value = v;
-    exports.value = v;
+    exports.alias = (exports.value) = v;
+    exports.alias = exports.value = v;
+    exports.alias = exports.value = v;
+    exports.alias = exports.value = v;
+    exports.alias = exports.value = v;
 }
 function compound(v) {
-    exports.value += v;
-    (exports.value) **= v;
-    exports.value &&= v;
-    exports.value ||= v;
-    (exports.value) ??= v;
+    exports.alias = exports.value += v;
+    exports.alias = (exports.value) **= v;
+    exports.alias = exports.value &&= v;
+    exports.alias = exports.value ||= v;
+    exports.alias = (exports.value) ??= v;
 }
 function update() {
-    (exports.value)++;
-    --exports.value;
-    exports.value++;
-    ++exports.value;
-    exports.value--;
-    return [(exports.value)++, --exports.value, exports.value--, ++exports.value, exports.value++];
+    exports.alias = ((exports.value)++, (exports.value));
+    exports.alias = --exports.value;
+    exports.alias = (exports.value++, exports.value);
+    exports.alias = ++exports.value;
+    exports.alias = (exports.value--, exports.value);
+    return [(exports.alias = (_a = (exports.value)++, (exports.value)), _a), exports.alias = --exports.value, (exports.alias = (_b = exports.value--, exports.value), _b), exports.alias = ++exports.value, (exports.alias = (_c = exports.value++, exports.value), _c)];
 }
 function destructure(v) {
-    [(exports.value)] = v;
-    ({ k: exports.value } = v);
-    [exports.value] = v;
-    ({ k: exports.value } = v);
-    [exports.value] = v;
-    [...exports.value] = v;
-    ({ ...exports.value } = v);
-    ({ k: [exports.value] } = v);
-    [exports.value = 1] = v;
-    return ([exports.value] = v);
+    (exports.alias = exports.value = v[0]);
+    (/*target*/ exports.alias = exports.value = v.k);
+    exports.alias = exports.value = v[0];
+    (exports.alias = exports.value = v.k);
+    exports.alias = exports.value = v[0];
+    exports.alias = exports.value = v.slice();
+    (exports.alias = exports.value = __rest(v, []));
+    (exports.alias = exports.value = v.k[0]);
+    _d = v[0], exports.alias = exports.value = _d === void 0 ? 1 : _d;
+    return (exports.alias = exports.value = v[0], v);
 }
