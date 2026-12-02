@@ -21092,8 +21092,6 @@ func (c *Checker) checkAndAggregateYieldOperandTypes(fn *ast.Node, checkMode Che
 		if yieldExpr.Expression() != nil && c.isConstContext(yieldExpr.Expression()) {
 			yieldExprType = c.getRegularTypeOfLiteralType(yieldExprType)
 		}
-		// https://github.com/oxc-project/tsrs/pull/1091 `yieldedType` can be nil if
-		// the type could not be inferred
 		if yieldedType := c.getYieldedTypeOfYieldExpression(yieldExpr, yieldExprType, c.anyType, isAsync); yieldedType != nil {
 			yieldTypes = core.AppendIfUnique(yieldTypes, yieldedType)
 		}
