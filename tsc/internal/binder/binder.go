@@ -1306,7 +1306,7 @@ func (b *Binder) lookupEntity(node *ast.Node, container *ast.Node) *ast.Symbol {
 func (b *Binder) lookupName(name string, container *ast.Node) *ast.Symbol {
 	for ; container != nil; container = container.Parent {
 		if localsContainer := container.LocalsContainerData(); localsContainer != nil {
-			if local := localsContainer.Locals.Get(name); local != nil {
+			if local := localsContainer.Locals.Get(name); local != nil && local.Flags()&(ast.SymbolFlagsValue|ast.SymbolFlagsExportValue|ast.SymbolFlagsAlias) != 0 {
 				return core.OrElse(local.ExportSymbol(), local)
 			}
 		}

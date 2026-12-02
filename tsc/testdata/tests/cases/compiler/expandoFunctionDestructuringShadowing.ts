@@ -37,6 +37,12 @@ for (const { r } of [] as any[]) {
 {
     r.real = 1;
 }
+{
+    type r = number;
+    {
+        r.typeOnly = 1;
+    }
+}
 
 export function nestedExpando() {
     {
