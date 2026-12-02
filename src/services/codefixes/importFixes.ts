@@ -31,6 +31,7 @@ import {
     Diagnostics,
     DiagnosticWithLocation,
     emptyArray,
+    ensurePathIsNonModuleName,
     every,
     ExportKind,
     ExportMapInfoKey,
@@ -62,6 +63,7 @@ import {
     getOutputExtension,
     getQuoteFromPreference,
     getQuotePreference,
+    getRelativePathFromDirectory,
     getSourceFileOfNode,
     getSymbolId,
     getSynthesizedDeepClone,
@@ -137,6 +139,7 @@ import {
     QuotePreference,
     RequireOrImportCall,
     RequireVariableStatement,
+    resolvePath,
     sameMap,
     SemanticMeaning,
     shouldUseUriStyleNodeCoreModules,
@@ -329,27 +332,10 @@ function createImportAdderWorker(sourceFile: SourceFile | FutureSourceFile, prog
         // Adds import for module, import alias will be symbolAlias.name
         const checker = program.getTypeChecker();
         const resolvedSymbol = checker.getAliasedSymbol(symbolAlias);
-        let moduleSymbol: Symbol;
-        if (resolvedSymbol.flags & SymbolFlags.Module) {
-            moduleSymbol = resolvedSymbol;
-        }
-        else {
-            // Plain-value `export =` (e.g. CSS modules) resolves to a non-module symbol;
-            // recover the external module symbol from the reference import's specifier.
-            const declaration = isBindingElement(referenceImport)
-                ? findAncestor(referenceImport, isVariableDeclarationInitializedToRequire)
-                : referenceImport;
-            const moduleSpecifierNode = declaration && tryGetModuleSpecifierFromDeclaration(declaration);
-            const resolvedModule = moduleSpecifierNode && checker.resolveExternalModuleName(moduleSpecifierNode);
-            if (!resolvedModule || resolvedModule.declarations?.some(d => isNonGlobalAmbientModule(d) && (d.name.text.includes("*") || isExternalModuleNameRelative(d.name.text)))) {
-                addVerbatimImport(referenceImport);
-                return;
-            }
-            moduleSymbol = resolvedModule;
-        }
-        const moduleSpecifierResolutionHost = createModuleSpecifierResolutionHost(program, host);
-        const moduleSpecifierResult = moduleSpecifiers.getModuleSpecifiersWithCacheInfo(moduleSymbol, checker, compilerOptions, sourceFile, moduleSpecifierResolutionHost, preferences, /*options*/ undefined, /*forAutoImport*/ true);
-
+        const declaration = isBindingElement(referenceImport)
+            ? findAncestor(referenceImport, isVariableDeclarationInitializedToRequire)
+            : referenceImport;
+        const moduleSpecifierNode = declaration && tryGetModuleSpecifierFromDeclaration(declaration);
         const useRequire = shouldUseRequire(sourceFile, program);
 
         // Copy the type-only status from the reference import
@@ -358,7 +344,7 @@ function createImportAdderWorker(sourceFile: SourceFile | FutureSourceFile, prog
             /*isForNewImportDeclaration*/ true,
             /*symbol*/ undefined,
             symbolAlias.flags,
-            program.getTypeChecker(),
+            checker,
             compilerOptions,
         );
         addAsTypeOnly = addAsTypeOnly === AddAsTypeOnly.Allowed && isTypeOnlyImportDeclaration(referenceImport) ? AddAsTypeOnly.Required : AddAsTypeOnly.Allowed;
@@ -369,6 +355,23 @@ function createImportAdderWorker(sourceFile: SourceFile | FutureSourceFile, prog
             isImportSpecifier(referenceImport) ? ImportKind.Named :
             isImportClause(referenceImport) && !!referenceImport.name ? ImportKind.Default :
             isImportEqualsDeclaration(referenceImport) ? ImportKind.CommonJS : ImportKind.Namespace;
+
+        let moduleSymbol: Symbol;
+        if (resolvedSymbol.flags & SymbolFlags.Module) {
+            moduleSymbol = resolvedSymbol;
+        }
+        else {
+            // Plain-value `export =` (e.g. CSS modules) resolves to a non-module symbol;
+            // recover the external module symbol from the reference import's specifier.
+            const resolvedModule = moduleSpecifierNode && checker.resolveExternalModuleName(moduleSpecifierNode);
+            if (!resolvedModule || resolvedModule.declarations?.some(d => isNonGlobalAmbientModule(d) && (d.name.text.includes("*") || isExternalModuleNameRelative(d.name.text)))) {
+                addFallbackImport();
+                return;
+            }
+            moduleSymbol = resolvedModule;
+        }
+        const moduleSpecifierResolutionHost = createModuleSpecifierResolutionHost(program, host);
+        const moduleSpecifierResult = moduleSpecifiers.getModuleSpecifiersWithCacheInfo(moduleSymbol, checker, compilerOptions, sourceFile, moduleSpecifierResolutionHost, preferences, /*options*/ undefined, /*forAutoImport*/ true);
 
         const exportInfo = [{
             symbol: symbolAlias,
@@ -400,7 +403,7 @@ function createImportAdderWorker(sourceFile: SourceFile | FutureSourceFile, prog
         }
         else {
             if (existingFix === undefined && !moduleSpecifierResult.moduleSpecifiers.length) {
-                addVerbatimImport(referenceImport);
+                addFallbackImport();
                 return;
             }
             fix = {
@@ -410,9 +413,38 @@ function createImportAdderWorker(sourceFile: SourceFile | FutureSourceFile, prog
                 importKind,
                 addAsTypeOnly,
                 useRequire,
+                isNamespaceLike: importKind === ImportKind.CommonJS,
             };
         }
         addImport({ fix, symbolName: symbolAlias.name, errorIdentifierText: undefined });
+
+        function addFallbackImport() {
+            if (moduleSpecifierNode && isExternalModuleNameRelative(moduleSpecifierNode.text)) {
+                const referenceDir = getDirectoryPath(getSourceFileOfNode(referenceImport).fileName);
+                const targetDir = getDirectoryPath(sourceFile.fileName);
+                const getCanonicalFileName = hostGetCanonicalFileName(host);
+                if (getCanonicalFileName(referenceDir) !== getCanonicalFileName(targetDir)) {
+                    const rebasedSpecifier = ensurePathIsNonModuleName(
+                        getRelativePathFromDirectory(targetDir, resolvePath(referenceDir, moduleSpecifierNode.text), getCanonicalFileName),
+                    );
+                    addImport({
+                        fix: {
+                            kind: ImportFixKind.AddNew,
+                            moduleSpecifierKind: "relative",
+                            moduleSpecifier: rebasedSpecifier,
+                            importKind,
+                            addAsTypeOnly,
+                            useRequire,
+                            isNamespaceLike: importKind === ImportKind.CommonJS,
+                        },
+                        symbolName: symbolAlias.name,
+                        errorIdentifierText: undefined,
+                    });
+                    return;
+                }
+            }
+            addVerbatimImport(referenceImport);
+        }
     }
 
     function addImportForNonExistentExport(exportName: string, exportingFileName: string, exportKind: ExportKind, exportedMeanings: SymbolFlags, isImportUsageValidAsTypeOnly: boolean) {
@@ -520,7 +552,7 @@ function createImportAdderWorker(sourceFile: SourceFile | FutureSourceFile, prog
                         entry.namedImports.set(symbolName, [reduceAddAsTypeOnlyValues(prevValue, addAsTypeOnly), propertyName]);
                         break;
                     case ImportKind.CommonJS:
-                        if (compilerOptions.verbatimModuleSyntax) {
+                        if (compilerOptions.verbatimModuleSyntax && !fix.isNamespaceLike) {
                             const prevValue = (entry.namedImports ||= new Map()).get(symbolName);
                             entry.namedImports.set(symbolName, [reduceAddAsTypeOnlyValues(prevValue, addAsTypeOnly), propertyName]);
                         }
@@ -893,6 +925,7 @@ interface FixAddNewImport extends ImportFixBase {
     readonly propertyName?: string;
     readonly useRequire: boolean;
     readonly qualification?: Qualification;
+    readonly isNamespaceLike?: boolean;
 }
 interface FixPromoteTypeOnlyImport {
     readonly kind: ImportFixKind.PromoteTypeOnly;
