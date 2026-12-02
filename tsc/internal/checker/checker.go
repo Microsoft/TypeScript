@@ -18168,40 +18168,14 @@ func getRelationKey(source *Type, target *Type, intersectionState IntersectionSt
 	return b.hash(), constrained
 }
 
-func getNodeListKey(nodes []*ast.Node) CacheHashKey {
-	var b keyBuilder
-	b.writeInt(len(nodes))
-	for _, n := range nodes {
-		b.writeNode(n)
-	}
-	return b.hash()
-}
-
 func isTypeReferenceWithGenericArguments(t *Type) bool {
-	return isNonDeferredTypeReference(t) && core.Some(t.checker.getTypeArguments(t), func(t *Type) bool {
-		return t.flags&TypeFlagsTypeParameter != 0 || isTypeReferenceWithGenericArguments(t)
+	return isNonDeferredTypeReference(t) && core.Every(t.checker.getTypeArguments(t), func(t *Type) bool {
+		return t.flags&TypeFlagsTypeParameter != 0 || !t.checker.couldContainTypeVariables(t) || isTypeReferenceWithGenericArguments(t)
 	})
 }
 
 func isNonDeferredTypeReference(t *Type) bool {
 	return t.objectFlags&ObjectFlagsReference != 0 && t.AsTypeReference().node == nil
-}
-
-// Return true if type parameter originates in an unconstrained declaration in a type parameter list
-func isUnconstrainedTypeParameter(tp *Type) bool {
-	target := tp.Target()
-	if target == nil {
-		target = tp
-	}
-	if target.symbol == nil {
-		return false
-	}
-	for _, d := range target.symbol.Declarations() {
-		if ast.IsTypeParameterDeclaration(d) && (d.AsTypeParameterDeclaration().Constraint != nil || ast.IsMappedTypeNode(d.Parent) || ast.IsInferTypeNode(d.Parent)) {
-			return false
-		}
-	}
-	return true
 }
 
 func (c *Checker) isNullOrUndefined(node *ast.Node) bool {
