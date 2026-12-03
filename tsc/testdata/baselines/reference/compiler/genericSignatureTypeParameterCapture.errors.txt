@@ -1,3 +1,12 @@
+genericSignatureTypeParameterCapture.ts(12,11): error TS2322: Type 'X<string>' is not assignable to type 'Y<string>'.
+  The types returned by 'h(...)' are incompatible between these types.
+    Type '[X<M>, string]' is not assignable to type '[Y<M>, string | M]'.
+      Type at position 0 in source is not compatible with type at position 0 in target.
+        Type 'X<M>' is not assignable to type 'Y<M>'.
+          The types returned by 'h(...)' are incompatible between these types.
+            Type '[X<M>, M]' is not assignable to type '[Y<M>, string | M]'.
+              Type at position 1 in source is not compatible with type at position 1 in target.
+                Type 'M' is not assignable to type 'string | M'.
 genericSignatureTypeParameterCapture.ts(30,11): error TS2322: Type 'SourceOuter<0>' is not assignable to type 'TargetOuter<0>'.
   The types returned by 'outer(...).inner(...)' are incompatible between these types.
     Type 'T' is not assignable to type 'T'. Two different types with this name exist, but they are unrelated.
@@ -6,12 +15,6 @@ genericSignatureTypeParameterCapture.ts(54,11): error TS2322: Type 'SourceOuter<
   The types returned by 'outer(...).middle(...).inner(...)' are incompatible between these types.
     Type 'Bound' is not assignable to type 'T'.
       'T' could be instantiated with an arbitrary type which could be unrelated to 'Bound'.
-genericSignatureTypeParameterCapture.ts(66,11): error TS2322: Type 'Source<0>' is not assignable to type 'Target<0>'.
-  Types of property 'backward' are incompatible.
-    Type '<A, B extends A>(value: A, sub: B, key: 0) => B' is not assignable to type '<A, B extends A>(value: A, sub: B, key: 0) => A'.
-      Types of parameters 'sub' and 'sub' are incompatible.
-        Type 'B' is not assignable to type 'A'.
-          'A' could be instantiated with an arbitrary type which could be unrelated to 'B'.
 
 
 ==== genericSignatureTypeParameterCapture.ts (3 errors) ====
@@ -27,6 +30,17 @@ genericSignatureTypeParameterCapture.ts(66,11): error TS2322: Type 'Source<0>' i
         }
         declare let x: X<string>;
         const y: Y<string> = x; // Error
+              ~
+!!! error TS2322: Type 'X<string>' is not assignable to type 'Y<string>'.
+!!! error TS2322:   The types returned by 'h(...)' are incompatible between these types.
+!!! error TS2322:     Type '[X<M>, string]' is not assignable to type '[Y<M>, string | M]'.
+!!! error TS2322:       Type at position 0 in source is not compatible with type at position 0 in target.
+!!! error TS2322:         Type 'X<M>' is not assignable to type 'Y<M>'.
+!!! error TS2322:           The types returned by 'h(...)' are incompatible between these types.
+!!! error TS2322:             Type '[X<M>, M]' is not assignable to type '[Y<M>, string | M]'.
+!!! error TS2322:               Type at position 1 in source is not compatible with type at position 1 in target.
+!!! error TS2322:                 Type 'M' is not assignable to type 'string | M'.
+!!! related TS2208 genericSignatureTypeParameterCapture.ts:9:11: This type parameter might need an `extends string | M` constraint.
     }
     
     namespace sourceReturnsOuter {
@@ -92,12 +106,5 @@ genericSignatureTypeParameterCapture.ts(66,11): error TS2322: Type 'Source<0>' i
         }
         declare let source: Source<0>;
         const target: Target<0> = source;
-              ~~~~~~
-!!! error TS2322: Type 'Source<0>' is not assignable to type 'Target<0>'.
-!!! error TS2322:   Types of property 'backward' are incompatible.
-!!! error TS2322:     Type '<A, B extends A>(value: A, sub: B, key: 0) => B' is not assignable to type '<A, B extends A>(value: A, sub: B, key: 0) => A'.
-!!! error TS2322:       Types of parameters 'sub' and 'sub' are incompatible.
-!!! error TS2322:         Type 'B' is not assignable to type 'A'.
-!!! error TS2322:           'A' could be instantiated with an arbitrary type which could be unrelated to 'B'.
     }
     
