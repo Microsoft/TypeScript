@@ -83,7 +83,7 @@ test("generator options preserve repeated inputs and force overrides", async () 
 });
 
 test("generated files are current only while their inputs and formatted output match", context => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tsgo-codegen-"));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "typescript-codegen-"));
     context.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const input = path.join(directory, "input.ts");
     const output = path.join(directory, "output.ts");
@@ -125,7 +125,7 @@ test("generated files are current only while their inputs and formatted output m
 });
 
 test("generated files share input fingerprints and refresh changed inputs", context => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tsgo-fingerprint-"));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "typescript-fingerprint-"));
     context.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const input = path.join(directory, "input.ts");
     const output = path.join(directory, "output.ts");
@@ -138,9 +138,18 @@ test("generated files share input fingerprints and refresh changed inputs", cont
         syncBuiltinESMExports();
     });
     const inputReads = () => reads.mock.calls.filter(call => call.arguments[0] === input).length;
+    const statSync = fs.statSync;
+    const old = BigInt(Date.now() - 60_000) * 1_000_000n;
+    const oldStats = context.mock.method(fs, "statSync", (file: string, options?: fs.StatSyncOptions) => {
+        const stats = statSync(file, options)!;
+        return file === input ? Object.assign(Object.create(stats), { mtimeNs: old, ctimeNs: old }) : stats;
+    });
+    syncBuiltinESMExports();
     const first = new GeneratedFile(output, [input], cache);
     new GeneratedFile(path.join(directory, "other.ts"), [input], cache);
     assert.equal(inputReads(), 1);
+    oldStats.mock.restore();
+    syncBuiltinESMExports();
     first.write("generated");
     first.markCurrent();
     const timestamp = fs.statSync(input);
@@ -154,7 +163,7 @@ test("generated files share input fingerprints and refresh changed inputs", cont
 });
 
 test("invocation fingerprints reuse metadata and invalidate writes", async context => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tsgo-fingerprint-"));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "typescript-fingerprint-"));
     context.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     context.after(enableFileFingerprintCache());
     const input = path.join(directory, "input.ts");
@@ -213,7 +222,7 @@ test("invocation fingerprints reuse metadata and invalidate writes", async conte
 });
 
 test("fingerprint cache scopes can overlap", context => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tsgo-fingerprint-"));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "typescript-fingerprint-"));
     context.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const input = path.join(directory, "input.ts");
     fs.writeFileSync(input, "input");
@@ -244,8 +253,35 @@ test("fingerprint cache scopes can overlap", context => {
     }
 });
 
+test("file fingerprints reuse hashes only for files modified before the racy window", context => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "typescript-fingerprint-"));
+    context.after(() => fs.rmSync(directory, { recursive: true, force: true }));
+    const input = path.join(directory, "input.ts");
+    fs.writeFileSync(input, "first");
+    let stats = fs.statSync(input, { bigint: true });
+    const statSync = context.mock.method(fs, "statSync", () => stats);
+    const reads = context.mock.method(fs, "readFileSync");
+    syncBuiltinESMExports();
+    context.after(() => {
+        statSync.mock.restore();
+        reads.mock.restore();
+        syncBuiltinESMExports();
+    });
+
+    const recent = getFileFingerprint(input);
+    fs.writeFileSync(input, "other");
+    assert.notEqual(getFileFingerprint(input), recent);
+
+    const old = BigInt(Date.now() - 60_000) * 1_000_000n;
+    stats = Object.assign(Object.create(stats), { mtimeNs: old, ctimeNs: old });
+    getFileFingerprint(input);
+    reads.mock.resetCalls();
+    assert.equal(getFileFingerprint(input), getFileFingerprint(input));
+    assert.equal(reads.mock.callCount(), 0);
+});
+
 test("changing inputs during generation does not mark stale output current", context => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tsgo-codegen-"));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "typescript-codegen-"));
     context.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const input = path.join(directory, "input.ts");
     const output = path.join(directory, "output.ts");
@@ -259,7 +295,7 @@ test("changing inputs during generation does not mark stale output current", con
 });
 
 test("default metadata is isolated by repository worktree", context => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tsgo-codegen-"));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "typescript-codegen-"));
     context.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const output = path.join(directory, "output.ts");
     assert.equal(path.basename(defaultCacheDirectory), createHash("sha256").update(repoRoot).digest("hex"));
@@ -277,7 +313,7 @@ test("default metadata is isolated by repository worktree", context => {
 });
 
 test("metadata directories can disappear during generation", context => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tsgo-codegen-"));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "typescript-codegen-"));
     context.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const output = path.join(directory, "output.ts");
     const cache = path.join(directory, "cache");
@@ -292,7 +328,7 @@ test("metadata directories can disappear during generation", context => {
 });
 
 test("generated files track each output independently", context => {
-    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "tsgo-codegen-"));
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), "typescript-codegen-"));
     context.after(() => fs.rmSync(directory, { recursive: true, force: true }));
     const files = ["output.go", "locale.gz"].map(file => new GeneratedFile(path.join(directory, file), [], path.join(directory, "cache")));
     for (const file of files) {
