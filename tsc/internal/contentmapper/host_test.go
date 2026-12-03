@@ -11,7 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	"github.com/microsoft/TypeScript/tsc/internal/ast"
 	"github.com/microsoft/TypeScript/tsc/internal/contentmapper"
@@ -27,6 +27,55 @@ import (
 // fakeMapper is an in-process mapper that transforms content verbatim and reports one diagnostic.
 type fakeMapper struct{}
 
+func TestMappedOutputMappingsJSON(t *testing.T) {
+	t.Parallel()
+
+	output := contentmapper.MappedOutput{
+		Text:      "abcde",
+		Extension: ".ts",
+		Mappings: []contentmapper.SpanMapSegment{
+			{0, 3, 10, 3, int32(spanmap.KindVerbatim)},
+			{3, 2, 20, 2, int32(spanmap.KindAlias), int32(spanmap.FeatureNone)},
+		},
+	}
+	data, err := json.Marshal(output)
+	assert.NilError(t, err)
+	assert.Equal(t, string(data), `{"text":"abcde","extension":".ts","mappings":[[0,3,10,3,0],[3,2,20,2,2,0]]}`)
+	var decoded contentmapper.MappedOutput
+	assert.NilError(t, json.Unmarshal(data, &decoded))
+	assert.DeepEqual(t, decoded, output)
+
+	for _, data := range []string{
+		`{"text":"","extension":".ts"}`,
+		`{"text":"","extension":".ts","mappings":null}`,
+		`{"text":"","extension":".ts","mappings":[]}`,
+	} {
+		var decoded contentmapper.MappedOutput
+		assert.NilError(t, json.Unmarshal([]byte(data), &decoded))
+		assert.Equal(t, len(decoded.Mappings), 0)
+	}
+	for _, data := range []string{
+		`{"mappings":[[0,1,0,1,"verbatim"]]}`,
+		`{"mappings":[[0,2147483648,0,1,0]]}`,
+	} {
+		var decoded contentmapper.MappedOutput
+		assert.Assert(t, json.Unmarshal([]byte(data), &decoded) != nil)
+	}
+}
+
+func TestEmptyOutputExtensionsOverrideSurvivesSerialization(t *testing.T) {
+	t.Parallel()
+	definition := contentmapper.Definition{Package: "mapper", Extensions: []string{".vue"}, OutputExtensions: map[string]string{}}
+	data, err := json.Marshal(definition)
+	assert.NilError(t, err)
+	var parsed contentmapper.Definition
+	assert.NilError(t, json.Unmarshal(data, &parsed))
+	assert.Assert(t, parsed.OutputExtensions != nil)
+	mapper := &contentmapper.Mapper{Definition: parsed}
+	mapper.Manifest.DefaultOutputExtensions = map[string]string{".vue": ".js"}
+	assert.Equal(t, len(mapper.Definition.OutputExtensions), 0)
+}
+
 type responseMapper struct {
 	response func(contentmapper.TransformParams) any
 }
@@ -34,7 +83,7 @@ type responseMapper struct {
 func (m responseMapper) HandleRequest(ctx context.Context, method string, params json.Value) (any, error) {
 	switch method {
 	case contentmapper.MethodInitialize:
-		return contentmapper.InitializeResult{ProtocolVersion: contentmapper.ProtocolVersion, PositionEncoding: contentmapper.PositionEncodingUTF8, DiagnosticSource: "mapper"}, nil
+		return contentmapper.InitializeResult{PositionEncoding: contentmapper.PositionEncodingUTF8, DiagnosticSource: "mapper"}, nil
 	case contentmapper.MethodTransform:
 		var p contentmapper.TransformParams
 		if err := json.Unmarshal(params, &p); err != nil {
@@ -53,22 +102,19 @@ func (responseMapper) HandleNotification(ctx context.Context, method string, par
 func (fakeMapper) HandleRequest(ctx context.Context, method string, params json.Value) (any, error) {
 	switch method {
 	case contentmapper.MethodInitialize:
-		return contentmapper.InitializeResult{ProtocolVersion: contentmapper.ProtocolVersion, PositionEncoding: contentmapper.PositionEncodingUTF8, DiagnosticSource: "vue"}, nil
+		return contentmapper.InitializeResult{PositionEncoding: contentmapper.PositionEncodingUTF8, DiagnosticSource: "vue"}, nil
 	case contentmapper.MethodTransform:
 		var p contentmapper.TransformParams
 		if err := json.Unmarshal(params, &p); err != nil {
 			return nil, err
 		}
-		mappings, err := spanmap.New([]spanmap.Segment{{
+		mappings := spanmap.New([]spanmap.Segment{{
 			VirtualEnd:  core.TextPos(len(p.Content)),
 			OriginalEnd: core.TextPos(len(p.Content)),
 			Kind:        spanmap.KindVerbatim,
-		}}).Marshal()
-		if err != nil {
-			return nil, err
-		}
+		}}).Tuples()
 		return contentmapper.TransformResult{
-			MappedOutput: contentmapper.MappedOutput{Text: p.Content, Extension: ".ts", Mappings: json.Value(mappings)},
+			Text: p.Content, Extension: ".ts", Mappings: mappings,
 			Diagnostics: []contentmapper.Diagnostic{{
 				MessageText: "boom",
 				Start:       0,
@@ -108,7 +154,7 @@ func (m unicodeMapper) HandleRequest(ctx context.Context, method string, params 
 		if m.source != nil {
 			source = *m.source
 		}
-		return contentmapper.InitializeResult{ProtocolVersion: contentmapper.ProtocolVersion, PositionEncoding: m.encoding, DiagnosticSource: source}, nil
+		return contentmapper.InitializeResult{PositionEncoding: m.encoding, DiagnosticSource: source}, nil
 	case contentmapper.MethodTransform:
 		var p contentmapper.TransformParams
 		if err := json.Unmarshal(params, &p); err != nil {
@@ -121,32 +167,28 @@ func (m unicodeMapper) HandleRequest(ctx context.Context, method string, params 
 		case contentmapper.PositionEncodingUTF16:
 			emojiLength, textLength = 1, 2
 		default:
-			return contentmapper.TransformResult{MappedOutput: contentmapper.MappedOutput{Text: p.Content, Extension: ".ts"}}, nil
+			return contentmapper.TransformResult{Text: p.Content, Extension: ".ts"}, nil
 		}
-		mappings, err := json.Marshal([][5]int{
-			{0, emojiLength, 0, emojiLength, int(spanmap.KindVerbatim)},
-			{emojiLength, textLength - emojiLength, emojiLength, textLength - emojiLength, int(spanmap.KindVerbatim)},
-		})
-		if err != nil {
-			return nil, err
+		mappings := []contentmapper.SpanMapSegment{
+			{0, int32(emojiLength), 0, int32(emojiLength), int32(spanmap.KindVerbatim)},
+			{int32(emojiLength), int32(textLength - emojiLength), int32(emojiLength), int32(textLength - emojiLength), int32(spanmap.KindVerbatim)},
 		}
 		return contentmapper.TransformResult{
-			MappedOutput: contentmapper.MappedOutput{
-				Text:      p.Content,
-				Extension: ".ts",
-				Mappings:  mappings,
-				DiagnosticDirectives: protocolDiagnosticDirectives([]contentmapper.MappedDiagnosticDirective{{
-					OriginalStart:  emojiLength,
-					OriginalLength: textLength - emojiLength,
-					VirtualStart:   emojiLength,
-					VirtualEnd:     textLength,
-					Policy:         contentmapper.DiagnosticDirectivePolicyIgnore,
-				}}),
-			},
+			Text:      p.Content,
+			Extension: ".ts",
+			Mappings:  mappings,
+			DiagnosticDirectives: protocolDiagnosticDirectives([]contentmapper.MappedDiagnosticDirective{{
+				OriginalStart:  emojiLength,
+				OriginalLength: textLength - emojiLength,
+				VirtualStart:   emojiLength,
+				VirtualEnd:     textLength,
+				Policy:         contentmapper.DiagnosticDirectivePolicyIgnore,
+			}}),
 			Diagnostics: []contentmapper.Diagnostic{{
 				MessageText: "after non-ASCII character",
 				Start:       emojiLength,
 				Length:      textLength - emojiLength,
+				Code:        1001,
 			}},
 		}, nil
 	default:
@@ -165,13 +207,14 @@ type invalidDiagnosticMapper struct {
 func (m invalidDiagnosticMapper) HandleRequest(ctx context.Context, method string, params json.Value) (any, error) {
 	switch method {
 	case contentmapper.MethodInitialize:
-		return contentmapper.InitializeResult{ProtocolVersion: contentmapper.ProtocolVersion, PositionEncoding: m.encoding, DiagnosticSource: "mapper"}, nil
+		return contentmapper.InitializeResult{PositionEncoding: m.encoding, DiagnosticSource: "mapper"}, nil
 	case contentmapper.MethodTransform:
 		return contentmapper.TransformResult{
-			MappedOutput: contentmapper.MappedOutput{Extension: ".ts"},
+			Extension: ".ts",
 			Diagnostics: []contentmapper.Diagnostic{{
 				MessageText: "invalid boundary",
 				Start:       1,
+				Code:        1002,
 			}},
 		}, nil
 	default:
@@ -238,7 +281,7 @@ func TestRunnerTransform(t *testing.T) {
 	r := contentmapper.NewHost(t.Context(), &fakeSpawner{}, locale.Default)
 	defer r.Close()
 
-	mapper := &contentmapper.Mapper{Definition: contentmapper.Definition{Extensions: []string{".vue"}}, Manifest: contentmapper.Manifest{Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}}
+	mapper := &contentmapper.Mapper{Extensions: []string{".vue"}, Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}
 	result, err := r.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: "export const x = 1;"})
 	assert.NilError(t, err)
 	assert.Equal(t, result.Text, "export const x = 1;")
@@ -265,8 +308,8 @@ func TestHostLogging(t *testing.T) {
 	host := contentmapper.NewHostWithOptions(t.Context(), spawner, locale.Default, contentmapper.HostOptions{Logger: logger})
 	defer host.Close()
 	mapper := &contentmapper.Mapper{
-		Definition: contentmapper.Definition{Package: "configured", Extensions: []string{".vue"}},
-		Manifest:   contentmapper.Manifest{Name: "resolved", Version: "1.0.0", Exec: []string{"mapper"}},
+		Package: "configured", Extensions: []string{".vue"},
+		Name: "resolved", Version: "1.0.0", Exec: []string{"mapper"},
 	}
 	_, err := host.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: "export const x = 1;"})
 	assert.NilError(t, err)
@@ -288,8 +331,8 @@ func TestHostDiscardsStderrWithoutLogging(t *testing.T) {
 	host := contentmapper.NewHost(t.Context(), spawner, locale.Default)
 	defer host.Close()
 	mapper := &contentmapper.Mapper{
-		Definition: contentmapper.Definition{Package: "configured", Extensions: []string{".vue"}},
-		Manifest:   contentmapper.Manifest{Name: "resolved", Version: "1.0.0", Exec: []string{"mapper"}},
+		Package: "configured", Extensions: []string{".vue"},
+		Name: "resolved", Version: "1.0.0", Exec: []string{"mapper"},
 	}
 	_, err := host.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: "export const x = 1;"})
 	assert.NilError(t, err)
@@ -301,8 +344,8 @@ func TestMapperDiagnosticName(t *testing.T) {
 		mapper *contentmapper.Mapper
 		want   string
 	}{
-		{mapper: &contentmapper.Mapper{Definition: contentmapper.Definition{Package: "configured"}, Manifest: contentmapper.Manifest{Name: "resolved"}, ContributionID: "contributed"}, want: "resolved"},
-		{mapper: &contentmapper.Mapper{Definition: contentmapper.Definition{Package: "configured"}, ContributionID: "contributed"}, want: "configured"},
+		{mapper: &contentmapper.Mapper{Package: "configured", Name: "resolved", ContributionID: "contributed"}, want: "resolved"},
+		{mapper: &contentmapper.Mapper{Package: "configured", ContributionID: "contributed"}, want: "configured"},
 		{mapper: &contentmapper.Mapper{ContributionID: "contributed"}, want: "contributed"},
 	}
 	for _, test := range tests {
@@ -313,7 +356,7 @@ func TestMapperDiagnosticName(t *testing.T) {
 func TestRunnerTransformResponseValidation(t *testing.T) {
 	t.Parallel()
 	request := contentmapper.Request{FileName: "/a.vue", Content: "a"}
-	mapper := &contentmapper.Mapper{Definition: contentmapper.Definition{Extensions: []string{".vue"}}, Manifest: contentmapper.Manifest{Name: "mapper", Exec: []string{"mapper"}}}
+	mapper := &contentmapper.Mapper{Extensions: []string{".vue"}, Name: "mapper", Exec: []string{"mapper"}}
 
 	t.Run("malformed result fails the request", func(t *testing.T) {
 		t.Parallel()
@@ -328,58 +371,54 @@ func TestRunnerTransformResponseValidation(t *testing.T) {
 
 func TestHostClosesProcessWhenReadLoopFails(t *testing.T) {
 	t.Parallel()
-	closed := make(chan struct{}, 1)
-	spawner := contentmapper.SpawnerFunc(func(command []string, dir string, stderr io.Writer) (io.ReadWriteCloser, error) {
-		client, server := net.Pipe()
-		go func() {
-			defer server.Close()
-			protocol := ipc.NewJSONRPCProtocol(server)
-			message, err := protocol.ReadMessage()
-			assert.NilError(t, err)
-			assert.Equal(t, message.Method, contentmapper.MethodInitialize)
-			assert.NilError(t, protocol.WriteResponse(message.ID, contentmapper.InitializeResult{
-				ProtocolVersion:  contentmapper.ProtocolVersion,
-				PositionEncoding: contentmapper.PositionEncodingUTF8,
-				DiagnosticSource: "mapper",
-			}))
-			_, err = server.Write([]byte("oops\n"))
-			assert.NilError(t, err)
-		}()
-		return &closeSignalReadWriteCloser{ReadWriteCloser: client, closed: closed}, nil
+	synctest.Test(t, func(t *testing.T) {
+		closed := make(chan struct{}, 1)
+		spawner := contentmapper.SpawnerFunc(func(command []string, dir string, stderr io.Writer) (io.ReadWriteCloser, error) {
+			client, server := net.Pipe()
+			go func() {
+				defer server.Close()
+				protocol := ipc.NewJSONRPCProtocol(server)
+				message, err := protocol.ReadMessage()
+				assert.NilError(t, err)
+				assert.Equal(t, message.Method, contentmapper.MethodInitialize)
+				assert.NilError(t, protocol.WriteResponse(message.ID, contentmapper.InitializeResult{
+					PositionEncoding: contentmapper.PositionEncodingUTF8,
+					DiagnosticSource: "mapper",
+				}))
+				_, err = server.Write([]byte("oops\n"))
+				assert.NilError(t, err)
+			}()
+			return &closeSignalReadWriteCloser{ReadWriteCloser: client, closed: closed}, nil
+		})
+		host := contentmapper.NewHost(t.Context(), spawner, locale.Default)
+		defer host.Close()
+		mapper := &contentmapper.Mapper{Name: "mapper", Exec: []string{"mapper"}}
+		_, err := host.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: ""})
+		assert.Assert(t, err != nil)
+		<-closed
 	})
-	host := contentmapper.NewHost(t.Context(), spawner, locale.Default)
-	defer host.Close()
-	mapper := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: "mapper", Exec: []string{"mapper"}}}
-	_, err := host.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: ""})
-	assert.Assert(t, err != nil)
-	processClosed := false
-	select {
-	case <-closed:
-		processClosed = true
-	case <-time.After(time.Second):
-		processClosed = false
-	}
-	assert.Assert(t, processClosed, "mapper process was not closed after its read loop failed")
 }
 
 func TestHostReportsInitializationTimeoutBeforeClosingProcess(t *testing.T) {
 	t.Parallel()
-	spawner := contentmapper.SpawnerFunc(func(command []string, dir string, stderr io.Writer) (io.ReadWriteCloser, error) {
-		client, server := net.Pipe()
-		go func() {
-			defer server.Close()
-			_, _ = ipc.NewJSONRPCProtocol(server).ReadMessage()
-			<-t.Context().Done()
-		}()
-		return &exitOnCloseReadWriteCloser{ReadWriteCloser: client}, nil
+	synctest.Test(t, func(t *testing.T) {
+		spawner := contentmapper.SpawnerFunc(func(command []string, dir string, stderr io.Writer) (io.ReadWriteCloser, error) {
+			client, server := net.Pipe()
+			go func() {
+				defer server.Close()
+				_, _ = ipc.NewJSONRPCProtocol(server).ReadMessage()
+				<-t.Context().Done()
+			}()
+			return &exitOnCloseReadWriteCloser{ReadWriteCloser: client}, nil
+		})
+		host := contentmapper.NewHost(t.Context(), spawner, locale.Default)
+		defer host.Close()
+		mapper := &contentmapper.Mapper{Name: "mapper", Exec: []string{"mapper"}}
+		_, err := host.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: ""})
+		initializeError, ok := errors.AsType[*contentmapper.InitializeError](err)
+		assert.Assert(t, ok, "expected InitializeError, got %v", err)
+		assert.Equal(t, initializeError.Kind, contentmapper.InitializeErrorKindNoResponse)
 	})
-	host := contentmapper.NewHost(t.Context(), spawner, locale.Default)
-	defer host.Close()
-	mapper := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: "mapper", Exec: []string{"mapper"}}}
-	_, err := host.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: ""})
-	initializeError, ok := errors.AsType[*contentmapper.InitializeError](err)
-	assert.Assert(t, ok, "expected InitializeError, got %v", err)
-	assert.Equal(t, initializeError.Kind, contentmapper.InitializeErrorKindNoResponse)
 }
 
 func TestHostReportsProcessExitBeforeInitialization(t *testing.T) {
@@ -391,7 +430,7 @@ func TestHostReportsProcessExitBeforeInitialization(t *testing.T) {
 	})
 	host := contentmapper.NewHost(t.Context(), spawner, locale.Default)
 	defer host.Close()
-	mapper := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: "mapper", Exec: []string{"mapper"}}}
+	mapper := &contentmapper.Mapper{Name: "mapper", Exec: []string{"mapper"}}
 	_, err := host.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: ""})
 	initializeError, ok := errors.AsType[*contentmapper.InitializeError](err)
 	assert.Assert(t, ok, "expected InitializeError, got %v", err)
@@ -437,7 +476,7 @@ func (c *closeSignalReadWriteCloser) Close() error {
 func TestRunnerTransformDiagnosticDirectives(t *testing.T) {
 	t.Parallel()
 	request := contentmapper.Request{FileName: "/a.vue", Content: "directive\nsource"}
-	mapper := &contentmapper.Mapper{Definition: contentmapper.Definition{Extensions: []string{".vue"}}, Manifest: contentmapper.Manifest{Name: "mapper", Exec: []string{"mapper"}}}
+	mapper := &contentmapper.Mapper{Extensions: []string{".vue"}, Name: "mapper", Exec: []string{"mapper"}}
 	transform := func(output contentmapper.MappedOutput) (contentmapper.Result, error) {
 		host := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: responseMapper{response: func(p contentmapper.TransformParams) any {
 			return contentmapper.TransformResult{MappedOutput: output}
@@ -648,21 +687,21 @@ func TestRunnerTransformSupplementalOutputs(t *testing.T) {
 	t.Parallel()
 	host := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: responseMapper{response: func(p contentmapper.TransformParams) any {
 		return contentmapper.TransformResult{
-			MappedOutput: contentmapper.MappedOutput{Text: "export default 1;", Extension: ".ts"},
+			Text: "export default 1;", Extension: ".ts",
 			Supplemental: []contentmapper.SupplementalOutput{
-				{MappedOutput: contentmapper.MappedOutput{
+				{
 					Text: "declare const first: string;", Extension: ".ts",
 					DiagnosticDirectives: protocolDiagnosticDirectives([]contentmapper.MappedDiagnosticDirective{{
 						VirtualEnd: 7,
 						Policy:     contentmapper.DiagnosticDirectivePolicyIgnore,
 					}}),
-				}},
-				{MappedOutput: contentmapper.MappedOutput{Text: "declare const second: number;", Extension: ".mjs"}},
+				},
+				{Text: "declare const second: number;", Extension: ".mjs"},
 			},
 		}
 	}}}, locale.Default)
 	defer host.Close()
-	mapper := &contentmapper.Mapper{Definition: contentmapper.Definition{Extensions: []string{".vue"}}, Manifest: contentmapper.Manifest{Name: "mapper", Exec: []string{"mapper"}}}
+	mapper := &contentmapper.Mapper{Extensions: []string{".vue"}, Name: "mapper", Exec: []string{"mapper"}}
 	result, err := host.Transform(mapper, contentmapper.Request{FileName: "/component.vue", Content: "component"})
 	assert.NilError(t, err)
 	assert.Equal(t, len(result.Supplemental), 2)
@@ -679,28 +718,55 @@ func TestRunnerTransformInvalidSupplementalDiagnosticDirective(t *testing.T) {
 	t.Parallel()
 	host := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: responseMapper{response: func(p contentmapper.TransformParams) any {
 		return contentmapper.TransformResult{
-			MappedOutput: contentmapper.MappedOutput{Text: "export {};", Extension: ".ts"},
+			Text: "export {};", Extension: ".ts",
 			Supplemental: []contentmapper.SupplementalOutput{
-				{MappedOutput: contentmapper.MappedOutput{Text: "export {};", Extension: ".ts"}},
+				{Text: "export {};", Extension: ".ts"},
 				{
-					MappedOutput: contentmapper.MappedOutput{
-						Text: "export {};", Extension: ".ts",
-						DiagnosticDirectives: protocolDiagnosticDirectives([]contentmapper.MappedDiagnosticDirective{{
-							Policy: contentmapper.DiagnosticDirectivePolicyExpect,
-						}}),
-					},
+					Text: "export {};", Extension: ".ts",
+					DiagnosticDirectives: protocolDiagnosticDirectives([]contentmapper.MappedDiagnosticDirective{{
+						Policy: contentmapper.DiagnosticDirectivePolicyExpect,
+					}}),
 				},
 			},
 		}
 	}}}, locale.Default)
 	defer host.Close()
-	mapper := &contentmapper.Mapper{Definition: contentmapper.Definition{Extensions: []string{".vue"}}, Manifest: contentmapper.Manifest{Name: "mapper", Exec: []string{"mapper"}}}
+	mapper := &contentmapper.Mapper{Extensions: []string{".vue"}, Name: "mapper", Exec: []string{"mapper"}}
 	_, err := host.Transform(mapper, contentmapper.Request{FileName: "/component.vue", Content: "component"})
 	directiveError, ok := errors.AsType[*contentmapper.DiagnosticDirectiveError](err)
 	assert.Assert(t, ok)
 	assert.Equal(t, directiveError.Kind, contentmapper.DiagnosticDirectiveErrorKindExpectMissingUnusedDiagnostic)
 	assert.Equal(t, directiveError.Index, 0)
 	assert.Equal(t, directiveError.SupplementalIndex, 1)
+}
+
+func TestRunnerTransformSpanMapTuples(t *testing.T) {
+	t.Parallel()
+
+	for _, supplemental := range []bool{false, true} {
+		t.Run(fmt.Sprintf("supplemental=%t", supplemental), func(t *testing.T) {
+			t.Parallel()
+			output := contentmapper.MappedOutput{
+				Text:      "abcde",
+				Extension: ".ts",
+				Mappings:  []contentmapper.SpanMapSegment{{0, 1, 0, 1}},
+			}
+			host := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: responseMapper{response: func(p contentmapper.TransformParams) any {
+				canonical := contentmapper.MappedOutput{Text: "abcde", Extension: ".ts"}
+				if supplemental {
+					return contentmapper.TransformResult{
+						MappedOutput: canonical,
+						Supplemental: []contentmapper.SupplementalOutput{{MappedOutput: output}},
+					}
+				}
+				return contentmapper.TransformResult{MappedOutput: output}
+			}}}, locale.Default)
+			defer host.Close()
+			mapper := &contentmapper.Mapper{Name: "mapper", Exec: []string{"mapper"}}
+			_, err := host.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: "abcde"})
+			assert.ErrorContains(t, err, "span map segment 0: expected 5 or 6 values, got 4")
+		})
+	}
 }
 
 func TestRunnerRejectsInvalidVirtualExtension(t *testing.T) {
@@ -714,15 +780,15 @@ func TestRunnerRejectsInvalidVirtualExtension(t *testing.T) {
 					var supplementalOutputs []contentmapper.SupplementalOutput
 					if supplemental {
 						canonicalExtension = ".ts"
-						supplementalOutputs = []contentmapper.SupplementalOutput{{MappedOutput: contentmapper.MappedOutput{Text: "export {};", Extension: extension}}}
+						supplementalOutputs = []contentmapper.SupplementalOutput{{Text: "export {};", Extension: extension}}
 					}
 					return contentmapper.TransformResult{
-						MappedOutput: contentmapper.MappedOutput{Text: "export {};", Extension: canonicalExtension},
+						Text: "export {};", Extension: canonicalExtension,
 						Supplemental: supplementalOutputs,
 					}
 				}}}, locale.Default)
 				defer host.Close()
-				mapper := &contentmapper.Mapper{Definition: contentmapper.Definition{Extensions: []string{".vue"}}, Manifest: contentmapper.Manifest{Name: "mapper", Exec: []string{"mapper"}}}
+				mapper := &contentmapper.Mapper{Extensions: []string{".vue"}, Name: "mapper", Exec: []string{"mapper"}}
 				_, err := host.Transform(mapper, contentmapper.Request{FileName: "/component.vue", Content: "component"})
 				assert.ErrorContains(t, err, "invalid virtual extension")
 			})
@@ -740,7 +806,7 @@ func TestRunnerPositionEncodings(t *testing.T) {
 			t.Parallel()
 			r := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: unicodeMapper{encoding: encoding}}, locale.Default)
 			defer r.Close()
-			mapper := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: string(encoding), Exec: []string{"mapper"}}}
+			mapper := &contentmapper.Mapper{Name: string(encoding), Exec: []string{"mapper"}}
 			result, err := r.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: "éx"})
 			assert.NilError(t, err)
 			segments := result.Mappings.Segments()
@@ -769,7 +835,7 @@ func TestRunnerRejectsUnsupportedPositionEncoding(t *testing.T) {
 	t.Parallel()
 	r := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: unicodeMapper{encoding: "utf-32"}}, locale.Default)
 	defer r.Close()
-	mapper := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: "invalid", Exec: []string{"mapper"}}}
+	mapper := &contentmapper.Mapper{Name: "invalid", Exec: []string{"mapper"}}
 	_, err := r.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: "x"})
 	assert.ErrorContains(t, err, "unsupported position encoding")
 }
@@ -782,7 +848,7 @@ func TestRunnerRejectsInvalidDiagnosticSource(t *testing.T) {
 			handler := unicodeMapper{encoding: contentmapper.PositionEncodingUTF8, source: &source}
 			r := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: handler}, locale.Default)
 			defer r.Close()
-			mapper := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: "invalid", Exec: []string{"mapper"}}}
+			mapper := &contentmapper.Mapper{Name: "invalid", Exec: []string{"mapper"}}
 			_, err := r.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: "x"})
 			if strings.TrimSpace(source) == "" {
 				assert.ErrorContains(t, err, "diagnostic source must not be empty")
@@ -806,7 +872,7 @@ func TestRunnerRejectsPositionsInsideUnicodeCharacters(t *testing.T) {
 			t.Parallel()
 			r := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: invalidDiagnosticMapper{encoding: test.encoding}}, locale.Default)
 			defer r.Close()
-			mapper := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: string(test.encoding), Exec: []string{"mapper"}}}
+			mapper := &contentmapper.Mapper{Name: string(test.encoding), Exec: []string{"mapper"}}
 			_, err := r.Transform(mapper, contentmapper.Request{FileName: "/a.vue", Content: test.content})
 			assert.ErrorContains(t, err, "splits a Unicode code point")
 		})
@@ -820,9 +886,9 @@ func TestRunnerConsolidatesByIdentity(t *testing.T) {
 	defer r.Close()
 
 	// Two logically-separate mappers with the same identity share one process.
-	vueA := &contentmapper.Mapper{Definition: contentmapper.Definition{Package: "a"}, Manifest: contentmapper.Manifest{Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}}
-	vueB := &contentmapper.Mapper{Definition: contentmapper.Definition{Package: "b"}, Manifest: contentmapper.Manifest{Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}}
-	svelte := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: "svelte", Version: "2.0.0", Exec: []string{"svelte-mapper"}}}
+	vueA := &contentmapper.Mapper{Package: "a", Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}
+	vueB := &contentmapper.Mapper{Package: "b", Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}
+	svelte := &contentmapper.Mapper{Name: "svelte", Version: "2.0.0", Exec: []string{"svelte-mapper"}}
 	project := r.Project(contentmapper.ProjectSpec{Mappers: []*contentmapper.Mapper{vueA, vueB, svelte}, CompilerOptions: &core.CompilerOptions{}})
 	defer project.Close()
 
@@ -839,9 +905,9 @@ func TestRunnerLeaseLifecycle(t *testing.T) {
 	r := contentmapper.NewHost(t.Context(), &spawner, locale.Default)
 	defer r.Close()
 
-	vueA := &contentmapper.Mapper{Definition: contentmapper.Definition{Package: "a"}, Manifest: contentmapper.Manifest{Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}}
-	vueB := &contentmapper.Mapper{Definition: contentmapper.Definition{Package: "b"}, Manifest: contentmapper.Manifest{Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}}
-	svelte := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: "svelte", Version: "2.0.0", Exec: []string{"svelte-mapper"}}}
+	vueA := &contentmapper.Mapper{Package: "a", Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}
+	vueB := &contentmapper.Mapper{Package: "b", Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}
+	svelte := &contentmapper.Mapper{Name: "svelte", Version: "2.0.0", Exec: []string{"svelte-mapper"}}
 
 	releaseVueA := r.Acquire([]*contentmapper.Mapper{vueA, vueA})
 	releaseVueB := r.Acquire([]*contentmapper.Mapper{vueB})
@@ -886,6 +952,7 @@ type recordingMapper struct {
 
 type blockingMapper struct {
 	recordingMapper
+	method  string
 	started chan struct{}
 	proceed chan struct{}
 }
@@ -893,7 +960,7 @@ type blockingMapper struct {
 func (*recordingMapper) handlesProjects() {}
 
 func (m *blockingMapper) HandleRequest(ctx context.Context, method string, params json.Value) (any, error) {
-	if method == contentmapper.MethodTransform {
+	if method == m.method {
 		close(m.started)
 		<-m.proceed
 	}
@@ -910,7 +977,7 @@ func (m *recordingMapper) HandleRequest(ctx context.Context, method string, para
 		m.mu.Lock()
 		m.receivedLocale = p.Locale
 		m.mu.Unlock()
-		return contentmapper.InitializeResult{ProtocolVersion: contentmapper.ProtocolVersion, PositionEncoding: contentmapper.PositionEncodingUTF8, DiagnosticSource: "mapper"}, nil
+		return contentmapper.InitializeResult{PositionEncoding: contentmapper.PositionEncodingUTF8, DiagnosticSource: "mapper"}, nil
 	case contentmapper.MethodOpenProject:
 		var p contentmapper.OpenProjectParams
 		if err := json.Unmarshal(params, &p); err != nil {
@@ -965,7 +1032,7 @@ func (m *recordingMapper) HandleRequest(ctx context.Context, method string, para
 		m.transformHandle = p.ProjectHandle
 		m.transformParams = string(params)
 		m.mu.Unlock()
-		return contentmapper.TransformResult{MappedOutput: contentmapper.MappedOutput{Text: p.Content, Extension: ".ts"}}, nil
+		return contentmapper.TransformResult{Text: p.Content, Extension: ".ts"}, nil
 	default:
 		return nil, fmt.Errorf("unexpected method %s", method)
 	}
@@ -979,8 +1046,8 @@ func TestProjectLifecycle(t *testing.T) {
 	defer host.Close()
 
 	staticMapper := &contentmapper.Mapper{
-		Definition: contentmapper.Definition{Options: []byte(`{"mode":"static"}`)},
-		Manifest:   contentmapper.Manifest{Name: "static", Version: "1.0.0", Exec: []string{"mapper"}},
+		Options: []byte(`{"mode":"static"}`),
+		Name:    "static", Version: "1.0.0", Exec: []string{"mapper"},
 	}
 	staticProject := host.Project(contentmapper.ProjectSpec{
 		ConfigFileName:  "/repo/tsconfig.json",
@@ -994,12 +1061,12 @@ func TestProjectLifecycle(t *testing.T) {
 	assert.NilError(t, staticProject.Close())
 
 	dynamicA := &contentmapper.Mapper{
-		Definition: contentmapper.Definition{Options: []byte(`{"mode":"a"}`)},
-		Manifest:   contentmapper.Manifest{Name: "dynamic", Version: "1.0.0", Exec: []string{"mapper"}, CompilerOptions: []string{"jsx"}, DynamicConfig: true},
+		Options: []byte(`{"mode":"a"}`),
+		Name:    "dynamic", Version: "1.0.0", Exec: []string{"mapper"}, CompilerOptions: []string{"jsx"}, DynamicConfig: true,
 	}
 	dynamicB := &contentmapper.Mapper{
-		Definition: contentmapper.Definition{Options: []byte(`{"mode":"b"}`)},
-		Manifest:   contentmapper.Manifest{Name: "dynamic", Version: "1.0.0", Exec: []string{"mapper"}, DynamicConfig: true},
+		Options: []byte(`{"mode":"b"}`),
+		Name:    "dynamic", Version: "1.0.0", Exec: []string{"mapper"}, DynamicConfig: true,
 	}
 	dynamicAOptions := &core.CompilerOptions{}
 	projectA := host.Project(contentmapper.ProjectSpec{
@@ -1049,6 +1116,8 @@ func TestProjectLifecycle(t *testing.T) {
 	assert.NilError(t, err)
 	assert.Equal(t, len(projectAWatchedFiles), 1)
 	assert.Equal(t, len(projectBWatchedFiles), 1)
+	assert.Equal(t, projectAWatchedFiles[0].AsString(), "/repo/a/mapper.config.js")
+	assert.Equal(t, projectBWatchedFiles[0].AsString(), "/repo/b/mapper.config.js")
 
 	_, err = projectA.Transform(dynamicB, contentmapper.Request{FileName: "/repo/a/file.ext", Content: "x"})
 	assert.NilError(t, err)
@@ -1079,7 +1148,7 @@ func TestProjectMethodsAfterHostClose(t *testing.T) {
 	mapperProcess := &recordingMapper{dynamicConfig: true}
 	host := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: mapperProcess}, locale.Default)
 	mapper := &contentmapper.Mapper{
-		Manifest: contentmapper.Manifest{Name: "dynamic", Version: "1.0.0", Exec: []string{"mapper"}, DynamicConfig: true},
+		Name: "dynamic", Version: "1.0.0", Exec: []string{"mapper"}, DynamicConfig: true,
 	}
 	project := host.Project(contentmapper.ProjectSpec{
 		ConfigFileName:  "/repo/tsconfig.json",
@@ -1112,6 +1181,55 @@ func TestProjectMethodsAfterHostClose(t *testing.T) {
 	assert.ErrorContains(t, err, "content mapper project is closed")
 }
 
+func TestHostCloseCancelsPendingRequests(t *testing.T) {
+	t.Parallel()
+	for _, method := range []string{
+		contentmapper.MethodInitialize,
+		contentmapper.MethodOpenProject,
+		contentmapper.MethodTransform,
+		contentmapper.MethodCloseProject,
+	} {
+		t.Run(method, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				mapper := &blockingMapper{
+					method:  method,
+					started: make(chan struct{}),
+					proceed: make(chan struct{}),
+				}
+				spawner := &fakeSpawner{handler: mapper}
+				host := contentmapper.NewHost(t.Context(), spawner, locale.Default)
+				defer host.Close()
+				defer close(mapper.proceed)
+				definition := &contentmapper.Mapper{Name: "mapper", Exec: []string{"mapper"}}
+				transformDone := make(chan error, 1)
+				go func() {
+					_, err := host.Transform(definition, contentmapper.Request{FileName: "/a.vue", Content: "x"})
+					transformDone <- err
+				}()
+				<-mapper.started
+
+				closeDone := make(chan error, 1)
+				go func() { closeDone <- host.Close() }()
+				synctest.Wait()
+				select {
+				case err := <-closeDone:
+					assert.NilError(t, err)
+				default:
+					t.Fatal("Close blocked waiting for a pending mapper request")
+				}
+				err := <-transformDone
+				if method == contentmapper.MethodCloseProject {
+					assert.NilError(t, err)
+				} else {
+					assert.Assert(t, err != nil)
+				}
+				assert.Equal(t, spawner.closes.Load(), int32(1))
+			})
+		})
+	}
+}
+
 func TestProjectRejectsRelativeWatchedFiles(t *testing.T) {
 	t.Parallel()
 	mapperProcess := &recordingMapper{watchedFiles: []string{"mapper.config.js"}, dynamicConfig: true}
@@ -1119,8 +1237,8 @@ func TestProjectRejectsRelativeWatchedFiles(t *testing.T) {
 	defer host.Close()
 
 	projectMapper := &contentmapper.Mapper{
-		Definition: contentmapper.Definition{Package: "dynamic"},
-		Manifest:   contentmapper.Manifest{Name: "dynamic", Version: "1.0.0", Exec: []string{"mapper"}, DynamicConfig: true},
+		Package: "dynamic",
+		Name:    "dynamic", Version: "1.0.0", Exec: []string{"mapper"}, DynamicConfig: true,
 	}
 	project := host.Project(contentmapper.ProjectSpec{
 		ConfigFileName:  "/repo/tsconfig.json",
@@ -1143,8 +1261,8 @@ func TestDynamicProjectRequiresConfigIdentity(t *testing.T) {
 	defer host.Close()
 
 	projectMapper := &contentmapper.Mapper{
-		Definition: contentmapper.Definition{Package: "dynamic"},
-		Manifest:   contentmapper.Manifest{Name: "dynamic", Version: "1.0.0", Exec: []string{"mapper"}, DynamicConfig: true},
+		Package: "dynamic",
+		Name:    "dynamic", Version: "1.0.0", Exec: []string{"mapper"}, DynamicConfig: true,
 	}
 	project := host.Project(contentmapper.ProjectSpec{
 		ConfigFileName:  "/repo/tsconfig.json",
@@ -1174,7 +1292,7 @@ func TestStaticMapperRejectsDynamicProjectResponseFields(t *testing.T) {
 			t.Parallel()
 			host := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: test.mapper}, locale.Default)
 			defer host.Close()
-			projectMapper := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: "static", Version: "1.0.0", Exec: []string{"mapper"}}}
+			projectMapper := &contentmapper.Mapper{Name: "static", Version: "1.0.0", Exec: []string{"mapper"}}
 			project := host.Project(contentmapper.ProjectSpec{
 				ConfigFileName:  "/repo/tsconfig.json",
 				Mappers:         []*contentmapper.Mapper{projectMapper},
@@ -1196,10 +1314,11 @@ func TestProjectRejectsInvalidOptionDiagnosticPath(t *testing.T) {
 	mapperProcess := &recordingMapper{optionDiagnostics: []contentmapper.OptionDiagnosticResult{{
 		Path:        []json.Value{json.Value(`null`)},
 		MessageText: "Invalid option.",
+		Code:        123,
 	}}}
 	host := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: mapperProcess}, locale.Default)
 	defer host.Close()
-	projectMapper := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: "mapper", Version: "1.0.0", Exec: []string{"mapper"}}}
+	projectMapper := &contentmapper.Mapper{Name: "mapper", Version: "1.0.0", Exec: []string{"mapper"}}
 	project := host.Project(contentmapper.ProjectSpec{Mappers: []*contentmapper.Mapper{projectMapper}, CompilerOptions: &core.CompilerOptions{}})
 	defer project.Close()
 	_, err := project.Transform(projectMapper, contentmapper.Request{FileName: "/repo/file.ext", Content: "x"})
@@ -1222,7 +1341,7 @@ func TestRunnerForwardsProjectOptions(t *testing.T) {
 	r := contentmapper.NewHost(t.Context(), &fakeSpawner{handler: mapper}, diagnosticLocale)
 	defer r.Close()
 
-	mapperDefinition := &contentmapper.Mapper{Definition: contentmapper.Definition{Options: []byte(`{"strictTemplates":true}`)}, Manifest: contentmapper.Manifest{Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}, CompilerOptions: []string{"target", "jsx"}}}
+	mapperDefinition := &contentmapper.Mapper{Options: []byte(`{"strictTemplates":true}`), Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}, CompilerOptions: []string{"target", "jsx"}}
 	compilerOptions := &core.CompilerOptions{Target: core.ScriptTargetES2020, Strict: core.TSTrue}
 	project := r.Project(contentmapper.ProjectSpec{Mappers: []*contentmapper.Mapper{mapperDefinition}, CompilerOptions: compilerOptions})
 	defer project.Close()
@@ -1253,7 +1372,7 @@ func TestHostSetLocaleRestartsMapper(t *testing.T) {
 	r := contentmapper.NewHost(t.Context(), spawner, locale.Default)
 	defer r.Close()
 
-	definition := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}}
+	definition := &contentmapper.Mapper{Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}
 	release := r.Acquire([]*contentmapper.Mapper{definition})
 	defer release()
 
@@ -1276,11 +1395,11 @@ func TestHostSetLocaleRestartsMapper(t *testing.T) {
 
 func TestHostSetLocaleWaitsForTransform(t *testing.T) {
 	t.Parallel()
-	mapper := &blockingMapper{started: make(chan struct{}), proceed: make(chan struct{})}
+	mapper := &blockingMapper{method: contentmapper.MethodTransform, started: make(chan struct{}), proceed: make(chan struct{})}
 	spawner := &fakeSpawner{handler: mapper}
 	r := contentmapper.NewHost(t.Context(), spawner, locale.Default)
 	defer r.Close()
-	definition := &contentmapper.Mapper{Manifest: contentmapper.Manifest{Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}}
+	definition := &contentmapper.Mapper{Name: "vue", Version: "1.0.0", Exec: []string{"vue-mapper"}}
 
 	transformDone := make(chan error)
 	go func() {

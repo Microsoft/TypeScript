@@ -27,13 +27,13 @@ func (componentHandler) HandleRequest(ctx context.Context, method string, params
 		if err != nil {
 			return nil, err
 		}
-		return contentmapper.TransformResult{MappedOutput: contentmapper.MappedOutput{Text: text, Extension: ".ts", Mappings: mappings}}, nil
+		return contentmapper.TransformResult{Text: text, Extension: ".ts", Mappings: mappings}, nil
 	default:
 		return nil, fmt.Errorf("contentmappertest: unexpected method %q", method)
 	}
 }
 
-func transformComponent(content string) (string, json.Value, error) {
+func transformComponent(content string) (string, []contentmapper.SpanMapSegment, error) {
 	var virtual strings.Builder
 	var segments []spanmap.Segment
 
@@ -50,6 +50,18 @@ func transformComponent(content string) (string, json.Value, error) {
 			OriginalEnd:   core.TextPos(originalEnd),
 			Kind:          kind,
 			Features:      spanmap.FeatureAll,
+		})
+	}
+	writeAnchored := func(text string, originalPosition int, features spanmap.Feature) {
+		virtualStart := core.TextPos(virtual.Len())
+		virtual.WriteString(text)
+		segments = append(segments, spanmap.Segment{
+			VirtualStart:  virtualStart,
+			VirtualEnd:    core.TextPos(virtual.Len()),
+			OriginalStart: core.TextPos(originalPosition),
+			OriginalEnd:   core.TextPos(originalPosition),
+			Kind:          spanmap.KindAtom,
+			Features:      features,
 		})
 	}
 
@@ -103,13 +115,9 @@ func transformComponent(content string) (string, json.Value, error) {
 		writeMapped(content[nameStart:nameEnd], nameStart, nameEnd, spanmap.KindAtom)
 		writeSynthesized(" {}\n")
 	}
-	writeSynthesized("export default {};\n")
+	writeAnchored("export default {};\n", 0, spanmap.FeatureDefinition|spanmap.FeatureReferences)
 
-	mappings, err := spanmap.New(segments).Marshal()
-	if err != nil {
-		return "", nil, err
-	}
-	return virtual.String(), json.Value(mappings), nil
+	return virtual.String(), spanmap.New(segments).Tuples(), nil
 }
 
 func componentNameRange(content string) (start, end int, ok bool) {

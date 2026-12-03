@@ -1,25 +1,9 @@
-import * as vscode from "vscode";
-
-export interface ContentMapperManifest {
-    readonly name: string;
-    readonly version?: string;
-    readonly exec: readonly string[];
-    readonly cwd?: vscode.Uri;
-    readonly compilerOptions?: readonly string[];
-    readonly dynamicConfig?: boolean;
-}
-
-export interface ContentMapperContribution {
-    readonly extensions: readonly string[];
-    readonly inferredProject?: {
-        readonly options?: Readonly<Record<string, unknown>>;
-        readonly manifest: ContentMapperManifest;
-    };
-}
+import type { ContentMapperContribution } from "@typescript/typescript/vscode";
+export type { ContentMapperContribution, ContentMapperManifest } from "@typescript/typescript/vscode";
 
 export interface SerializedContentMapperContribution {
     readonly contributorId: string;
-    readonly extensions: readonly string[];
+    readonly extensions?: readonly string[];
     readonly inferredProjectContribution?: {
         readonly options?: Readonly<Record<string, unknown>>;
         readonly manifest: {
@@ -29,6 +13,8 @@ export interface SerializedContentMapperContribution {
             readonly cwd?: string;
             readonly compilerOptions?: readonly string[];
             readonly dynamicConfig?: boolean;
+            readonly outputExtensions?: Readonly<Record<string, string>>;
+            readonly extensions?: readonly string[];
         };
     };
 }
@@ -41,14 +27,20 @@ export function serializeContentMapperContributions(
         contributions.forEach(contribution => {
             result.push({
                 contributorId,
-                extensions: [...contribution.extensions],
-                inferredProjectContribution: contribution.inferredProject && {
-                    options: contribution.inferredProject.options,
+                ...(contribution.extensions && { extensions: [...contribution.extensions] }),
+                inferredProjectContribution: contribution.inferredProjectContribution && {
+                    options: contribution.inferredProjectContribution.options,
                     manifest: {
-                        ...contribution.inferredProject.manifest,
-                        exec: [...contribution.inferredProject.manifest.exec],
-                        cwd: contribution.inferredProject.manifest.cwd?.fsPath,
-                        compilerOptions: contribution.inferredProject.manifest.compilerOptions && [...contribution.inferredProject.manifest.compilerOptions],
+                        ...contribution.inferredProjectContribution.manifest,
+                        exec: [...contribution.inferredProjectContribution.manifest.exec],
+                        cwd: contribution.inferredProjectContribution.manifest.cwd?.fsPath,
+                        compilerOptions: contribution.inferredProjectContribution.manifest.compilerOptions && [...contribution.inferredProjectContribution.manifest.compilerOptions],
+                        ...(contribution.inferredProjectContribution.manifest.outputExtensions && {
+                            outputExtensions: { ...contribution.inferredProjectContribution.manifest.outputExtensions },
+                        }),
+                        ...(contribution.inferredProjectContribution.manifest.extensions && {
+                            extensions: [...contribution.inferredProjectContribution.manifest.extensions],
+                        }),
                     },
                 },
             });
@@ -62,29 +54,45 @@ export function validateContentMapperRegistration(contributorId: string, contrib
         throw new TypeError("Content mapper contributor ID must not be empty.");
     }
     for (const contribution of contributions) {
-        if (contribution.extensions.length === 0 || contribution.extensions.some(extension => !extension.startsWith(".") || extension.length === 1)) {
-            throw new TypeError("Content mapper contributions require non-empty extensions beginning with '.'.");
+        const extensions = contribution.extensions ?? contribution.inferredProjectContribution?.manifest.extensions;
+        if (!extensions || extensions.length === 0 || extensions.some(extension => !isExtension(extension))) {
+            throw new TypeError("Content mapper contributions require non-empty extensions beginning with '.' and containing no path separators.");
         }
-        const inferredProject = contribution.inferredProject;
-        if (inferredProject?.options === null || Array.isArray(inferredProject?.options) || inferredProject?.options !== undefined && typeof inferredProject.options !== "object") {
+        if (extensions.some(extension => /\.(?:[cm]?[jt]s|[jt]sx|json)$/i.test(extension))) {
+            throw new TypeError("Content mapper extensions must not end in a built-in extension.");
+        }
+        const inferredProjectContribution = contribution.inferredProjectContribution;
+        if (inferredProjectContribution?.options === null || Array.isArray(inferredProjectContribution?.options) || inferredProjectContribution?.options !== undefined && typeof inferredProjectContribution.options !== "object") {
             throw new TypeError("Content mapper contribution options must be an object.");
         }
-        if (inferredProject && (!inferredProject.manifest.name || inferredProject.manifest.exec.length === 0)) {
+        if (inferredProjectContribution && (!inferredProjectContribution.manifest.name || inferredProjectContribution.manifest.exec.length === 0)) {
             throw new TypeError("Content mapper contribution manifests require a name and non-empty exec.");
         }
-        if (inferredProject?.manifest.cwd && inferredProject.manifest.cwd.scheme !== "file") {
+        if (inferredProjectContribution?.manifest.cwd && inferredProjectContribution.manifest.cwd.scheme !== "file") {
             throw new TypeError("Content mapper contribution cwd must be a file URI.");
+        }
+        if (inferredProjectContribution?.manifest.outputExtensions && Object.entries(inferredProjectContribution.manifest.outputExtensions).some(([source, output]) => !isExtension(source) || !isExtension(output))) {
+            throw new TypeError("Content mapper output extensions must be non-empty, begin with '.', and contain no path separators.");
+        }
+        if (inferredProjectContribution?.manifest.extensions?.some(extension => !isExtension(extension))) {
+            throw new TypeError("Content mapper manifest extensions must be non-empty, begin with '.', and contain no path separators.");
         }
     }
 }
 
+function isExtension(value: string): boolean {
+    return value.length > 1 && value.startsWith(".") && !/[\\/]/.test(value);
+}
+
 export function documentMatchesContentMapperContributions(
-    document: vscode.TextDocument,
+    document: { readonly uri: { readonly path: string; }; },
     registrations: ReadonlyMap<string, readonly ContentMapperContribution[]>,
 ): boolean {
+    const documentPath = document.uri.path.toLowerCase();
     for (const contributions of registrations.values()) {
         for (const contribution of contributions) {
-            if (contribution.extensions.some(extension => document.uri.path.endsWith(extension))) {
+            const extensions = contribution.extensions ?? contribution.inferredProjectContribution?.manifest.extensions ?? [];
+            if (extensions.some(extension => documentPath.endsWith(extension.toLowerCase()))) {
                 return true;
             }
         }

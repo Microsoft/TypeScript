@@ -6,13 +6,28 @@
 // Source: src/api/async/types.ts
 // Regenerate: npm run generate (from packages/typescript)
 //
-import type { CompletionItemKind } from "#enums/completionItemKind";
-import type { ElementFlags } from "#enums/elementFlags";
-import type { ObjectFlags } from "#enums/objectFlags";
-import type { TypeFlags } from "#enums/typeFlags";
-import type { TypePredicateKind } from "#enums/typePredicateKind";
-import type { IndexSignatureDeclaration } from "../../ast/ast.ts";
-import type { Diagnostic } from "../proto.ts";
+import type {
+    APIRequest as ProtocolRequest,
+    APIResponse as ProtocolResponse,
+} from "../proto.ts";
+
+import type { CompletionItemKind } from "../../../enums/completionItemKind.js";
+import type { ElementFlags } from "../../../enums/elementFlags.js";
+import type { ObjectFlags } from "../../../enums/objectFlags.js";
+import type { TypeFlags } from "../../../enums/typeFlags.js";
+import type { TypePredicateKind } from "../../../enums/typePredicateKind.js";
+import type {
+    __String,
+    ConditionalTypeNode,
+    IndexSignatureDeclaration,
+    NamedTupleMember,
+    ParameterDeclaration,
+} from "../../ast/ast.ts";
+import type { RootedFilePath } from "../../ast/index.ts";
+import type {
+    Diagnostic,
+    RequestFileSystem,
+} from "../proto.ts";
 import type {
     NodeHandle,
     Signature,
@@ -41,52 +56,97 @@ export interface Type {
     readonly id: number;
 
     /** Get the symbol associated with this type, if any */
-    getSymbol(): Symbol | undefined;
+    getSymbol: {
+        (): Symbol | undefined;
+        gen(): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+    };
 
     /** Get the properties of this type. */
-    getProperties(): readonly Symbol[];
+    getProperties: {
+        (): readonly Symbol[];
+        gen(): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]>;
+    };
 
     /** Get a named property of this type, if present. */
-    getProperty(propertyName: string): Symbol | undefined;
+    getProperty: {
+        (propertyName: string): Symbol | undefined;
+        gen(propertyName: string): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+    };
 
     /** Get the properties of the apparent type of this type. */
-    getApparentProperties(): readonly Symbol[];
+    getApparentProperties: {
+        (): readonly Symbol[];
+        gen(): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]>;
+    };
 
     /** Get the apparent type of this type. */
-    getApparentType(): Type;
+    getApparentType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
 
     /** Get the reduced type of this type. */
-    getReducedType(): Type;
+    getReducedType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
 
     /** Get the call signatures of this type. */
-    getCallSignatures(): readonly Signature[];
+    getCallSignatures: {
+        (): readonly Signature[];
+        gen(): Generator<ProtocolRequest, readonly Signature[], ProtocolResponse["result"]>;
+    };
 
     /** Get the construct signatures of this type. */
-    getConstructSignatures(): readonly Signature[];
+    getConstructSignatures: {
+        (): readonly Signature[];
+        gen(): Generator<ProtocolRequest, readonly Signature[], ProtocolResponse["result"]>;
+    };
 
     /** Get this type with `null` and `undefined` removed. */
-    getNonNullableType(): Type;
+    getNonNullableType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
 
     /** Get this type's string index value type, if present. */
-    getStringIndexType(): Type | undefined;
+    getStringIndexType: {
+        (): Type | undefined;
+        gen(): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]>;
+    };
 
     /** Get this type's number index value type, if present. */
-    getNumberIndexType(): Type | undefined;
+    getNumberIndexType: {
+        (): Type | undefined;
+        gen(): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]>;
+    };
 
     /** Get all index information for this type. */
-    getIndexInfos(): readonly IndexInfo[];
+    getIndexInfos: {
+        (): readonly IndexInfo[];
+        gen(): Generator<ProtocolRequest, readonly IndexInfo[], ProtocolResponse["result"]>;
+    };
 
     /** Get the type arguments of the type alias this type was instantiated from, if any */
-    getAliasTypeArguments(): readonly Type[];
+    getAliasTypeArguments: {
+        (): readonly Type[];
+        gen(): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]>;
+    };
 
     /** Get the symbol of the type alias this type was instantiated from, if any */
-    getAliasSymbol(): Symbol | undefined;
+    getAliasSymbol: {
+        (): Symbol | undefined;
+        gen(): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+    };
 
     /**
      * Get the base types of this type, or `undefined` if it is not a class or
      * interface type.
      */
-    getBaseTypes(): readonly Type[] | undefined;
+    getBaseTypes: {
+        (): readonly Type[] | undefined;
+        gen(): Generator<ProtocolRequest, readonly Type[] | undefined, ProtocolResponse["result"]>;
+    };
 
     /** Whether this type is a class or interface type */
     isClassOrInterface(): this is InterfaceType;
@@ -113,10 +173,14 @@ export interface Type {
     isBigIntLiteralType(): this is BigIntLiteralType;
     /** Whether this type is a boolean literal type */
     isBooleanLiteralType(): this is BooleanLiteralType;
+    /** Whether this type is a unique symbol type */
+    isUniqueESSymbolType(): this is UniqueESSymbolType;
     /** Whether this type is a type reference */
     isTypeReference(): this is TypeReference;
-    /** Whether this type is a tuple type */
-    isTupleType(): this is TupleType;
+    /** Whether this type is a tuple type reference */
+    isTupleType(): this is TupleTypeReference;
+    /** Whether this type owns tuple metadata */
+    isTupleTypeTarget(): this is TupleType;
     /** Whether this type is an index type (`keyof T`) */
     isIndexType(): this is IndexType;
     /** Whether this type is an indexed access type (`T[K]`) */
@@ -131,6 +195,8 @@ export interface Type {
     isStringMappingType(): this is StringMappingType;
     /** Whether this type is a type parameter */
     isTypeParameter(): this is TypeParameter;
+    /** Whether this is a mapped type */
+    isMappedType(): this is MappedType;
 }
 
 /**
@@ -138,9 +204,15 @@ export interface Type {
  */
 export interface FreshableType extends Type {
     /** Get the fresh version of this type, if any */
-    getFreshType(): FreshableType | undefined;
+    getFreshType: {
+        (): FreshableType | undefined;
+        gen(): Generator<ProtocolRequest, FreshableType | undefined, ProtocolResponse["result"]>;
+    };
     /** Get the regular (non-fresh) version of this type, if any */
-    getRegularType(): FreshableType | undefined;
+    getRegularType: {
+        (): FreshableType | undefined;
+        gen(): Generator<ProtocolRequest, FreshableType | undefined, ProtocolResponse["result"]>;
+    };
 }
 
 /** Literal types: StringLiteral, NumberLiteral, BigIntLiteral, BooleanLiteral */
@@ -173,46 +245,121 @@ export interface BooleanLiteralType extends LiteralType {
     readonly value: boolean;
 }
 
+/** Unique symbol types (TypeFlags.UniqueESSymbol) */
+export interface UniqueESSymbolType extends Type {
+    /** The escaped name used for properties keyed by this unique symbol */
+    readonly escapedName: __String;
+}
+
 /** Object types (TypeFlags.Object) */
 export interface ObjectType extends Type {
     /** Object flags — use to determine the specific kind of object type. */
     readonly objectFlags: ObjectFlags;
 }
 
+/** Mapped types (ObjectFlags.Mapped) */
+export interface MappedType extends ObjectType {
+    /** Get the type parameter iterated by the mapped type */
+    getTypeParameter: {
+        (): TypeParameter;
+        gen(): Generator<ProtocolRequest, TypeParameter, ProtocolResponse["result"]>;
+    };
+    /** Get the constraint over which the mapped type iterates */
+    getConstraintType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
+    /** Get the remapped property name type, if present */
+    getNameType: {
+        (): Type | undefined;
+        gen(): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]>;
+    };
+    /** Get the property value template type */
+    getTemplateType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
+}
+
 /** Type references (ObjectFlags.Reference) — e.g. Array<string>, Map<K, V> */
 export interface TypeReference extends ObjectType {
     /** Get the generic target type (e.g. Array for Array<string>) */
-    getTarget(): Type;
+    getTarget: {
+        (): GenericType;
+        gen(): Generator<ProtocolRequest, GenericType, ProtocolResponse["result"]>;
+    };
+}
+
+/** References to tuple types */
+export interface TupleTypeReference extends TypeReference {
+    /** Get the tuple type that describes this reference's shape */
+    getTarget: {
+        (): TupleType;
+        gen(): Generator<ProtocolRequest, TupleType, ProtocolResponse["result"]>;
+    };
 }
 
 /** Interface types — classes and interfaces (ObjectFlags.ClassOrInterface) */
 export interface InterfaceType extends TypeReference {
     /** Get all type parameters (outer + local, excluding thisType) */
-    getTypeParameters(): readonly TypeParameter[];
+    getTypeParameters: {
+        (): readonly TypeParameter[];
+        gen(): Generator<ProtocolRequest, readonly TypeParameter[], ProtocolResponse["result"]>;
+    };
     /** Get outer type parameters from enclosing declarations */
-    getOuterTypeParameters(): readonly TypeParameter[];
+    getOuterTypeParameters: {
+        (): readonly TypeParameter[];
+        gen(): Generator<ProtocolRequest, readonly TypeParameter[], ProtocolResponse["result"]>;
+    };
     /** Get local type parameters declared on this interface/class */
-    getLocalTypeParameters(): readonly TypeParameter[];
+    getLocalTypeParameters: {
+        (): readonly TypeParameter[];
+        gen(): Generator<ProtocolRequest, readonly TypeParameter[], ProtocolResponse["result"]>;
+    };
+    /** Get the synthetic `this` type of this interface/class */
+    getThisType: {
+        (): TypeParameter | undefined;
+        gen(): Generator<ProtocolRequest, TypeParameter | undefined, ProtocolResponse["result"]>;
+    };
 }
 
-/** Tuple types (ObjectFlags.Tuple) */
-export interface TupleType extends InterfaceType {
+/** Generic types */
+export interface GenericType extends InterfaceType, TypeReference {
+}
+
+/** Tuple type targets (ObjectFlags.Tuple) */
+export interface TupleType extends GenericType {
+    /** Get this tuple target */
+    getTarget: {
+        (): TupleType;
+        gen(): Generator<ProtocolRequest, TupleType, ProtocolResponse["result"]>;
+    };
     /** Per-element flags (Required, Optional, Rest, Variadic) */
     readonly elementFlags: readonly ElementFlags[];
     /** Number of initial required or optional elements */
     readonly fixedLength: number;
     /** Whether the tuple is readonly */
     readonly readonly: boolean;
+    /** Declarations providing tuple element names */
+    readonly labeledElementDeclarations?: readonly (NodeHandle<NamedTupleMember | ParameterDeclaration> | undefined)[];
 }
 
 /** Union or intersection types (TypeFlags.Union | TypeFlags.Intersection) */
 export interface UnionOrIntersectionType extends Type {
     /** Get the constituent types */
-    getTypes(): readonly Type[];
+    getTypes: {
+        (): readonly Type[];
+        gen(): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]>;
+    };
 }
 
 /** Union types (TypeFlags.Union) */
 export interface UnionType extends UnionOrIntersectionType {
+    /** Get the denormalized union, intersection, or index type this union originates from, if any */
+    getOrigin: {
+        (): Type | undefined;
+        gen(): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]>;
+    };
 }
 
 /** Intersection types (TypeFlags.Intersection) */
@@ -227,41 +374,96 @@ export interface TypeParameter extends Type {
     /** True if this is the synthetic `this` type of an interface, class, or tuple */
     readonly isThisType?: boolean | undefined;
     /** Get the constraint (the `T` in `<U extends T>`), or undefined if it has none */
-    getConstraint(): Type | undefined;
+    getConstraint: {
+        (): Type | undefined;
+        gen(): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]>;
+    };
     /** Get the default type (the `T` in `<U = T>`), or undefined if it has none */
-    getDefault(): Type | undefined;
+    getDefault: {
+        (): Type | undefined;
+        gen(): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]>;
+    };
 }
 
 /** Index types — keyof T (TypeFlags.Index) */
 export interface IndexType extends Type {
     /** Get the target type T in `keyof T` */
-    getTarget(): Type;
+    getTarget: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
 }
 
 /** Indexed access types — T[K] (TypeFlags.IndexedAccess) */
 export interface IndexedAccessType extends Type {
     /** Get the object type T in `T[K]` */
-    getObjectType(): Type;
+    getObjectType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
     /** Get the index type K in `T[K]` */
-    getIndexType(): Type;
+    getIndexType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
 }
 
 /** Conditional types — T extends U ? X : Y (TypeFlags.Conditional) */
 export interface ConditionalType extends Type {
+    /** Get the root shared by this conditional type and its instantiations. */
+    getRoot: {
+        (): ConditionalTypeRoot;
+        gen(): Generator<ProtocolRequest, ConditionalTypeRoot, ProtocolResponse["result"]>;
+    };
     /** Get the check type T in `T extends U ? X : Y` */
-    getCheckType(): Type;
+    getCheckType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
     /** Get the extends type U in `T extends U ? X : Y` */
-    getExtendsType(): Type;
+    getExtendsType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
     /** Get the true type X in `T extends U ? X : Y` */
-    getTrueType(): Type;
+    getTrueType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
     /** Get the false type Y in `T extends U ? X : Y` */
-    getFalseType(): Type;
+    getFalseType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
+}
+
+/** The original, uninstantiated definition of a conditional type. */
+export interface ConditionalTypeRoot {
+    readonly node: NodeHandle<ConditionalTypeNode>;
+    readonly checkType: Type;
+    readonly extendsType: Type;
+    readonly isDistributive: boolean;
+    readonly inferTypeParameters: readonly TypeParameter[];
+    readonly outerTypeParameters: readonly TypeParameter[];
+    readonly alias: TypeAlias | undefined;
+}
+
+/** A type's alias symbol and the type arguments supplied to it. */
+export interface TypeAlias {
+    readonly symbol: Symbol;
+    readonly typeArguments: readonly Type[];
 }
 
 /** Substitution types (TypeFlags.Substitution) */
 export interface SubstitutionType extends Type {
-    getBaseType(): Type;
-    getConstraint(): Type;
+    getBaseType: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
+    getConstraint: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
 }
 
 /** Template literal types (TypeFlags.TemplateLiteral) */
@@ -269,13 +471,19 @@ export interface TemplateLiteralType extends Type {
     /** Text segments (always one more than the number of type spans) */
     readonly texts: readonly string[];
     /** Get the types interspersed between text segments */
-    getTypes(): readonly Type[];
+    getTypes: {
+        (): readonly Type[];
+        gen(): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]>;
+    };
 }
 
 /** String mapping types — Uppercase<T>, Lowercase<T>, etc. (TypeFlags.StringMapping) */
 export interface StringMappingType extends Type {
     /** Get the mapped type */
-    getTarget(): Type;
+    getTarget: {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    };
 }
 
 /** Intrinsic types — any, unknown, string, number, bigint, symbol, void, undefined, null, never, object (TypeFlags.Intrinsic) */
@@ -378,31 +586,35 @@ export interface CompletionInfo {
     readonly entries: readonly CompletionEntry[];
 }
 
+export type { FormatDiagnosticsHost } from "../diagnosticFormatter.ts";
+
 export interface EmitOutputFile {
     readonly text: string;
-    readonly sourceFileName?: string | undefined;
+    readonly sourceFileName?: RootedFilePath | undefined;
 }
 
 export interface EmitResult {
     readonly emitSkipped: boolean;
     readonly diagnostics: readonly Diagnostic[];
-    readonly emittedFiles: readonly string[];
+    readonly emittedFiles: readonly RootedFilePath[];
+    /** Emitted files captured as a filesystem layer suitable for {@link Snapshot.update}. */
+    readonly fileSystem?: RequestFileSystem | undefined;
 }
 
 export interface EmitOutput {
     readonly emitSkipped: boolean;
     readonly diagnostics: readonly Diagnostic[];
-    readonly outputFiles: ReadonlyMap<string, EmitOutputFile>;
+    readonly outputFiles: ReadonlyMap<RootedFilePath, EmitOutputFile>;
 }
 
 export interface ImportSymbolAction {
     readonly kind: "importSymbol";
     readonly symbol: Symbol;
-    readonly isValidTypeOnlyUseSite?: boolean;
+    readonly isValidTypeOnlyUseSite?: boolean | undefined;
 }
 
 export type ImportAdderAction = ImportSymbolAction;
 
 export interface GetImportEditsForSymbolsOptions {
-    readonly isValidTypeOnlyUseSite?: boolean;
+    readonly isValidTypeOnlyUseSite?: boolean | undefined;
 }
