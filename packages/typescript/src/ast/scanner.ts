@@ -1,11 +1,12 @@
-import { CharacterCodes } from "#enums/characterCodes";
-import { CommentDirectiveType } from "#enums/commentDirectiveType";
-import { LanguageVariant } from "#enums/languageVariant";
-import { RegularExpressionFlags } from "#enums/regularExpressionFlags";
-import { ScriptTarget } from "#enums/scriptTarget";
-import { SyntaxKind } from "#enums/syntaxKind";
-import { TokenFlags } from "#enums/tokenFlags";
+import { CharacterCodes } from "../../enums/characterCodes.js";
+import { CommentDirectiveType } from "../../enums/commentDirectiveType.js";
+import { LanguageVariant } from "../../enums/languageVariant.js";
+import { RegularExpressionFlags } from "../../enums/regularExpressionFlags.js";
+import { ScriptTarget } from "../../enums/scriptTarget.js";
+import { SyntaxKind } from "../../enums/syntaxKind.js";
+import { TokenFlags } from "../../enums/tokenFlags.js";
 import type {
+    Identifier,
     JsxTokenSyntaxKind,
     KeywordSyntaxKind,
 } from "./ast.ts";
@@ -149,6 +150,7 @@ export const textToKeywordObj: Record<string, KeywordSyntaxKind> = {
     return: SyntaxKind.ReturnKeyword,
     satisfies: SyntaxKind.SatisfiesKeyword,
     set: SyntaxKind.SetKeyword,
+    source: SyntaxKind.SourceKeyword,
     static: SyntaxKind.StaticKeyword,
     string: SyntaxKind.StringKeyword,
     super: SyntaxKind.SuperKeyword,
@@ -175,6 +177,11 @@ export const textToKeywordObj: Record<string, KeywordSyntaxKind> = {
 };
 
 const textToKeyword = new Map(Object.entries(textToKeywordObj));
+
+/** Returns the keyword represented by an identifier's decoded text, if any. */
+export function identifierToKeywordKind(node: Identifier): KeywordSyntaxKind | undefined {
+    return textToKeyword.get(node.text);
+}
 
 const textToToken = new Map(Object.entries({
     ...textToKeywordObj,
@@ -298,7 +305,7 @@ function scanJSDocCommentForTags(text: string, tokenFlags: TokenFlags): TokenFla
         }
         if (
             (tokenFlags & (TokenFlags.PrecedingJSDocWithDeprecated | TokenFlags.PrecedingJSDocWithSeeOrLink)) ===
-                (TokenFlags.PrecedingJSDocWithDeprecated | TokenFlags.PrecedingJSDocWithSeeOrLink)
+            (TokenFlags.PrecedingJSDocWithDeprecated | TokenFlags.PrecedingJSDocWithSeeOrLink)
         ) {
             return tokenFlags;
         }
@@ -789,7 +796,7 @@ export function isIdentifierText(name: string, _languageVersion?: ScriptTarget, 
     }
 
     for (let i = charSize(ch); i < name.length; i += charSize(ch)) {
-        if (!isIdentifierPart(ch = name.codePointAt(i)!, undefined, identifierVariant)) {
+        if (!isIdentifierPart(ch = name.codePointAt(i)!, /*languageVersion*/ undefined, identifierVariant)) {
             return false;
         }
     }
@@ -987,7 +994,6 @@ export function createScanner(
     function scanNumberFragment(): string {
         let start = pos;
         let allowSeparator = false;
-        let isPreviousTokenSeparator = false;
         let result = "";
         while (true) {
             const ch = charCodeUnchecked(pos);
@@ -995,7 +1001,6 @@ export function createScanner(
                 tokenFlags |= TokenFlags.ContainsSeparator;
                 if (allowSeparator) {
                     allowSeparator = false;
-                    isPreviousTokenSeparator = true;
                     result += text.substring(start, pos);
                 }
                 else {
@@ -1007,7 +1012,6 @@ export function createScanner(
             }
             if (isDigit(ch)) {
                 allowSeparator = true;
-                isPreviousTokenSeparator = false;
                 pos++;
                 continue;
             }
@@ -1020,7 +1024,7 @@ export function createScanner(
     }
 
     function scanNumber(): SyntaxKind {
-        let start = pos;
+        const start = pos;
         let mainFragment: string;
         if (charCodeUnchecked(pos) === CharacterCodes._0) {
             pos++;
@@ -1039,9 +1043,6 @@ export function createScanner(
             else {
                 tokenValue = "" + parseInt(tokenValue, 8);
                 tokenFlags |= TokenFlags.Octal;
-                const withMinus = token === SyntaxKind.MinusToken;
-                const literal = (withMinus ? "-" : "") + "0o" + (+tokenValue).toString(8);
-                if (withMinus) start--;
                 return SyntaxKind.NumericLiteral;
             }
         }
@@ -1485,14 +1486,12 @@ export function createScanner(
     function scanBinaryOrOctalDigits(base: 2 | 8): string {
         let value = "";
         let separatorAllowed = false;
-        let isPreviousTokenSeparator = false;
         while (true) {
             const ch = charCodeUnchecked(pos);
             if (ch === CharacterCodes._) {
                 tokenFlags |= TokenFlags.ContainsSeparator;
                 if (separatorAllowed) {
                     separatorAllowed = false;
-                    isPreviousTokenSeparator = true;
                 }
                 pos++;
                 continue;
@@ -1503,7 +1502,6 @@ export function createScanner(
             }
             value += text[pos];
             pos++;
-            isPreviousTokenSeparator = false;
         }
         return value;
     }
@@ -2142,17 +2140,12 @@ export function createScanner(
             }
             else {
                 pos++;
-                let regExpFlags: number = RegularExpressionFlags.None;
                 while (true) {
                     const ch = codePointChecked(pos);
                     if (ch === CharacterCodes.EOF || !isIdentifierPart(ch)) {
                         break;
                     }
                     const size = charSize(ch);
-                    const flag = characterCodeToRegularExpressionFlag(ch);
-                    if (flag !== undefined) {
-                        regExpFlags |= flag;
-                    }
                     pos += size;
                 }
             }
@@ -2434,7 +2427,7 @@ export function createScanner(
 
         if (isIdentifierStart(ch)) {
             let char = ch;
-            while (pos < end && isIdentifierPart(char = codePointUnchecked(pos)) || char === CharacterCodes.minus) pos += charSize(char);
+            while (pos < end && (isIdentifierPart(char = codePointUnchecked(pos)) || char === CharacterCodes.minus)) pos += charSize(char);
             tokenValue = text.substring(tokenStart, pos);
             if (char === CharacterCodes.backslash) {
                 tokenValue += scanIdentifierParts();

@@ -594,7 +594,7 @@ func TestParenthesizeDecorator(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewClassDeclaration(
 				factory.NewModifierList(
@@ -626,7 +626,7 @@ func TestParenthesizeComputedPropertyName(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewClassDeclaration(
 				nil, /*modifiers*/
@@ -663,7 +663,7 @@ func TestParenthesizeArrayLiteral(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewArrayLiteralExpression(
@@ -693,7 +693,7 @@ func TestParenthesizePropertyAccess1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewPropertyAccessExpression(
@@ -721,7 +721,7 @@ func TestParenthesizePropertyAccess2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewPropertyAccessExpression(
@@ -748,7 +748,7 @@ func TestParenthesizePropertyAccess3(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewPropertyAccessExpression(
@@ -774,7 +774,7 @@ func TestParenthesizeElementAccess1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewElementAccessExpression(
@@ -802,7 +802,7 @@ func TestParenthesizeElementAccess2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewElementAccessExpression(
@@ -829,7 +829,7 @@ func TestParenthesizeElementAccess3(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewElementAccessExpression(
@@ -855,7 +855,7 @@ func TestParenthesizeCall1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewCallExpression(
@@ -884,7 +884,7 @@ func TestParenthesizeCall2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewCallExpression(
@@ -912,7 +912,7 @@ func TestParenthesizeCall3(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewCallExpression(
@@ -939,7 +939,7 @@ func TestParenthesizeCall4(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewCallExpression(
@@ -969,7 +969,7 @@ func TestParenthesizeNew1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewNewExpression(
@@ -996,7 +996,7 @@ func TestParenthesizeNew2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewNewExpression(
@@ -1023,7 +1023,7 @@ func TestParenthesizeNew3(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewNewExpression(
@@ -1051,7 +1051,7 @@ func TestParenthesizeTaggedTemplate1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewTaggedTemplateExpression(
@@ -1080,7 +1080,7 @@ func TestParenthesizeTaggedTemplate2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewTaggedTemplateExpression(
@@ -1108,7 +1108,7 @@ func TestParenthesizeTypeAssertion1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewTypeAssertion(
@@ -1137,7 +1137,7 @@ func TestParenthesizeArrowFunction1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewArrowFunction(
@@ -1146,7 +1146,7 @@ func TestParenthesizeArrowFunction1(t *testing.T) {
 					factory.NewNodeList([]*ast.Node{}),
 					nil, /*returnType*/
 					nil, /*fullSignature*/
-					factory.NewToken(ast.KindEqualsGreaterThanToken),
+					nil, /*equalsGreaterThanToken*/
 					// will be parenthesized on emit:
 					factory.NewObjectLiteralExpression(
 						factory.NewNodeList([]*ast.Node{}),
@@ -1165,7 +1165,7 @@ func TestParenthesizeArrowFunction2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewArrowFunction(
@@ -1198,7 +1198,7 @@ func TestParenthesizeDelete(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewDeleteExpression(
@@ -1223,7 +1223,7 @@ func TestParenthesizeVoid(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewVoidExpression(
@@ -1248,7 +1248,7 @@ func TestParenthesizeTypeOf(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewTypeOfExpression(
@@ -1273,7 +1273,7 @@ func TestParenthesizeAwait(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewAwaitExpression(
@@ -1400,7 +1400,7 @@ func TestParenthesizeBinary(t *testing.T) {
 			t.Parallel()
 
 			var factory ast.NodeFactory
-			file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+			file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 				[]*ast.Node{
 					factory.NewExpressionStatement(
 						factory.NewBinaryExpression(
@@ -1424,7 +1424,7 @@ func TestParenthesizeConditional1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewConditionalExpression(
@@ -1453,7 +1453,7 @@ func TestParenthesizeConditional2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewConditionalExpression(
@@ -1482,7 +1482,7 @@ func TestParenthesizeConditional3(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewConditionalExpression(
@@ -1516,7 +1516,7 @@ func TestParenthesizeConditional4(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewConditionalExpression(
@@ -1539,7 +1539,7 @@ func TestParenthesizeConditional5(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewConditionalExpression(
@@ -1568,7 +1568,7 @@ func TestParenthesizeConditional6(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewConditionalExpression(
@@ -1597,7 +1597,7 @@ func TestParenthesizeYield1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewYieldExpression(
@@ -1627,7 +1627,7 @@ func TestParenthesizeSpreadElement1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewArrayLiteralExpression(
@@ -1655,11 +1655,47 @@ func TestParenthesizeSpreadElement1(t *testing.T) {
 	emittestutil.CheckEmit(t, nil, file.AsSourceFile(), "[...(a, b)];")
 }
 
+func TestEmitTrailingArrayHoles(t *testing.T) {
+	t.Parallel()
+
+	var factory ast.NodeFactory
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
+		[]*ast.Node{
+			factory.NewExpressionStatement(
+				factory.NewArrayLiteralExpression(
+					factory.NewNodeList([]*ast.Node{
+						factory.NewNumericLiteral("1", ast.TokenFlagsNone),
+						factory.NewOmittedExpression(),
+					}),
+					false, /*multiLine*/
+				),
+			),
+			factory.NewVariableStatement(nil, factory.NewVariableDeclarationList(
+				factory.NewNodeList([]*ast.Node{
+					factory.NewVariableDeclaration(
+						factory.NewBindingPattern(ast.KindArrayBindingPattern, factory.NewNodeList([]*ast.Node{
+							factory.NewBindingElement(nil, nil, factory.NewIdentifier("a"), nil),
+							factory.NewBindingElement(nil, nil, nil, nil),
+						})),
+						nil, /*exclamationToken*/
+						nil, /*typeNode*/
+						factory.NewIdentifier("b"),
+					),
+				}),
+				ast.NodeFlagsConst,
+			)),
+		},
+	), factory.NewToken(ast.KindEndOfFile))
+
+	parsetestutil.MarkSyntheticRecursive(file)
+	emittestutil.CheckEmit(t, nil, file.AsSourceFile(), "[1, ,];\nconst [a, ,] = b;")
+}
+
 func TestParenthesizeSpreadElement2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewCallExpression(
@@ -1694,7 +1730,7 @@ func TestParenthesizeSpreadElement3(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewNewExpression(
@@ -1727,7 +1763,7 @@ func TestParenthesizeExpressionWithTypeArguments(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewExpressionWithTypeArguments(
@@ -1760,7 +1796,7 @@ func TestParenthesizeAsExpression(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewAsExpression(
@@ -1789,7 +1825,7 @@ func TestParenthesizeSatisfiesExpression(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewSatisfiesExpression(
@@ -1818,7 +1854,7 @@ func TestParenthesizeNonNullExpression(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewNonNullExpression(
@@ -1844,7 +1880,7 @@ func TestParenthesizeExpressionStatement1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewObjectLiteralExpression(
@@ -1865,7 +1901,7 @@ func TestParenthesizeExpressionStatement2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewFunctionExpression(
@@ -1895,7 +1931,7 @@ func TestParenthesizeExpressionStatement3(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExpressionStatement(
 				factory.NewClassExpression(
@@ -1919,7 +1955,7 @@ func TestParenthesizeExpressionDefault1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExportAssignment(
 				nil,   /*modifiers*/
@@ -1947,7 +1983,7 @@ func TestParenthesizeExpressionDefault2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExportAssignment(
 				nil,   /*modifiers*/
@@ -1983,7 +2019,7 @@ func TestParenthesizeExpressionDefault3(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewExportAssignment(
 				nil,   /*modifiers*/
@@ -2009,7 +2045,7 @@ func TestParenthesizeArrayType(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2038,7 +2074,7 @@ func TestParenthesizeOptionalType(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2073,7 +2109,7 @@ func TestParenthesizeUnionType1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2106,7 +2142,7 @@ func TestParenthesizeUnionType2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2141,7 +2177,7 @@ func TestParenthesizeIntersectionType(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2175,7 +2211,7 @@ func TestParenthesizeReadonlyTypeOperator1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2205,7 +2241,7 @@ func TestParenthesizeReadonlyTypeOperator2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2231,7 +2267,7 @@ func TestParenthesizeKeyofTypeOperator(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2261,7 +2297,7 @@ func TestParenthesizeIndexedAccessType(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2291,7 +2327,7 @@ func TestParenthesizeConditionalType1(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2322,7 +2358,7 @@ func TestParenthesizeConditionalType2(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2352,7 +2388,7 @@ func TestParenthesizeConditionalType3(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 		[]*ast.Node{
 			factory.NewTypeAliasDeclaration(
 				nil,                        /*modifiers*/
@@ -2391,7 +2427,7 @@ func TestParenthesizeConditionalType4(t *testing.T) {
 	t.Parallel()
 
 	var factory ast.NodeFactory
-	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList([]*ast.Node{
+	file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList([]*ast.Node{
 		factory.NewTypeAliasDeclaration(
 			nil,                        /*modifiers*/
 			factory.NewIdentifier("_"), /*name*/
@@ -2434,7 +2470,7 @@ func TestParenthesizeConditionalType4(t *testing.T) {
 func TestNameGeneration(t *testing.T) {
 	t.Parallel()
 	ec := printer.NewEmitContext()
-	file := ec.Factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", ec.Factory.NewNodeList([]*ast.Node{
+	file := ec.Factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", ec.Factory.NewNodeList([]*ast.Node{
 		ec.Factory.NewVariableStatement(nil, ec.Factory.NewVariableDeclarationList(
 			ec.Factory.NewNodeList([]*ast.Node{
 				ec.Factory.NewVariableDeclaration(ec.Factory.NewTempVariable(), nil, nil, nil),
@@ -2524,6 +2560,75 @@ func TestPartiallyEmittedExpression(t *testing.T) {
     .expression;`)
 }
 
+func TestSyntheticLeadingCommentsIntroducingNewLine(t *testing.T) {
+	t.Parallel()
+
+	type testCase struct {
+		name    string
+		comment printer.SynthesizedComment
+		operand string
+	}
+	tests := []testCase{
+		{
+			name:    "inline",
+			comment: printer.SynthesizedComment{Kind: ast.KindMultiLineCommentTrivia, Text: " comment "},
+			operand: "/* comment */ x",
+		},
+		{
+			name:    "leading newline",
+			comment: printer.SynthesizedComment{Kind: ast.KindMultiLineCommentTrivia, Text: " comment ", HasLeadingNewLine: true},
+			operand: "(\n/* comment */ x)",
+		},
+		{
+			name:    "trailing newline",
+			comment: printer.SynthesizedComment{Kind: ast.KindMultiLineCommentTrivia, Text: " comment ", HasTrailingNewLine: true},
+			operand: "(/* comment */\nx)",
+		},
+		{
+			name:    "single line",
+			comment: printer.SynthesizedComment{Kind: ast.KindSingleLineCommentTrivia, Text: " comment"},
+			operand: "(\n// comment\nx)",
+		},
+	}
+	for _, lineBreak := range []struct {
+		name string
+		text string
+	}{
+		{name: "LF", text: "\n"},
+		{name: "CR", text: "\r"},
+		{name: "CRLF", text: "\r\n"},
+		{name: "LS", text: "\u2028"},
+		{name: "PS", text: "\u2029"},
+	} {
+		tests = append(tests, testCase{
+			name:    lineBreak.name,
+			comment: printer.SynthesizedComment{Kind: ast.KindMultiLineCommentTrivia, Text: " first" + lineBreak.text + "second "},
+			operand: "(/* first\nsecond */ x)",
+		})
+	}
+
+	for _, keyword := range []string{"return", "throw"} {
+		for _, test := range tests {
+			t.Run(keyword+"/"+test.name, func(t *testing.T) {
+				t.Parallel()
+				emitContext := printer.NewEmitContext()
+				operand := emitContext.Factory.NewIdentifier("x")
+				emitContext.SetSyntheticLeadingComments(operand, []printer.SynthesizedComment{test.comment})
+				var statement *ast.Node
+				if keyword == "throw" {
+					statement = emitContext.Factory.NewThrowStatement(operand)
+				} else {
+					statement = emitContext.Factory.NewReturnStatement(operand)
+				}
+				p := printer.NewPrinter(printer.PrinterOptions{NewLine: core.NewLineKindLF}, printer.PrintHandlers{}, emitContext)
+				if got, want := p.Emit(statement, nil), keyword+" "+test.operand+";"; got != want {
+					t.Fatalf("Emit() = %q, want %q", got, want)
+				}
+			})
+		}
+	}
+}
+
 func TestParenthesizeBinaryExpressionMixingNullishCoalescing(t *testing.T) {
 	t.Parallel()
 
@@ -2580,7 +2685,7 @@ func TestParenthesizeBinaryExpressionMixingNullishCoalescing(t *testing.T) {
 				innerExpr.AsBinaryExpression().Left = factory.NewIdentifier("b")
 				innerExpr.AsBinaryExpression().Right = factory.NewIdentifier("c")
 			}
-			file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", Path: "/file.ts"}, "", factory.NewNodeList(
+			file := factory.NewSourceFile(ast.SourceFileParseOptions{FileName: "/file.ts", PathKey: "/file.ts"}, "", factory.NewNodeList(
 				[]*ast.Node{
 					factory.NewExpressionStatement(outerExpr),
 				},
