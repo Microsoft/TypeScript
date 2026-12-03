@@ -1,14 +1,20 @@
-import type { CompletionItemKind } from "#enums/completionItemKind";
-import type { ElementFlags } from "#enums/elementFlags";
-import type { ObjectFlags } from "#enums/objectFlags";
-import type { TypeFlags } from "#enums/typeFlags";
-import type { TypePredicateKind } from "#enums/typePredicateKind";
+import type { CompletionItemKind } from "../../../enums/completionItemKind.js";
+import type { ElementFlags } from "../../../enums/elementFlags.js";
+import type { ObjectFlags } from "../../../enums/objectFlags.js";
+import type { TypeFlags } from "../../../enums/typeFlags.js";
+import type { TypePredicateKind } from "../../../enums/typePredicateKind.js";
 import type {
+    __String,
+    ConditionalTypeNode,
     IndexSignatureDeclaration,
     NamedTupleMember,
     ParameterDeclaration,
 } from "../../ast/ast.ts";
-import type { Diagnostic } from "../proto.ts";
+import type { RootedFilePath } from "../../ast/index.ts";
+import type {
+    Diagnostic,
+    RequestFileSystem,
+} from "../proto.ts";
 import type {
     NodeHandle,
     Signature,
@@ -109,6 +115,8 @@ export interface Type {
     isBigIntLiteralType(): this is BigIntLiteralType;
     /** Whether this type is a boolean literal type */
     isBooleanLiteralType(): this is BooleanLiteralType;
+    /** Whether this type is a unique symbol type */
+    isUniqueESSymbolType(): this is UniqueESSymbolType;
     /** Whether this type is a type reference */
     isTypeReference(): this is TypeReference;
     /** Whether this type is a tuple type reference */
@@ -129,6 +137,8 @@ export interface Type {
     isStringMappingType(): this is StringMappingType;
     /** Whether this type is a type parameter */
     isTypeParameter(): this is TypeParameter;
+    /** Whether this is a mapped type */
+    isMappedType(): this is MappedType;
 }
 
 /**
@@ -171,16 +181,34 @@ export interface BooleanLiteralType extends LiteralType {
     readonly value: boolean;
 }
 
+/** Unique symbol types (TypeFlags.UniqueESSymbol) */
+export interface UniqueESSymbolType extends Type {
+    /** The escaped name used for properties keyed by this unique symbol */
+    readonly escapedName: __String;
+}
+
 /** Object types (TypeFlags.Object) */
 export interface ObjectType extends Type {
     /** Object flags — use to determine the specific kind of object type. */
     readonly objectFlags: ObjectFlags;
 }
 
+/** Mapped types (ObjectFlags.Mapped) */
+export interface MappedType extends ObjectType {
+    /** Get the type parameter iterated by the mapped type */
+    getTypeParameter(): Promise<TypeParameter>;
+    /** Get the constraint over which the mapped type iterates */
+    getConstraintType(): Promise<Type>;
+    /** Get the remapped property name type, if present */
+    getNameType(): Promise<Type | undefined>;
+    /** Get the property value template type */
+    getTemplateType(): Promise<Type>;
+}
+
 /** Type references (ObjectFlags.Reference) — e.g. Array<string>, Map<K, V> */
 export interface TypeReference extends ObjectType {
     /** Get the generic target type (e.g. Array for Array<string>) */
-    getTarget(): Promise<Type>;
+    getTarget(): Promise<GenericType>;
 }
 
 /** References to tuple types */
@@ -197,10 +225,16 @@ export interface InterfaceType extends TypeReference {
     getOuterTypeParameters(): Promise<readonly TypeParameter[]>;
     /** Get local type parameters declared on this interface/class */
     getLocalTypeParameters(): Promise<readonly TypeParameter[]>;
+    /** Get the synthetic `this` type of this interface/class */
+    getThisType(): Promise<TypeParameter | undefined>;
+}
+
+/** Generic types */
+export interface GenericType extends InterfaceType, TypeReference {
 }
 
 /** Tuple type targets (ObjectFlags.Tuple) */
-export interface TupleType extends InterfaceType {
+export interface TupleType extends GenericType {
     /** Get this tuple target */
     getTarget(): Promise<TupleType>;
     /** Per-element flags (Required, Optional, Rest, Variadic) */
@@ -221,6 +255,8 @@ export interface UnionOrIntersectionType extends Type {
 
 /** Union types (TypeFlags.Union) */
 export interface UnionType extends UnionOrIntersectionType {
+    /** Get the denormalized union, intersection, or index type this union originates from, if any */
+    getOrigin(): Promise<Type | undefined>;
 }
 
 /** Intersection types (TypeFlags.Intersection) */
@@ -256,6 +292,8 @@ export interface IndexedAccessType extends Type {
 
 /** Conditional types — T extends U ? X : Y (TypeFlags.Conditional) */
 export interface ConditionalType extends Type {
+    /** Get the root shared by this conditional type and its instantiations. */
+    getRoot(): Promise<ConditionalTypeRoot>;
     /** Get the check type T in `T extends U ? X : Y` */
     getCheckType(): Promise<Type>;
     /** Get the extends type U in `T extends U ? X : Y` */
@@ -264,6 +302,23 @@ export interface ConditionalType extends Type {
     getTrueType(): Promise<Type>;
     /** Get the false type Y in `T extends U ? X : Y` */
     getFalseType(): Promise<Type>;
+}
+
+/** The original, uninstantiated definition of a conditional type. */
+export interface ConditionalTypeRoot {
+    readonly node: NodeHandle<ConditionalTypeNode>;
+    readonly checkType: Type;
+    readonly extendsType: Type;
+    readonly isDistributive: boolean;
+    readonly inferTypeParameters: readonly TypeParameter[];
+    readonly outerTypeParameters: readonly TypeParameter[];
+    readonly alias: TypeAlias | undefined;
+}
+
+/** A type's alias symbol and the type arguments supplied to it. */
+export interface TypeAlias {
+    readonly symbol: Symbol;
+    readonly typeArguments: readonly Type[];
 }
 
 /** Substitution types (TypeFlags.Substitution) */
@@ -386,37 +441,35 @@ export interface CompletionInfo {
     readonly entries: readonly CompletionEntry[];
 }
 
-export interface FormatDiagnosticsHost {
-    getCurrentDirectory(): string;
-    getCanonicalFileName(fileName: string): string;
-    getNewLine(): string;
-}
+export type { FormatDiagnosticsHost } from "../diagnosticFormatter.ts";
 
 export interface EmitOutputFile {
     readonly text: string;
-    readonly sourceFileName?: string | undefined;
+    readonly sourceFileName?: RootedFilePath | undefined;
 }
 
 export interface EmitResult {
     readonly emitSkipped: boolean;
     readonly diagnostics: readonly Diagnostic[];
-    readonly emittedFiles: readonly string[];
+    readonly emittedFiles: readonly RootedFilePath[];
+    /** Emitted files captured as a filesystem layer suitable for {@link Snapshot.update}. */
+    readonly fileSystem?: RequestFileSystem | undefined;
 }
 
 export interface EmitOutput {
     readonly emitSkipped: boolean;
     readonly diagnostics: readonly Diagnostic[];
-    readonly outputFiles: ReadonlyMap<string, EmitOutputFile>;
+    readonly outputFiles: ReadonlyMap<RootedFilePath, EmitOutputFile>;
 }
 
 export interface ImportSymbolAction {
     readonly kind: "importSymbol";
     readonly symbol: Symbol;
-    readonly isValidTypeOnlyUseSite?: boolean;
+    readonly isValidTypeOnlyUseSite?: boolean | undefined;
 }
 
 export type ImportAdderAction = ImportSymbolAction;
 
 export interface GetImportEditsForSymbolsOptions {
-    readonly isValidTypeOnlyUseSite?: boolean;
+    readonly isValidTypeOnlyUseSite?: boolean | undefined;
 }

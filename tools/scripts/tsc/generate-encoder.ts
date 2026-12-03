@@ -10,18 +10,20 @@
  *   - packages/typescript/src/api/node/protocol.generated.ts
  */
 
-import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
-import { xSync } from "tinyexec";
+import { GeneratedFile } from "../gen/generatedFile.mts";
+import {
+    formatFilesSync,
+    parseGeneratorArgs,
+    repoRoot as ROOT,
+} from "../gen/utils.mts";
 import type {
     KindType,
     MemberInfo,
     NodeType,
 } from "./schema.ts";
 import { api } from "./schema.ts";
-
-const ROOT = path.resolve(import.meta.dirname!, "../../..");
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Code writer
@@ -209,6 +211,25 @@ function getGoKinds(node: NodeType): string[] {
 /** Get all SyntaxKind names for a node in TS (without prefix). */
 function getTSKinds(node: NodeType): string[] {
     return node.allKinds().map(k => k.name);
+}
+
+/**
+ * Kinds whose children are encoded in member order but visited in a different
+ * order, so RemoteNode delegates to the hand-written AST traversal.
+ */
+function getHandWrittenVisitorKinds(): string[] {
+    return [...api.nodes()].filter(node => node.handWrittenVisitor).flatMap(getTSKinds);
+}
+
+function writeHandWrittenVisitorSwitch(w: CodeWriter, call: (kind: string) => string) {
+    const kinds = getHandWrittenVisitorKinds();
+    if (!kinds.length) return;
+    w.write(`        switch (this.kind) {`);
+    for (const kind of kinds) {
+        w.write(`            case SyntaxKind.${kind}:`);
+        w.write(`                ${call(kind)}`);
+    }
+    w.write(`        }`);
 }
 
 /** Get the Go factory method name (e.g., "NewIfStatement"). */
@@ -612,7 +633,12 @@ function generateGoCreateStringNode(w: CodeWriter) {
     w.write("func (d *astDecoder) createStringNode(kind ast.Kind, data uint32, commonData uint8) (*ast.Node, error) {");
     w.push();
     w.write("strIdx := data & NodeDataStringIndexMask");
-    w.write("text := d.getString(strIdx)");
+    w.write("text, err := d.getString(strIdx)");
+    w.write("if err != nil {");
+    w.push();
+    w.write("return nil, err");
+    w.pop();
+    w.write("}");
     w.write("");
     w.write("switch kind {");
 
@@ -884,9 +910,9 @@ function emitSingleChildDecoder(w: CodeWriter, node: NodeType, info: EncoderNode
         else if (m === cp) {
             if (ct === "rawNodeList") {
                 w.write(`nodes := d.allocNodeSlice(len(childIndices))`);
-                w.write("for i, ci := range childIndices {");
+                w.write("for _, ci := range childIndices {");
                 w.push();
-                w.write("nodes[i] = d.nodes[ci]");
+                w.write("nodes = append(nodes, d.nodes[ci])");
                 w.pop();
                 w.write("}");
                 args.push("nodes");
@@ -1474,13 +1500,26 @@ function generateTSNodeGenerated(): string {
 
 function emitNodeGeneratedImports(w: CodeWriter) {
     w.write(`import {`);
+    for (const kind of getHandWrittenVisitorKinds()) {
+        w.write(`    forEachChildOf${kind},`);
+    }
+    w.write(`    getChildren,`);
+    w.write(`    getFirstToken,`);
+    w.write(`    getLastToken,`);
     w.write(`    getTokenPosOfNode,`);
+    w.write(`    isJSDoc,`);
+    w.write(`    type JSDoc,`);
     w.write(`    ModifierFlags,`);
+    w.write(`    type Modifier,`);
     w.write(`    type Node,`);
     w.write(`    type NodeArray,`);
     w.write(`    type SourceFile,`);
     w.write(`    SyntaxKind,`);
+    for (const kind of getHandWrittenVisitorKinds()) {
+        w.write(`    yieldEachChildOf${kind},`);
+    }
     w.write(`} from "../../ast/index.ts";`);
+    w.write(`import { getModifiers } from "../../ast/modifiers.ts";`);
     w.write(`import {`);
     w.write(`    childProperties,`);
     w.write(`    KIND_NODE_LIST,`);
@@ -1530,15 +1569,19 @@ function emitRemoteNodeList(w: CodeWriter) {
     w.write(`    private _cursorNodeIndex: number = 0;`);
     w.write(``);
     w.write(`    get pos(): number {`);
-    w.write(`        return this.view.getUint32(this._byteIndex + NODE_OFFSET_POS, true);`);
+    w.write(`        return this.view.getInt32(this._byteIndex + NODE_OFFSET_POS, true);`);
     w.write(`    }`);
     w.write(``);
     w.write(`    get end(): number {`);
-    w.write(`        return this.view.getUint32(this._byteIndex + NODE_OFFSET_END, true);`);
+    w.write(`        return this.view.getInt32(this._byteIndex + NODE_OFFSET_END, true);`);
     w.write(`    }`);
     w.write(``);
     w.write(`    get next(): number {`);
     w.write(`        return this.view.getUint32(this._byteIndex + NODE_OFFSET_NEXT, true);`);
+    w.write(`    }`);
+    w.write(``);
+    w.write(`    get firstNodeIndex(): number {`);
+    w.write(`        return this.index + 1;`);
     w.write(`    }`);
     w.write(``);
     w.write(`    private get data(): number {`);
@@ -1632,7 +1675,7 @@ function emitRemoteNodeList(w: CodeWriter) {
     w.write(`        return this.getOrCreateChildAtNodeIndex(next) as RemoteNode;`);
     w.write(`    }`);
     w.write(``);
-    w.write(`    private getOrCreateChildAtNodeIndex(index: number): RemoteNode | RemoteNodeList {`);
+    w.write(`    getOrCreateChildAtNodeIndex(index: number): RemoteNode | RemoteNodeList {`);
     w.write(`        let child = this.sourceFile.nodes[index];`);
     w.write(`        if (!child) {`);
     w.write(`            const kind = this.view.getUint32(this.sourceFile._offsetNodes + index * NODE_LEN + NODE_OFFSET_KIND, true);`);
@@ -1675,6 +1718,7 @@ function emitRemoteNodeClassOpen(w: CodeWriter) {
     w.write(`    }`);
     w.write(``);
     w.write(`    forEachChild<T>(visitNode: (node: Node) => T, visitList?: (list: NodeArray<Node>) => T): T | undefined {`);
+    writeHandWrittenVisitorSwitch(w, kind => `return forEachChildOf${kind}(this, visitNode, visitList);`);
     w.write(`        if (this.hasChildren()) {`);
     w.write(`            let next = this.index + 1;`);
     w.write(`            do {`);
@@ -1705,15 +1749,46 @@ function emitRemoteNodeClassOpen(w: CodeWriter) {
     w.write(`        }`);
     w.write(`    }`);
     w.write(``);
-    w.write(`    get jsDoc(): readonly Node[] | undefined {`);
+    w.write(`    *childrenIter<TNext = void>(): Generator<Node, TNext | undefined, TNext> {`);
+    writeHandWrittenVisitorSwitch(w, kind => `return yield* yieldEachChildOf${kind}<TNext>(this);`);
+    w.write(`        if (this.hasChildren()) {`);
+    w.write(`            let next = this.index + 1;`);
+    w.write(`            do {`);
+    w.write(`                const child = this.getOrCreateChildAtNodeIndex(next);`);
+    w.write(`                if (child instanceof RemoteNodeList) {`);
+    w.write(`                    if (child.length) {`);
+    w.write(`                        let listNext = child.firstNodeIndex;`);
+    w.write(`                        while (listNext) {`);
+    w.write(`                            const node = child.getOrCreateChildAtNodeIndex(listNext) as RemoteNode;`);
+    w.write(`                            listNext = node.next;`);
+    w.write(`                            const result = yield node;`);
+    w.write(`                            if (result) {`);
+    w.write(`                                return result;`);
+    w.write(`                            }`);
+    w.write(`                        }`);
+    w.write(`                    }`);
+    w.write(`                }`);
+    w.write(`                else if (child.kind !== SyntaxKind.JSDoc) {`);
+    w.write(`                    const result = yield child;`);
+    w.write(`                    if (result) {`);
+    w.write(`                        return result;`);
+    w.write(`                    }`);
+    w.write(`                }`);
+    w.write(`                next = child.next;`);
+    w.write(`            }`);
+    w.write(`            while (next);`);
+    w.write(`        }`);
+    w.write(`    }`);
+    w.write(``);
+    w.write(`    get jsDoc(): readonly JSDoc[] | undefined {`);
     w.write(`        if (!this.hasChildren()) {`);
     w.write(`            return undefined;`);
     w.write(`        }`);
-    w.write(`        let result: Node[] | undefined;`);
+    w.write(`        let result: JSDoc[] | undefined;`);
     w.write(`        let next = this.index + 1;`);
     w.write(`        do {`);
     w.write(`            const child = this.getOrCreateChildAtNodeIndex(next);`);
-    w.write(`            if (!(child instanceof RemoteNodeList) && child.kind === SyntaxKind.JSDoc) {`);
+    w.write(`            if (!(child instanceof RemoteNodeList) && isJSDoc(child)) {`);
     w.write(`                (result ??= []).push(child);`);
     w.write(`            }`);
     w.write(`            next = child.next;`);
@@ -1757,6 +1832,26 @@ function emitRemoteNodeClassOpen(w: CodeWriter) {
     w.write(`    getText(sourceFile?: SourceFile): string {`);
     w.write(`        sourceFile ??= this.getSourceFile();`);
     w.write(`        return sourceFile.text.substring(this.getStart(sourceFile), this.end);`);
+    w.write(`    }`);
+    w.write(``);
+    w.write(`    getChildCount(sourceFile?: SourceFile): number {`);
+    w.write(`        return this.getChildren(sourceFile).length;`);
+    w.write(`    }`);
+    w.write(``);
+    w.write(`    getChildAt(index: number, sourceFile?: SourceFile): Node {`);
+    w.write(`        return this.getChildren(sourceFile)[index];`);
+    w.write(`    }`);
+    w.write(``);
+    w.write(`    getChildren(sourceFile?: SourceFile): readonly Node[] {`);
+    w.write(`        return getChildren(this as unknown as Node, sourceFile ?? this.getSourceFile());`);
+    w.write(`    }`);
+    w.write(``);
+    w.write(`    getFirstToken(sourceFile?: SourceFile): Node | undefined {`);
+    w.write(`        return getFirstToken(this as unknown as Node, sourceFile ?? this.getSourceFile());`);
+    w.write(`    }`);
+    w.write(``);
+    w.write(`    getLastToken(sourceFile?: SourceFile): Node | undefined {`);
+    w.write(`        return getLastToken(this as unknown as Node, sourceFile ?? this.getSourceFile());`);
     w.write(`    }`);
     w.write(``);
     w.write(`    protected getString(index: number): string {`);
@@ -1964,6 +2059,10 @@ function emitExtendedDataGetters(w: CodeWriter) {
 }
 
 function emitRemoteNodeClassClose(w: CodeWriter) {
+    w.write(`    getModifiers(): readonly Modifier[] | undefined {`);
+    w.write(`        return getModifiers(this as unknown as Node);`);
+    w.write(`    }`);
+    w.write(``);
     w.write(`    // ═══ Other property getters ═══`);
     w.write(``);
     w.write(`    get flags(): number {`);
@@ -1986,14 +2085,13 @@ function emitRemoteNodeClassClose(w: CodeWriter) {
 // Main: generate and write all files
 // ═══════════════════════════════════════════════════════════════════════════
 
-function writeAndFormat(filePath: string, content: string, formatter: string) {
-    fs.writeFileSync(filePath, content);
+function writeAndFormat(filePath: string, generate: () => string, force: boolean) {
+    const generated = new GeneratedFile(filePath, [import.meta.filename, path.join(ROOT, "tools/scripts/tsc/schema.ts"), path.join(ROOT, "tools/scripts/tsc/ast.json")]);
+    if (generated.isCurrent(force)) return;
+    generated.write(generate() + "\n");
     try {
-        const [cmd, ...args] = formatter.split(" ");
-        xSync(cmd, [...args, filePath], {
-            throwOnError: true,
-            nodeOptions: { stdio: "inherit", cwd: ROOT },
-        });
+        formatFilesSync([filePath]);
+        generated.markCurrent();
     }
     catch {
         console.warn(`Warning: formatter failed for ${filePath}`);
@@ -2001,47 +2099,46 @@ function writeAndFormat(filePath: string, content: string, formatter: string) {
     console.log(`Wrote ${filePath}`);
 }
 
-export default function main() {
-    console.log("Generating encoder/decoder code...");
+export const outputs = [
+    "tsc/internal/api/encoder/encoder_generated.go",
+    "tsc/internal/api/encoder/decoder_generated.go",
+    "packages/typescript/src/api/node/protocol.generated.ts",
+    "packages/typescript/src/api/node/encoder.generated.ts",
+    "packages/typescript/src/api/node/node.generated.ts",
+] as const;
 
-    const goEncoder = generateGoEncoder();
+export default function main(force = false) {
     writeAndFormat(
-        path.join(ROOT, "tsc/internal/api/encoder/encoder_generated.go"),
-        goEncoder + "\n",
-        "dprint fmt",
+        path.join(ROOT, outputs[0]),
+        generateGoEncoder,
+        force,
     );
 
-    const goDecoder = generateGoDecoder();
     writeAndFormat(
-        path.join(ROOT, "tsc/internal/api/encoder/decoder_generated.go"),
-        goDecoder + "\n",
-        "dprint fmt",
+        path.join(ROOT, outputs[1]),
+        generateGoDecoder,
+        force,
     );
 
-    const tsProtocol = generateTSProtocol();
     writeAndFormat(
-        path.join(ROOT, "packages/typescript/src/api/node/protocol.generated.ts"),
-        tsProtocol + "\n",
-        "dprint fmt",
+        path.join(ROOT, outputs[2]),
+        generateTSProtocol,
+        force,
     );
 
-    const tsEncoder = generateTSEncoder();
     writeAndFormat(
-        path.join(ROOT, "packages/typescript/src/api/node/encoder.generated.ts"),
-        tsEncoder + "\n",
-        "dprint fmt",
+        path.join(ROOT, outputs[3]),
+        generateTSEncoder,
+        force,
     );
 
-    const tsNode = generateTSNodeGenerated();
     writeAndFormat(
-        path.join(ROOT, "packages/typescript/src/api/node/node.generated.ts"),
-        tsNode + "\n",
-        "dprint fmt",
+        path.join(ROOT, outputs[4]),
+        generateTSNodeGenerated,
+        force,
     );
-
-    console.log("Done!");
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-    main();
+    main(parseGeneratorArgs({}).force);
 }

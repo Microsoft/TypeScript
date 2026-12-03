@@ -27,13 +27,13 @@ func (componentHandler) HandleRequest(ctx context.Context, method string, params
 		if err != nil {
 			return nil, err
 		}
-		return contentmapper.TransformResult{MappedOutput: contentmapper.MappedOutput{Text: text, Extension: ".ts", Mappings: mappings}}, nil
+		return contentmapper.TransformResult{Text: text, Extension: ".ts", Mappings: mappings}, nil
 	default:
 		return nil, fmt.Errorf("contentmappertest: unexpected method %q", method)
 	}
 }
 
-func transformComponent(content string) (string, json.Value, error) {
+func transformComponent(content string) (string, []contentmapper.SpanMapSegment, error) {
 	var virtual strings.Builder
 	var segments []spanmap.Segment
 
@@ -117,11 +117,7 @@ func transformComponent(content string) (string, json.Value, error) {
 	}
 	writeAnchored("export default {};\n", 0, spanmap.FeatureDefinition|spanmap.FeatureReferences)
 
-	mappings, err := spanmap.New(segments).Marshal()
-	if err != nil {
-		return "", nil, err
-	}
-	return virtual.String(), json.Value(mappings), nil
+	return virtual.String(), spanmap.New(segments).Tuples(), nil
 }
 
 func componentNameRange(content string) (start, end int, ok bool) {

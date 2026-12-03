@@ -1,0 +1,46 @@
+expanding.ts(5,14): error TS2322: Type '("x" | ((((((((((any | [[[[[[[[[["x"]]]]]]]]]])[] | [[[[[[[[["x"]]]]]]]]])[] | [[[[[[[["x"]]]]]]]])[] | [[[[[[["x"]]]]]]])[] | [[[[[["x"]]]]]])[] | [[[[["x"]]]]])[] | [[[["x"]]]])[] | [[["x"]]])[] | [["x"]])[] | ["x"])[])[]' is not assignable to type 'number'.
+
+
+==== local.ts (0 errors) ====
+    export function array() {
+        type Recursive = Recursive[];
+        return null as unknown as Recursive;
+    }
+    export function tuple() {
+        type Recursive = [Recursive];
+        return null as unknown as Recursive;
+    }
+    export function readonlyTuple() {
+        type Recursive = readonly [Recursive];
+        return null as unknown as Recursive;
+    }
+    export function union() {
+        type Recursive = string | Recursive[];
+        return null as unknown as Recursive;
+    }
+    
+==== nameable.ts (0 errors) ====
+    export type RecursiveArray = RecursiveArray[];
+    export type RecursiveTuple = readonly [RecursiveTuple];
+    declare const array: RecursiveArray;
+    declare const tuple: RecursiveTuple;
+    export const namedArray = array;
+    export const namedTuple = tuple;
+    export function finite() {
+        type Nested = [[[[[[[[[[[[[number]]]]]]]]]]]]];
+        return null as unknown as Nested;
+    }
+    export function finiteArray() {
+        type Nested = number[][][][][][][][][][][][][];
+        return null as unknown as Nested;
+    }
+    
+==== expanding.ts (1 errors) ====
+    // Each level is a new instantiation, so printing it stops at a bounded depth.
+    type G<T> = T extends unknown ? (T | G<[T]>)[] : never;
+    declare const g: G<"x">;
+    export const h = g;
+    export const n: number = g;
+                 ~
+!!! error TS2322: Type '("x" | ((((((((((any | [[[[[[[[[["x"]]]]]]]]]])[] | [[[[[[[[["x"]]]]]]]]])[] | [[[[[[[["x"]]]]]]]])[] | [[[[[[["x"]]]]]]])[] | [[[[[["x"]]]]]])[] | [[[[["x"]]]]])[] | [[[["x"]]]])[] | [[["x"]]])[] | [["x"]])[] | ["x"])[])[]' is not assignable to type 'number'.
+    
