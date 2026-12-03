@@ -31,24 +31,24 @@ import * as dep from "./dep";
 >dep : typeof dep
 
 import { f } from "./mid";
->f : () => dep."a b"
+>f : () => A
 
 export const v = f();
->v : dep."a b"
->f() : dep."a b"
->f : () => dep."a b"
+>v : A
+>f() : A
+>f : () => A
 
 === /main2.ts ===
 import * as dep from "./dep";
 >dep : typeof dep
 
 import { g } from "./mid";
->g : () => dep."a c"
+>g : () => dep.Ok
 
 export const w = g();
->w : dep."a c"
->g() : dep."a c"
->g : () => dep."a c"
+>w : dep.Ok
+>g() : dep.Ok
+>g : () => dep.Ok
 
 === /inner.ts ===
 export declare function foo(): void;
@@ -123,12 +123,12 @@ export const k = { [values["s t"]]: 1 };
 >1 : 1
 
 export const a = values["c d"].A;
->a : values."c d".A
->values["c d"].A : values."c d"
->values["c d"] : typeof values."c d"
+>a : E.A
+>values["c d"].A : E
+>values["c d"] : (typeof values)["c d"]
 >values : typeof values
 >"c d" : "c d"
->A : values."c d"
+>A : E
 
 === /main4.ts ===
 import * as values from "./values";
@@ -156,11 +156,11 @@ import * as values from "./values";
 >values : typeof values
 
 import { enumMember } from "./valuesMid";
->enumMember : values."c d"
+>enumMember : E
 
 export const e = enumMember;
->e : values."c d"
->enumMember : values."c d"
+>e : E
+>enumMember : E
 
 === /statics.ts ===
 export declare class S { static readonly "a b": unique symbol; }

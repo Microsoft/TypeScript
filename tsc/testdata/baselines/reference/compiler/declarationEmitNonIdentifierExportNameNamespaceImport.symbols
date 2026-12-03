@@ -124,10 +124,10 @@ export const k = { [values["s t"]]: 1 };
 
 export const a = values["c d"].A;
 >a : Symbol(a, Decl(main3.ts, 2, 12))
->values["c d"].A : Symbol(values["c d"].A, Decl(values.ts, 2, 16))
+>values["c d"].A : Symbol(E.A, Decl(values.ts, 2, 16))
 >values : Symbol(values, Decl(main3.ts, 0, 6))
 >"c d" : Symbol(values["c d"], Decl(values.ts, 4, 35))
->A : Symbol(values["c d"].A, Decl(values.ts, 2, 16))
+>A : Symbol(E.A, Decl(values.ts, 2, 16))
 
 === /main4.ts ===
 import * as values from "./values";
