@@ -2718,7 +2718,7 @@ func (node *SourceFile) ForEachChild(v Visitor) bool {
 }
 
 func (node *SourceFile) VisitEachChild(v *NodeVisitor) *Node {
-	return v.Factory.UpdateSourceFile(node, v.visitTopLevelStatements(node.Statements), v.visitToken(node.EndOfFileToken))
+	return v.Factory.UpdateSourceFile(node, requiredChild(node.Statements, v.visitTopLevelStatements(node.Statements)), requiredChild(node.EndOfFileToken, v.visitToken(node.EndOfFileToken)))
 }
 
 func (node *SourceFile) IsJS() bool {
@@ -3113,7 +3113,16 @@ func forEachChild_JSDocParameterOrPropertyTag(node *JSDocParameterOrPropertyTag,
 }
 
 func visitEachChild_JSDocParameterOrPropertyTag(node *JSDocParameterOrPropertyTag, v *NodeVisitor) *Node {
-	return v.Factory.UpdateJSDocParameterOrPropertyTag(node, v.visitNode(node.TagName), v.visitNode(node.name), node.IsBracketed, v.visitNode(node.TypeExpression), node.IsNameFirst, v.visitNodes(node.Comment))
+	tagName := v.visitNode(node.TagName)
+	var name, typeExpression *Node
+	if node.IsNameFirst {
+		name = v.visitNode(node.name)
+		typeExpression = v.visitNode(node.TypeExpression)
+	} else {
+		typeExpression = v.visitNode(node.TypeExpression)
+		name = v.visitNode(node.name)
+	}
+	return v.Factory.UpdateJSDocParameterOrPropertyTag(node, requiredChild(node.TagName, tagName), requiredChild(node.name, name), node.IsBracketed, typeExpression, node.IsNameFirst, v.visitNodes(node.Comment))
 }
 
 func (f *NodeFactory) ReleaseArenas() {

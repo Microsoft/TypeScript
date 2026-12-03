@@ -940,8 +940,8 @@ func (c *Checker) getNarrowedTypeWorker(t *Type, candidate *Type, assumeTrue boo
 		}
 		return c.mapType(t, func(t *Type) *Type {
 			if c.maybeTypeOfKind(t, TypeFlagsInstantiable) {
-				constraint := c.getBaseConstraintOfType(t)
-				if constraint == nil || isRelated(n, constraint) {
+				constraint := core.OrElse(c.getBaseConstraintOfType(t), c.unknownType)
+				if isRelated(n, constraint) {
 					return c.getIntersectionType([]*Type{t, n})
 				}
 			}
@@ -2630,6 +2630,7 @@ func (c *Checker) isPostSuperFlowNodeWorker(f *FlowState, flow *ast.FlowNode, no
 				}
 				postSuper := c.isPostSuperFlowNodeWorker(f, flow, true /*noCacheCheck*/)
 				c.flowNodePostSuper[flow] = postSuper
+				return postSuper
 			}
 			noCacheCheck = false
 		}
