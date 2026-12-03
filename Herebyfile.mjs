@@ -759,6 +759,40 @@ export const generateAPI = task({
     run: runGenerateAPI,
 });
 
+async function runGenerateAPIDiff() {
+    const { default: cache } = await import("./tools/scripts/gen/cache.mts");
+    await cache({
+        cwd: __dirname,
+        inputs: [
+            __filename,
+            "tools/scripts/gen/apiDiff.mts",
+            "tools/scripts/gen/apiDecisions.mts",
+            "tools/scripts/gen/utils.mts",
+            "tsc/testdata/apiDecisions.md",
+            "packages/typescript/src/**/*.ts",
+            "packages/typescript/enums/*.d.ts",
+            "packages/typescript/vendor/**/*.d.ts",
+            "packages/typescript/tsconfig*.json",
+            "packages/typescript/package.json",
+            "node_modules/typescript/package.json",
+            "node_modules/typescript/lib/*.d.ts",
+            "node_modules/@types/**/*.d.ts",
+        ],
+        outputs: ["tsc/testdata/apiDiff.txt"],
+        commands: [["node", "tools/scripts/gen/apiDiff.mts"]],
+        envInputs: [],
+        force: !!options.force,
+    });
+}
+
+export const generateAPIDiff = task({
+    name: "generate:api-diff",
+    description: "Generates the API compatibility report. Pass --force to regenerate unchanged files.",
+    dependencies: [generateAST, generateAPI],
+    outputs: ["tsc/testdata/apiDiff.txt"],
+    run: runGenerateAPIDiff,
+});
+
 const vendorJsonrpcDir = "packages/typescript/vendor/vscode-jsonrpc";
 const vendorJsonrpcSrc = "node_modules/vscode-jsonrpc";
 // Files copied verbatim from the installed vscode-jsonrpc package into the
@@ -806,11 +840,12 @@ async function runGenerate() {
         },
         runGenerateVendor,
     ], 4);
+    await runGenerateAPIDiff();
 }
 
 export const generate = task({
     name: "generate",
-    description: "Runs all code generation, including AST, LSP, APIs, extension localization, and vendored dependencies.",
+    description: "Runs all code generation, including AST, LSP, APIs, the API compatibility report, extension localization, and vendored dependencies.",
     run: runGenerate,
 });
 
