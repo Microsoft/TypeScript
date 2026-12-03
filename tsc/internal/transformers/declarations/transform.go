@@ -849,8 +849,7 @@ func (tx *DeclarationTransformer) transformVariableDeclaration(input *ast.Variab
 		if canTransformCjsRequireToImport(input.AsNode()) {
 			return tx.transformCjsRequireVariableDeclaration(input)
 		}
-		// bindings with dynamic property names can't be named imports, so declare those and any nested or rest
-		// bindings with their types; the remaining bindings are imported by transformVariableStatement
+		// Declare dynamic, nested and rest bindings with their types; the remaining bindings are imported by transformVariableStatement.
 		return tx.recreateBindingElements(core.Filter(input.Name().AsBindingPattern().Elements.Nodes, func(elem *ast.Node) bool {
 			return !isCjsRequireImportableBinding(elem)
 		}))
@@ -891,7 +890,7 @@ func canTransformCjsRequireToImport(decl *ast.Node) bool {
 		return true
 	}
 	for _, elem := range name.AsBindingPattern().Elements.Nodes {
-		if propertyName := elem.PropertyName(); propertyName != nil && ast.IsDynamicName(propertyName) {
+		if !isCjsRequireImportableBinding(elem) {
 			return false
 		}
 	}
