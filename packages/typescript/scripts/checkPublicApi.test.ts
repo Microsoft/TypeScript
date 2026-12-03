@@ -11,8 +11,6 @@ import {
     type PublicApiDiagnostic,
 } from "./checkPublicApi.ts";
 
-const tsconfig = JSON.stringify({ compilerOptions: { module: "nodenext", strict: true, noEmit: true } });
-
 function lint(
     files: Record<string, string>,
     options: { entrypoints?: string[]; sameEntrypoint?: string[]; } = {},
@@ -29,6 +27,10 @@ function lint(
 }
 
 function createVirtualPackage(files: Record<string, string>): ReturnType<typeof createFileSystemWithLib> {
+    const tsconfig = JSON.stringify({
+        compilerOptions: { module: "nodenext", strict: true, noEmit: true },
+        files: Object.keys(files),
+    });
     return createFileSystemWithLib(Object.entries({ "tsconfig.json": tsconfig, ...files }).map(([file, text]) => [path.posix.resolve("/", file), text]));
 }
 
@@ -404,6 +406,22 @@ test("accepts aliased exports, generic parameters and library types", () => {
         }),
         [],
     );
+});
+
+test("does not include host-mounted libraries as project root files", () => {
+    const fileSystem = createVirtualPackage({
+        "index.ts": "export interface Public { items: Promise<ReadonlyArray<string>>; }",
+    });
+    // A visible mount reproduces CI paths even when the checkout is under a hidden directory.
+    fileSystem.symlinks = {
+        ...fileSystem.symlinks,
+        "/libs": { target: path.resolve(import.meta.dirname, "../../../built/local"), host: true },
+    };
+    using api = new API({ cwd: "/" });
+    using snapshot = api.createSnapshot({ openFiles: ["/index.ts"], fileSystem });
+    const project = snapshot.getDefaultProjectForFile("/index.ts");
+    assert.ok(project);
+    assert.deepEqual(checkPublicApi("/index.ts", [], analyzePublicApi(api, project, ["/index.ts"])), []);
 });
 
 test("reports signature, heritage, import type and typeof references", () => {

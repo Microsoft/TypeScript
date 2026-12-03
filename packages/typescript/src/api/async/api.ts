@@ -24,6 +24,7 @@ import {
     type __String,
     type ArrayLiteralExpression,
     type CallLikeExpression,
+    type ConditionalTypeNode,
     type Declaration,
     type EntityName,
     type Expression,
@@ -89,6 +90,7 @@ import type {
     CompactSymbolReference,
     CompilerOptions,
     CompletionPreferences,
+    ConditionalTypeRootResponse,
     ConfiguredProjectId,
     CreateBuildOrchestratorResponse,
     CreateProgramOptions as ProtocolCreateProgramOptions,
@@ -168,6 +170,7 @@ import type {
     CompletionInfo,
     CompletionOptions,
     ConditionalType,
+    ConditionalTypeRoot,
     EmitOutput,
     EmitOutputFile,
     EmitResult,
@@ -197,6 +200,7 @@ import type {
     TupleType,
     TupleTypeReference,
     Type,
+    TypeAlias,
     TypeParameter,
     TypePredicate,
     TypePredicateBase,
@@ -230,6 +234,7 @@ export type {
     CompletionOptions,
     CompletionPreferences,
     ConditionalType,
+    ConditionalTypeRoot,
     ConfiguredProjectId,
     CreateSourceFileOptions,
     Diagnostic,
@@ -290,6 +295,7 @@ export type {
     TupleTypeReference,
     Type,
     TypeAcquisition,
+    TypeAlias,
     TypeParameter,
     TypePredicate,
     TypePredicateBase,
@@ -1403,6 +1409,7 @@ class ProjectObjectRegistry {
     readonly project: Project;
     private snapshotRegistry: SnapshotObjectRegistry;
     private types: Map<number, TypeObject> = new Map();
+    private conditionalRoots = new Map<string, ConditionalTypeRoot>();
     private signatures: Map<number, Signature> = new Map();
     private disposed = false;
 
@@ -1483,11 +1490,30 @@ class ProjectObjectRegistry {
     clear(): void {
         this.disposed = true;
         this.types.clear();
+        this.conditionalRoots.clear();
         this.signatures.clear();
     }
 
     private ensureNotDisposed(): void {
         if (this.disposed) throw new Error("Project object registry is disposed");
+    }
+
+    async fetchConditionalRoot(type: Type, node: string): Promise<ConditionalTypeRoot> {
+        this.ensureNotDisposed();
+        const cached = this.conditionalRoots.get(node);
+        if (cached) return cached;
+        const data = await this.client.apiRequest("getRootOfConditionalType", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            objectId: type.id,
+        });
+        this.ensureNotDisposed();
+        let root = this.conditionalRoots.get(node);
+        if (!root) {
+            root = new ConditionalTypeRootObject(data, node, this);
+            this.conditionalRoots.set(node, root);
+        }
+        return root;
     }
 
     async fetchOptionalType<T extends Type>(source: Symbol | Signature | Type, method: TypePropertyMethod, handle: number | false | undefined): Promise<T | undefined> {
@@ -3861,7 +3887,31 @@ export class Symbol {
     }
 }
 
+class ConditionalTypeRootObject implements ConditionalTypeRoot {
+    readonly node: NodeHandle<ConditionalTypeNode>;
+    readonly checkType: Type;
+    readonly extendsType: Type;
+    readonly isDistributive: boolean;
+    readonly inferTypeParameters: readonly TypeParameter[];
+    readonly outerTypeParameters: readonly TypeParameter[];
+    readonly alias: TypeAlias | undefined;
+
+    constructor(data: ConditionalTypeRootResponse, node: string, registry: ProjectObjectRegistry) {
+        this.node = registry.createNodeHandle(node);
+        this.checkType = registry.getOrCreateType(data.checkType);
+        this.extendsType = registry.getOrCreateType(data.extendsType);
+        this.isDistributive = data.isDistributive;
+        this.inferTypeParameters = (data.inferTypeParameters ?? []).map(type => registry.getOrCreateType(type));
+        this.outerTypeParameters = (data.outerTypeParameters ?? []).map(type => registry.getOrCreateType(type));
+        this.alias = data.alias && {
+            symbol: registry.getOrCreateSymbol(data.alias.symbol),
+            typeArguments: (data.alias.typeArguments ?? []).map(type => registry.getOrCreateType(type)),
+        };
+    }
+}
+
 class TypeObject implements Type {
+    private readonly conditionalRootNode: string | undefined;
     private objectRegistry: ProjectObjectRegistry;
 
     // Fields included in TypeResponse. References to other objects are stored as IDs
@@ -3981,6 +4031,7 @@ class TypeObject implements Type {
         if (data.indexType !== undefined) this.indexType = data.indexType;
         if (data.checkType !== undefined) this.checkType = data.checkType;
         if (data.extendsType !== undefined) this.extendsType = data.extendsType;
+        this.conditionalRootNode = data.conditionalRootNode;
         if (data.baseType !== undefined) this.baseType = data.baseType;
         if (data.substConstraint !== undefined) this.substConstraint = data.substConstraint;
         if (data.typeParameter !== undefined) this.typeParameter = data.typeParameter;
@@ -4166,6 +4217,11 @@ class TypeObject implements Type {
 
     async getIndexType(): Promise<Type> {
         return this.objectRegistry.fetchType(this, "getIndexTypeOfType", this.indexType);
+    }
+
+    async getRoot(): Promise<ConditionalTypeRoot> {
+        if (this.conditionalRootNode === undefined) throw new Error("Type has no conditional root");
+        return this.objectRegistry.fetchConditionalRoot(this, this.conditionalRootNode);
     }
 
     async getCheckType(): Promise<Type> {

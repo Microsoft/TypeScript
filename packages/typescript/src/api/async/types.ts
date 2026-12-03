@@ -5,6 +5,7 @@ import type { TypeFlags } from "../../../enums/typeFlags.js";
 import type { TypePredicateKind } from "../../../enums/typePredicateKind.js";
 import type {
     __String,
+    ConditionalTypeNode,
     IndexSignatureDeclaration,
     NamedTupleMember,
     ParameterDeclaration,
@@ -291,6 +292,8 @@ export interface IndexedAccessType extends Type {
 
 /** Conditional types — T extends U ? X : Y (TypeFlags.Conditional) */
 export interface ConditionalType extends Type {
+    /** Get the root shared by this conditional type and its instantiations. */
+    getRoot(): Promise<ConditionalTypeRoot>;
     /** Get the check type T in `T extends U ? X : Y` */
     getCheckType(): Promise<Type>;
     /** Get the extends type U in `T extends U ? X : Y` */
@@ -299,6 +302,23 @@ export interface ConditionalType extends Type {
     getTrueType(): Promise<Type>;
     /** Get the false type Y in `T extends U ? X : Y` */
     getFalseType(): Promise<Type>;
+}
+
+/** The original, uninstantiated definition of a conditional type. */
+export interface ConditionalTypeRoot {
+    readonly node: NodeHandle<ConditionalTypeNode>;
+    readonly checkType: Type;
+    readonly extendsType: Type;
+    readonly isDistributive: boolean;
+    readonly inferTypeParameters: readonly TypeParameter[];
+    readonly outerTypeParameters: readonly TypeParameter[];
+    readonly alias: TypeAlias | undefined;
+}
+
+/** A type's alias symbol and the type arguments supplied to it. */
+export interface TypeAlias {
+    readonly symbol: Symbol;
+    readonly typeArguments: readonly Type[];
 }
 
 /** Substitution types (TypeFlags.Substitution) */

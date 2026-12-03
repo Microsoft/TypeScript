@@ -1588,6 +1588,14 @@ type ConditionalRoot struct {
 	alias               *TypeAlias
 }
 
+func (r *ConditionalRoot) Node() *ast.Node              { return r.node.AsNode() }
+func (r *ConditionalRoot) CheckType() *Type             { return r.checkType }
+func (r *ConditionalRoot) ExtendsType() *Type           { return r.extendsType }
+func (r *ConditionalRoot) IsDistributive() bool         { return r.isDistributive }
+func (r *ConditionalRoot) InferTypeParameters() []*Type { return r.inferTypeParameters }
+func (r *ConditionalRoot) OuterTypeParameters() []*Type { return r.outerTypeParameters }
+func (r *ConditionalRoot) Alias() *TypeAlias            { return r.alias }
+
 type ConditionalType struct {
 	ConstrainedType
 	root                             *ConditionalRoot
@@ -1602,8 +1610,9 @@ type ConditionalType struct {
 	combinedMapper                   *TypeMapper
 }
 
-func (t *ConditionalType) CheckType() *Type   { return t.checkType }
-func (t *ConditionalType) ExtendsType() *Type { return t.extendsType }
+func (t *ConditionalType) Root() *ConditionalRoot { return t.root }
+func (t *ConditionalType) CheckType() *Type       { return t.checkType }
+func (t *ConditionalType) ExtendsType() *Type     { return t.extendsType }
 
 // SignatureFlags
 

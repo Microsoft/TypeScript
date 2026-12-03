@@ -165,6 +165,8 @@ const (
 	MethodGetNameTypeOfMappedType       Method = "getNameTypeOfMappedType"
 	MethodGetTemplateTypeOfMappedType   Method = "getTemplateTypeOfMappedType"
 
+	MethodGetRootOfConditionalType Method = "getRootOfConditionalType"
+
 	// Signature sub-property methods
 	MethodGetTypeParametersOfSignature         Method = "getTypeParametersOfSignature"
 	MethodGetTypeArgumentsForResolvedSignature Method = "getTypeArgumentsForResolvedSignature"
@@ -314,6 +316,7 @@ type InitializeResponse struct {
 
 // DocumentIdentifier identifies a document by either a file name (plain string) or a URI object.
 // On the wire it is string | { uri: string }.
+// URI inputs use the language server's URI normalization and validation.
 //
 // @example
 //
@@ -359,14 +362,16 @@ func (d *DocumentIdentifier) UnmarshalJSONFrom(dec *json.Decoder) error {
 				if foundURI {
 					return fmt.Errorf("DocumentIdentifier: duplicate field %q", key.String())
 				}
-				val, err := dec.ReadToken()
+				val, err := dec.ReadValue()
 				if err != nil {
 					return err
 				}
-				if val.Kind() != '"' || val.String() == "" {
+				if val.Kind() != '"' || string(val) == `""` {
 					return errors.New("DocumentIdentifier: uri must be a non-empty string")
 				}
-				d.URI = lsproto.DocumentUri(val.String())
+				if err := json.Unmarshal(val, &d.URI); err != nil {
+					return err
+				}
 				foundURI = true
 			} else if err := dec.SkipValue(); err != nil {
 				return err
@@ -742,6 +747,8 @@ var unmarshalers = map[Method]func([]byte) (any, error){
 	MethodGetTemplateTypeOfMappedType:   unmarshallerFor[GetTypePropertyParams],
 	MethodGetTrueTypeOfConditionalType:  unmarshallerFor[GetTypePropertyParams],
 	MethodGetFalseTypeOfConditionalType: unmarshallerFor[GetTypePropertyParams],
+
+	MethodGetRootOfConditionalType: unmarshallerFor[GetTypePropertyParams],
 
 	MethodGetTypeParametersOfSignature:         unmarshallerFor[GetSignaturePropertyParams],
 	MethodGetTypeArgumentsForResolvedSignature: unmarshallerFor[GetSignaturePropertyParams],
@@ -1279,6 +1286,20 @@ type GetTypesOfSymbolsParams struct {
 	Symbols  []SymbolReference `json:"symbols"`
 }
 
+type ConditionalTypeRootResponse struct {
+	CheckType           TypeResponse       `json:"checkType"`
+	ExtendsType         TypeResponse       `json:"extendsType"`
+	IsDistributive      bool               `json:"isDistributive"`
+	InferTypeParameters []*TypeResponse    `json:"inferTypeParameters,omitempty"`
+	OuterTypeParameters []*TypeResponse    `json:"outerTypeParameters,omitempty"`
+	Alias               *TypeAliasResponse `json:"alias,omitempty"`
+}
+
+type TypeAliasResponse struct {
+	Symbol        SymbolResponse  `json:"symbol"`
+	TypeArguments []*TypeResponse `json:"typeArguments,omitempty"`
+}
+
 type TypeResponse struct {
 	Id          TypeID `json:"id"`
 	Flags       uint32 `json:"flags"`
@@ -1314,8 +1335,9 @@ type TypeResponse struct {
 	IndexType  TypeID `json:"indexType,omitzero"`
 
 	// ConditionalType data
-	CheckType   TypeID `json:"checkType,omitzero"`
-	ExtendsType TypeID `json:"extendsType,omitzero"`
+	CheckType           TypeID     `json:"checkType,omitzero"`
+	ExtendsType         TypeID     `json:"extendsType,omitzero"`
+	ConditionalRootNode NodeHandle `json:"conditionalRootNode,omitempty"`
 
 	// SubstitutionType data
 	BaseType        TypeID `json:"baseType,omitzero"`

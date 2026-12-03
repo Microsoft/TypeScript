@@ -40,6 +40,7 @@ import {
     type API,
     type BuildOrchestrator,
     type ConditionalType,
+    type ConditionalTypeRoot,
     defer,
     type DeferredAPIRequestGenerator,
     getSymbol,
@@ -276,6 +277,19 @@ function assertTypesEquivalent(actual: Type, expected: Type, message?: string): 
 
 function assertOptionalTypesEquivalent(actual: Type | undefined, expected: Type | undefined, message?: string): void {
     assertOptionalEquivalent(actual, expected, assertTypesEquivalent, message);
+}
+
+function assertConditionalTypeRootsEquivalent(actual: ConditionalTypeRoot, expected: ConditionalTypeRoot, message?: string): void {
+    assertNodeHandlesEquivalent(actual.node, expected.node, message);
+    assertTypesEquivalent(actual.checkType, expected.checkType, message);
+    assertTypesEquivalent(actual.extendsType, expected.extendsType, message);
+    assert.equal(actual.isDistributive, expected.isDistributive, message);
+    assertTypeArraysEquivalent(actual.inferTypeParameters, expected.inferTypeParameters, message);
+    assertTypeArraysEquivalent(actual.outerTypeParameters, expected.outerTypeParameters, message);
+    assertOptionalEquivalent(actual.alias, expected.alias, (actualAlias, expectedAlias, aliasMessage) => {
+        assertSymbolsEquivalent(actualAlias.symbol, expectedAlias.symbol, aliasMessage);
+        assertTypeArraysEquivalent(actualAlias.typeArguments, expectedAlias.typeArguments, aliasMessage);
+    }, message);
 }
 
 function assertTypeArraysEquivalent(actual: readonly Type[], expected: readonly Type[], message?: string): void {
@@ -1875,6 +1889,7 @@ describe("API - generator batching", { concurrency: areTestsFiltered() }, () => 
                 parityCase("Type", "getIndexType", indexedType.getIndexType, assertTypesEquivalent),
                 parityCase("Type", "getCheckType", conditionalType.getCheckType, assertTypesEquivalent),
                 parityCase("Type", "getExtendsType", conditionalType.getExtendsType, assertTypesEquivalent),
+                parityCase("Type", "getRoot", conditionalType.getRoot, assertConditionalTypeRootsEquivalent),
                 parityCase("Type", "getBaseType", substitutionType.getBaseType, assertTypesEquivalent),
                 parityCase("Type", "getConstraint", typeParameter.getConstraint, assertOptionalTypesEquivalent),
                 parityCase("Type", "getDefault", typeParameter.getDefault, assertOptionalTypesEquivalent),
