@@ -10,11 +10,11 @@ func needsScopeMarker(result *ast.Node) bool {
 	return !ast.IsAnyImportOrReExport(result) && !ast.IsExportAssignment(result) && !ast.HasSyntacticModifier(result, ast.ModifierFlagsExport) && !ast.IsAmbientModule(result)
 }
 
-func canHaveLiteralInitializer(host DeclarationEmitHost, node *ast.Node) bool {
+func canHaveLiteralInitializer(resolver printer.EmitResolver, node *ast.Node) bool {
 	switch node.Kind {
 	case ast.KindPropertyDeclaration,
 		ast.KindPropertySignature:
-		return host.GetEffectiveDeclarationFlags(node, ast.ModifierFlagsPrivate) == 0
+		return resolver.GetEffectiveDeclarationFlags(node, ast.ModifierFlagsPrivate) == 0
 	case ast.KindParameter,
 		ast.KindVariableDeclaration:
 		return true
@@ -37,6 +37,9 @@ func canProduceDiagnostics(node *ast.Node) bool {
 		ast.IsParameterDeclaration(node) ||
 		ast.IsTypeParameterDeclaration(node) ||
 		ast.IsExpressionWithTypeArguments(node) ||
+		(ast.IsTypeReferenceNode(node) &&
+			ast.IsHeritageClause(node.Parent) &&
+			!ast.IsClassExpression(node.Parent.Parent)) ||
 		ast.IsImportEqualsDeclaration(node) ||
 		ast.IsTypeAliasDeclaration(node) ||
 		ast.IsJSTypeAliasDeclaration(node) ||
@@ -146,8 +149,8 @@ func unwrapParenthesizedExpression(o *ast.Node) *ast.Node {
 	return o
 }
 
-func isPrivateMethodTypeParameter(host DeclarationEmitHost, node *ast.TypeParameterDeclaration) bool {
-	return node.AsNode().Parent.Kind == ast.KindMethodDeclaration && host.GetEffectiveDeclarationFlags(node.AsNode().Parent, ast.ModifierFlagsPrivate) != 0
+func isPrivateMethodTypeParameter(resolver printer.EmitResolver, node *ast.TypeParameterDeclaration) bool {
+	return node.AsNode().Parent.Kind == ast.KindMethodDeclaration && resolver.GetEffectiveDeclarationFlags(node.AsNode().Parent, ast.ModifierFlagsPrivate) != 0
 }
 
 // Returns true if expando properties should be emitted for this function.
@@ -156,22 +159,9 @@ func shouldEmitFunctionProperties(input *ast.FunctionDeclaration) bool {
 	if input.Body != nil {
 		return true
 	}
-	return !core.Every(input.Symbol.Declarations, func(decl *ast.Node) bool {
+	return !core.Every(input.Symbol.Declarations(), func(decl *ast.Node) bool {
 		return !ast.IsFunctionDeclaration(decl) || decl.AsFunctionDeclaration().Body == nil
 	})
-}
-
-func getEffectiveBaseTypeNode(node *ast.Node) *ast.Node {
-	baseType := ast.GetClassExtendsHeritageElement(node)
-	// !!! TODO: JSDoc support
-	// if (baseType && isInJSFile(node)) {
-	//     // Prefer an @augments tag because it may have type parameters.
-	//     const tag = getJSDocAugmentsTag(node);
-	//     if (tag) {
-	//         return tag.class;
-	//     }
-	// }
-	return baseType
 }
 
 func isScopeMarker(node *ast.Node) bool {

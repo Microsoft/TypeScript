@@ -11,6 +11,7 @@ const (
 	TransformingMapper            = "compiler-test-mapper"
 	VerbatimMapper                = "verbatim-mapper"
 	ModuleVerbatimMapper          = "module-verbatim-mapper"
+	FormatVerbatimMapper          = "format-verbatim-mapper"
 	DynamicVerbatimMapper         = "dynamic-verbatim-mapper"
 	DiagnosticCodeCollisionMapper = "diagnostic-code-collision-mapper"
 	FailingMapper                 = "failing-mapper"
@@ -24,6 +25,8 @@ const (
 	SupplementalModuleMapper      = "supplemental-module-mapper"
 	PrefixedSupplementalMapper    = "prefixed-supplemental-mapper"
 	UnmappedFoldingMapper         = "unmapped-folding-mapper"
+	HoistingMapper                = "hoisting-mapper"
+	DuplicateProjectionMapper     = "duplicate-projection-mapper"
 )
 
 type handlerConstructor func(*ProjectLifecycle) ipc.Handler
@@ -32,6 +35,7 @@ var mapperHandlers = map[string]handlerConstructor{
 	TransformingMapper:            func(*ProjectLifecycle) ipc.Handler { return &Handler{} },
 	VerbatimMapper:                func(*ProjectLifecycle) ipc.Handler { return verbatimHandler{} },
 	ModuleVerbatimMapper:          func(*ProjectLifecycle) ipc.Handler { return moduleVerbatimHandler{} },
+	FormatVerbatimMapper:          func(*ProjectLifecycle) ipc.Handler { return formatVerbatimHandler{} },
 	DynamicVerbatimMapper:         func(lifecycle *ProjectLifecycle) ipc.Handler { return dynamicVerbatimHandler{lifecycle: lifecycle} },
 	DiagnosticCodeCollisionMapper: func(*ProjectLifecycle) ipc.Handler { return diagnosticCodeCollisionHandler{} },
 	FailingMapper:                 func(*ProjectLifecycle) ipc.Handler { return failingHandler{} },
@@ -45,6 +49,8 @@ var mapperHandlers = map[string]handlerConstructor{
 	SupplementalModuleMapper:      func(*ProjectLifecycle) ipc.Handler { return supplementalModuleHandler{} },
 	PrefixedSupplementalMapper:    func(*ProjectLifecycle) ipc.Handler { return prefixedSupplementalHandler{} },
 	UnmappedFoldingMapper:         func(*ProjectLifecycle) ipc.Handler { return unmappedFoldingHandler{} },
+	HoistingMapper:                func(*ProjectLifecycle) ipc.Handler { return hoistingHandler{} },
+	DuplicateProjectionMapper:     func(*ProjectLifecycle) ipc.Handler { return duplicateProjectionHandler{} },
 }
 
 func handlerForMapper(command []string, lifecycle *ProjectLifecycle) (ipc.Handler, error) {

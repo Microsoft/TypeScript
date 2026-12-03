@@ -107,16 +107,20 @@ func (m *OrderedMap[K, V]) Delete(key K) (V, bool) {
 	}
 
 	delete(m.mp, key)
+
+	// Avoid scanning the keys when removing entries from the end.
+	if last := len(m.keys) - 1; m.keys[last] == key {
+		var zero K
+		m.keys[last] = zero
+		m.keys = m.keys[:last]
+		return v, true
+	}
+
 	i := slices.Index(m.keys, key)
-	// If we're just removing the first or last element, avoid shifting everything around.
 	if i == 0 {
 		var zero K
 		m.keys[0] = zero
 		m.keys = m.keys[1:]
-	} else if end := len(m.keys) - 1; i == end {
-		var zero K
-		m.keys[end] = zero
-		m.keys = m.keys[:end]
 	} else {
 		m.keys = slices.Delete(m.keys, i, i+1)
 	}
@@ -210,6 +214,19 @@ func (m *OrderedMap[K, V]) clone() OrderedMap[K, V] {
 		keys: slices.Clone(m.keys),
 		mp:   maps.Clone(m.mp),
 	}
+}
+
+// EqualFunc compares keys in insertion order and values using equal.
+// A nil map differs from a non-nil empty map; backing-storage allocation is ignored.
+func (m *OrderedMap[K, V]) EqualFunc(other *OrderedMap[K, V], equal func(V, V) bool) bool {
+	if m == other {
+		return true
+	}
+	if m == nil || other == nil {
+		return false
+	}
+	return slices.Equal(m.keys, other.keys) &&
+		maps.EqualFunc(m.mp, other.mp, equal)
 }
 
 var _ json.MarshalerTo = (*OrderedMap[string, string])(nil)
