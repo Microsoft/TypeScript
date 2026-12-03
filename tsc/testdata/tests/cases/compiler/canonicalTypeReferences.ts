@@ -18,10 +18,9 @@ const n: number | null = f<number, string, boolean>(
 	{ a: "not a number", b: true }
 );
 if (n !== null) {
-	n.toFixed(); // TypeError: n.toFixed is not a function
+	n.toFixed();
 }
 
-// // The reverse: a failure is reused too.
 function g<T, U, E>(
 	left: Pair<T, E>,
 	right: Pair<U, E>,
@@ -30,3 +29,21 @@ function g<T, U, E>(
 	const two: 2 = pick(right);
 	const one: 1 = pick(left);
 }
+
+interface Box<A> {
+	readonly a: A;
+}
+
+function f2<T, U extends T, V>(u: Box<U>, v: Box<V>) {
+	const ok: Box<T> = u;
+	const bad: Box<V> = u; // Error
+}
+
+interface Coll<K, V> {
+	group(f: (key: K) => unknown): Flipped<unknown, Coll<K, V>>;
+}
+interface Flipped<K, V> extends Coll<K, V> {
+	flip: Flipped<V, K>;
+}
+declare let a: Flipped<"x", string>;
+let b: Flipped<"x", "y"> = a;

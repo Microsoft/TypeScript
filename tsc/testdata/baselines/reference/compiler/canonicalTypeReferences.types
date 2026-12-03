@@ -54,14 +54,13 @@ if (n !== null) {
 >n !== null : boolean
 >n : number | null
 
-	n.toFixed(); // TypeError: n.toFixed is not a function
+	n.toFixed();
 >n.toFixed() : string
 >n.toFixed : (fractionDigits?: number) => string
 >n : number
 >toFixed : (fractionDigits?: number) => string
 }
 
-// // The reverse: a failure is reused too.
 function g<T, U, E>(
 >g : <T, U, E>(left: Pair<T, E>, right: Pair<U, E>, pick: { (p: Pair<T | null, E>): 1; (p: unknown): 2; }) => void
 
@@ -89,4 +88,40 @@ function g<T, U, E>(
 >pick : { (p: Pair<T | null, E>): 1; (p: unknown): 2; }
 >left : Pair<T, E>
 }
+
+interface Box<A> {
+	readonly a: A;
+>a : A
+}
+
+function f2<T, U extends T, V>(u: Box<U>, v: Box<V>) {
+>f2 : <T, U extends T, V>(u: Box<U>, v: Box<V>) => void
+>u : Box<U>
+>v : Box<V>
+
+	const ok: Box<T> = u;
+>ok : Box<T>
+>u : Box<U>
+
+	const bad: Box<V> = u; // Error
+>bad : Box<V>
+>u : Box<U>
+}
+
+interface Coll<K, V> {
+	group(f: (key: K) => unknown): Flipped<unknown, Coll<K, V>>;
+>group : (f: (key: K) => unknown) => Flipped<unknown, Coll<K, V>>
+>f : (key: K) => unknown
+>key : K
+}
+interface Flipped<K, V> extends Coll<K, V> {
+	flip: Flipped<V, K>;
+>flip : Flipped<V, K>
+}
+declare let a: Flipped<"x", string>;
+>a : Flipped<"x", string>
+
+let b: Flipped<"x", "y"> = a;
+>b : Flipped<"x", "y">
+>a : Flipped<"x", string>
 
