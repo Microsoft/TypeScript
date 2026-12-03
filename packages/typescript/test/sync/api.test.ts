@@ -32,6 +32,9 @@ import {
     isInterfaceDeclaration,
     isJSDoc,
     isJSDocParameterTag,
+    isJSDocPropertyTag,
+    isJSDocTypedefTag,
+    isJSDocTypeLiteral,
     isJsxSelfClosingElement,
     isMethodDeclaration,
     isModuleDeclaration,
@@ -7857,6 +7860,64 @@ const cast = /** @type {number} */ (someValue);
         // that expression and is not reported for the enclosing declaration.
         const castDecl = statements[1].declarationList.declarations[0];
         assert.deepEqual(getJSDocTags(castDecl).map(t => t.tagName.text), []);
+    });
+
+    test("@param and @property tag children are visited in source order", () => {
+        using api = spawnAPI();
+        using lease = api.createSourceFile(
+            "/test.ts",
+            `
+/**
+ * @param {string} a
+ * @param b {number} b comment
+ */
+function f(a, b) {}
+
+/**
+ * @typedef {object} T
+ * @property {string} c
+ * @property d {number}
+ */
+const v = 0;
+`,
+        );
+        const { sourceFile } = lease;
+        const fn = sourceFile.statements.find(isFunctionDeclaration);
+        assert.ok(fn);
+        const variable = sourceFile.statements.find(isVariableStatement);
+        assert.ok(variable);
+        const typedef = getJSDocTags(variable)[0];
+        assert.ok(typedef && isJSDocTypedefTag(typedef));
+        const typeLiteral = typedef.typeExpression;
+        assert.ok(typeLiteral && isJSDocTypeLiteral(typeLiteral));
+        const tags: Node[] = [...getJSDocTags(fn)];
+        typeLiteral.forEachChild(tag => void tags.push(tag));
+
+        const childKinds = (node: Node) => {
+            const kinds: SyntaxKind[] = [];
+            node.forEachChild(child => void kinds.push(child.kind));
+            return kinds;
+        };
+        const { Identifier, JSDocTypeExpression, JSDocText } = SyntaxKind;
+        assert.deepEqual(tags.map(childKinds), [
+            [Identifier, JSDocTypeExpression, Identifier],
+            [Identifier, Identifier, JSDocTypeExpression, JSDocText],
+            [Identifier, JSDocTypeExpression, Identifier],
+            [Identifier, Identifier, JSDocTypeExpression],
+        ]);
+        assert.deepEqual(
+            tags.map(tag => {
+                assert.ok(isJSDocParameterTag(tag) || isJSDocPropertyTag(tag));
+                assert.ok(isIdentifier(tag.name));
+                return [tag.isNameFirst, tag.name.text, tag.typeExpression?.kind];
+            }),
+            [
+                [false, "a", SyntaxKind.JSDocTypeExpression],
+                [true, "b", SyntaxKind.JSDocTypeExpression],
+                [false, "c", SyntaxKind.JSDocTypeExpression],
+                [true, "d", SyntaxKind.JSDocTypeExpression],
+            ],
+        );
     });
 });
 
