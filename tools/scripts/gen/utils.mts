@@ -61,6 +61,7 @@ export function getFileFingerprint(file: string, fresh = false): string {
     fresh ||= activeFingerprintWriters > 0;
     const previous = fileFingerprints.get(file);
     if (!fresh && fileFingerprintCacheScopes > 0 && previous) return previous.hash;
+    const statTimeNs = BigInt(Date.now()) * 1_000_000n;
     const stats = fs.statSync(file, { bigint: true });
     if (
         !fresh && previous && !previous.racy
@@ -74,7 +75,7 @@ export function getFileFingerprint(file: string, fresh = false): string {
     }
     const hash = createHash("sha256").update(fs.readFileSync(file)).digest("hex");
     const changedNs = stats.mtimeNs > stats.ctimeNs ? stats.mtimeNs : stats.ctimeNs;
-    const racy = BigInt(Date.now()) * 1_000_000n - changedNs < racyFingerprintWindowNs;
+    const racy = statTimeNs - changedNs < racyFingerprintWindowNs;
     fileFingerprints.set(file, { stats, hash, racy });
     return hash;
 }
