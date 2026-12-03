@@ -7,25 +7,11 @@
     "nodeEnd": 286
   },
   {
-    "startPos": 8,
-    "endPos": 8,
-    "kind": "AsteriskToken",
-    "nodePos": 50,
-    "nodeEnd": 53
-  },
-  {
     "startPos": 9,
     "endPos": 15,
     "kind": "OpenBraceToken",
     "nodePos": 16,
     "nodeEnd": 18
-  },
-  {
-    "startPos": 16,
-    "endPos": 16,
-    "kind": "AsteriskToken",
-    "nodePos": 50,
-    "nodeEnd": 53
   },
   {
     "startPos": 17,
@@ -56,13 +42,6 @@
     "nodeEnd": 28
   },
   {
-    "startPos": 21,
-    "endPos": 27,
-    "kind": "CloseParenToken",
-    "nodePos": 28,
-    "nodeEnd": 29
-  },
-  {
     "startPos": 28,
     "endPos": 28,
     "kind": "EqualsGreaterThanToken",
@@ -89,13 +68,6 @@
     "kind": "AsteriskToken",
     "nodePos": 41,
     "nodeEnd": 44
-  },
-  {
-    "startPos": 41,
-    "endPos": 49,
-    "kind": "AsteriskToken",
-    "nodePos": 50,
-    "nodeEnd": 53
   },
   {
     "startPos": 50,
@@ -175,25 +147,11 @@
     "nodeEnd": 191
   },
   {
-    "startPos": 190,
-    "endPos": 190,
-    "kind": "AtToken",
-    "nodePos": 243,
-    "nodeEnd": 244
-  },
-  {
     "startPos": 191,
     "endPos": 195,
     "kind": "OpenBraceToken",
     "nodePos": 196,
     "nodeEnd": 198
-  },
-  {
-    "startPos": 196,
-    "endPos": 196,
-    "kind": "AtToken",
-    "nodePos": 243,
-    "nodeEnd": 244
   },
   {
     "startPos": 197,
@@ -217,13 +175,6 @@
     "nodeEnd": 209
   },
   {
-    "startPos": 205,
-    "endPos": 205,
-    "kind": "AtToken",
-    "nodePos": 243,
-    "nodeEnd": 244
-  },
-  {
     "startPos": 206,
     "endPos": 208,
     "kind": "Identifier",
@@ -231,32 +182,11 @@
     "nodeEnd": 213
   },
   {
-    "startPos": 209,
-    "endPos": 242,
-    "kind": "AtToken",
-    "nodePos": 243,
-    "nodeEnd": 244
-  },
-  {
-    "startPos": 243,
-    "endPos": 243,
-    "kind": "AsteriskToken",
-    "nodePos": 275,
-    "nodeEnd": 276
-  },
-  {
     "startPos": 244,
     "endPos": 250,
     "kind": "OpenBraceToken",
     "nodePos": 251,
     "nodeEnd": 253
-  },
-  {
-    "startPos": 251,
-    "endPos": 251,
-    "kind": "AsteriskToken",
-    "nodePos": 275,
-    "nodeEnd": 276
   },
   {
     "startPos": 252,
@@ -278,13 +208,6 @@
     "kind": "Identifier",
     "nodePos": 261,
     "nodeEnd": 265
-  },
-  {
-    "startPos": 261,
-    "endPos": 274,
-    "kind": "AsteriskToken",
-    "nodePos": 275,
-    "nodeEnd": 276
   },
   {
     "startPos": 275,
@@ -315,25 +238,11 @@
     "nodeEnd": 298
   },
   {
-    "startPos": 294,
-    "endPos": 297,
-    "kind": "CommaToken",
-    "nodePos": 298,
-    "nodeEnd": 299
-  },
-  {
     "startPos": 298,
     "endPos": 298,
     "kind": "Identifier",
     "nodePos": 299,
     "nodeEnd": 303
-  },
-  {
-    "startPos": 299,
-    "endPos": 302,
-    "kind": "CloseParenToken",
-    "nodePos": 303,
-    "nodeEnd": 304
   },
   {
     "startPos": 303,
@@ -371,25 +280,11 @@
     "nodeEnd": 324
   },
   {
-    "startPos": 321,
-    "endPos": 323,
-    "kind": "CloseParenToken",
-    "nodePos": 324,
-    "nodeEnd": 325
-  },
-  {
     "startPos": 324,
     "endPos": 324,
     "kind": "SemicolonToken",
     "nodePos": 325,
     "nodeEnd": 326
-  },
-  {
-    "startPos": 325,
-    "endPos": 325,
-    "kind": "CloseBraceToken",
-    "nodePos": 326,
-    "nodeEnd": 328
   },
   {
     "startPos": 326,
@@ -406,25 +301,11 @@
     "nodeEnd": 569
   },
   {
-    "startPos": 339,
-    "endPos": 339,
-    "kind": "AsteriskToken",
-    "nodePos": 416,
-    "nodeEnd": 419
-  },
-  {
     "startPos": 340,
     "endPos": 346,
     "kind": "OpenBraceToken",
     "nodePos": 347,
     "nodeEnd": 349
-  },
-  {
-    "startPos": 347,
-    "endPos": 347,
-    "kind": "AsteriskToken",
-    "nodePos": 416,
-    "nodeEnd": 419
   },
   {
     "startPos": 348,
@@ -490,13 +371,6 @@
     "nodeEnd": 377
   },
   {
-    "startPos": 371,
-    "endPos": 373,
-    "kind": "AsteriskToken",
-    "nodePos": 386,
-    "nodeEnd": 389
-  },
-  {
     "startPos": 374,
     "endPos": 376,
     "kind": "ColonToken",
@@ -518,25 +392,11 @@
     "nodeEnd": 386
   },
   {
-    "startPos": 385,
-    "endPos": 385,
-    "kind": "AsteriskToken",
-    "nodePos": 386,
-    "nodeEnd": 389
-  },
-  {
     "startPos": 386,
     "endPos": 388,
     "kind": "Identifier",
     "nodePos": 389,
     "nodeEnd": 395
-  },
-  {
-    "startPos": 389,
-    "endPos": 391,
-    "kind": "AsteriskToken",
-    "nodePos": 404,
-    "nodeEnd": 407
   },
   {
     "startPos": 392,
@@ -551,13 +411,6 @@
     "kind": "BooleanKeyword",
     "nodePos": 396,
     "nodeEnd": 404
-  },
-  {
-    "startPos": 396,
-    "endPos": 403,
-    "kind": "AsteriskToken",
-    "nodePos": 404,
-    "nodeEnd": 407
   },
   {
     "startPos": 404,
@@ -581,13 +434,6 @@
     "nodeEnd": 416
   },
   {
-    "startPos": 410,
-    "endPos": 415,
-    "kind": "AsteriskToken",
-    "nodePos": 416,
-    "nodeEnd": 419
-  },
-  {
     "startPos": 416,
     "endPos": 419,
     "kind": "FunctionKeyword",
@@ -602,25 +448,11 @@
     "nodeEnd": 569
   },
   {
-    "startPos": 486,
-    "endPos": 486,
-    "kind": "AtToken",
-    "nodePos": 520,
-    "nodeEnd": 521
-  },
-  {
     "startPos": 487,
     "endPos": 491,
     "kind": "OpenBraceToken",
     "nodePos": 492,
     "nodeEnd": 494
-  },
-  {
-    "startPos": 492,
-    "endPos": 492,
-    "kind": "AtToken",
-    "nodePos": 520,
-    "nodeEnd": 521
   },
   {
     "startPos": 493,
@@ -644,32 +476,11 @@
     "nodeEnd": 504
   },
   {
-    "startPos": 500,
-    "endPos": 500,
-    "kind": "AtToken",
-    "nodePos": 520,
-    "nodeEnd": 521
-  },
-  {
     "startPos": 501,
     "endPos": 503,
     "kind": "Identifier",
     "nodePos": 504,
     "nodeEnd": 508
-  },
-  {
-    "startPos": 504,
-    "endPos": 519,
-    "kind": "AtToken",
-    "nodePos": 520,
-    "nodeEnd": 521
-  },
-  {
-    "startPos": 520,
-    "endPos": 520,
-    "kind": "AsteriskToken",
-    "nodePos": 558,
-    "nodeEnd": 559
   },
   {
     "startPos": 521,
@@ -679,25 +490,11 @@
     "nodeEnd": 530
   },
   {
-    "startPos": 528,
-    "endPos": 528,
-    "kind": "AsteriskToken",
-    "nodePos": 558,
-    "nodeEnd": 559
-  },
-  {
     "startPos": 529,
     "endPos": 529,
     "kind": "StringKeyword",
     "nodePos": 530,
     "nodeEnd": 536
-  },
-  {
-    "startPos": 530,
-    "endPos": 535,
-    "kind": "BarToken",
-    "nodePos": 536,
-    "nodeEnd": 537
   },
   {
     "startPos": 536,
@@ -719,13 +516,6 @@
     "kind": "Identifier",
     "nodePos": 544,
     "nodeEnd": 548
-  },
-  {
-    "startPos": 544,
-    "endPos": 557,
-    "kind": "AsteriskToken",
-    "nodePos": 558,
-    "nodeEnd": 559
   },
   {
     "startPos": 558,
@@ -754,13 +544,6 @@
     "kind": "Identifier",
     "nodePos": 576,
     "nodeEnd": 579
-  },
-  {
-    "startPos": 576,
-    "endPos": 578,
-    "kind": "CloseParenToken",
-    "nodePos": 579,
-    "nodeEnd": 580
   },
   {
     "startPos": 579,
@@ -861,20 +644,6 @@
     "nodeEnd": 620
   },
   {
-    "startPos": 619,
-    "endPos": 619,
-    "kind": "CloseBraceToken",
-    "nodePos": 620,
-    "nodeEnd": 622
-  },
-  {
-    "startPos": 620,
-    "endPos": 621,
-    "kind": "FunctionKeyword",
-    "nodePos": 622,
-    "nodeEnd": 1040
-  },
-  {
     "startPos": 622,
     "endPos": 678,
     "kind": "FunctionKeyword",
@@ -882,25 +651,11 @@
     "nodeEnd": 1040
   },
   {
-    "startPos": 679,
-    "endPos": 679,
-    "kind": "AsteriskToken",
-    "nodePos": 766,
-    "nodeEnd": 769
-  },
-  {
     "startPos": 680,
     "endPos": 686,
     "kind": "OpenBraceToken",
     "nodePos": 687,
     "nodeEnd": 689
-  },
-  {
-    "startPos": 687,
-    "endPos": 687,
-    "kind": "AsteriskToken",
-    "nodePos": 766,
-    "nodeEnd": 769
   },
   {
     "startPos": 688,
@@ -931,13 +686,6 @@
     "nodeEnd": 700
   },
   {
-    "startPos": 692,
-    "endPos": 699,
-    "kind": "CommaToken",
-    "nodePos": 700,
-    "nodeEnd": 701
-  },
-  {
     "startPos": 700,
     "endPos": 700,
     "kind": "Identifier",
@@ -959,13 +707,6 @@
     "nodeEnd": 711
   },
   {
-    "startPos": 704,
-    "endPos": 710,
-    "kind": "CommaToken",
-    "nodePos": 711,
-    "nodeEnd": 712
-  },
-  {
     "startPos": 711,
     "endPos": 711,
     "kind": "Identifier",
@@ -985,13 +726,6 @@
     "kind": "NumberKeyword",
     "nodePos": 715,
     "nodeEnd": 722
-  },
-  {
-    "startPos": 715,
-    "endPos": 721,
-    "kind": "CloseParenToken",
-    "nodePos": 722,
-    "nodeEnd": 723
   },
   {
     "startPos": 722,
@@ -1022,13 +756,6 @@
     "nodeEnd": 741
   },
   {
-    "startPos": 735,
-    "endPos": 740,
-    "kind": "BarToken",
-    "nodePos": 741,
-    "nodeEnd": 742
-  },
-  {
     "startPos": 741,
     "endPos": 741,
     "kind": "NumberKeyword",
@@ -1057,13 +784,6 @@
     "nodeEnd": 766
   },
   {
-    "startPos": 750,
-    "endPos": 765,
-    "kind": "AsteriskToken",
-    "nodePos": 766,
-    "nodeEnd": 769
-  },
-  {
     "startPos": 766,
     "endPos": 769,
     "kind": "FunctionKeyword",
@@ -1078,25 +798,11 @@
     "nodeEnd": 1040
   },
   {
-    "startPos": 834,
-    "endPos": 834,
-    "kind": "AtToken",
-    "nodePos": 881,
-    "nodeEnd": 882
-  },
-  {
     "startPos": 835,
     "endPos": 839,
     "kind": "OpenBraceToken",
     "nodePos": 840,
     "nodeEnd": 842
-  },
-  {
-    "startPos": 840,
-    "endPos": 840,
-    "kind": "AtToken",
-    "nodePos": 881,
-    "nodeEnd": 882
   },
   {
     "startPos": 841,
@@ -1120,25 +826,11 @@
     "nodeEnd": 863
   },
   {
-    "startPos": 858,
-    "endPos": 858,
-    "kind": "AtToken",
-    "nodePos": 881,
-    "nodeEnd": 882
-  },
-  {
     "startPos": 859,
     "endPos": 862,
     "kind": "Identifier",
     "nodePos": 863,
     "nodeEnd": 867
-  },
-  {
-    "startPos": 863,
-    "endPos": 880,
-    "kind": "AtToken",
-    "nodePos": 881,
-    "nodeEnd": 882
   },
   {
     "startPos": 881,
@@ -1204,25 +896,11 @@
     "nodeEnd": 922
   },
   {
-    "startPos": 921,
-    "endPos": 921,
-    "kind": "AtToken",
-    "nodePos": 956,
-    "nodeEnd": 957
-  },
-  {
     "startPos": 922,
     "endPos": 926,
     "kind": "OpenBraceToken",
     "nodePos": 927,
     "nodeEnd": 929
-  },
-  {
-    "startPos": 927,
-    "endPos": 927,
-    "kind": "AtToken",
-    "nodePos": 956,
-    "nodeEnd": 957
   },
   {
     "startPos": 928,
@@ -1246,13 +924,6 @@
     "nodeEnd": 940
   },
   {
-    "startPos": 936,
-    "endPos": 936,
-    "kind": "AtToken",
-    "nodePos": 956,
-    "nodeEnd": 957
-  },
-  {
     "startPos": 937,
     "endPos": 939,
     "kind": "Identifier",
@@ -1260,32 +931,11 @@
     "nodeEnd": 944
   },
   {
-    "startPos": 940,
-    "endPos": 955,
-    "kind": "AtToken",
-    "nodePos": 956,
-    "nodeEnd": 957
-  },
-  {
-    "startPos": 956,
-    "endPos": 956,
-    "kind": "AtToken",
-    "nodePos": 991,
-    "nodeEnd": 992
-  },
-  {
     "startPos": 957,
     "endPos": 961,
     "kind": "OpenBraceToken",
     "nodePos": 962,
     "nodeEnd": 964
-  },
-  {
-    "startPos": 962,
-    "endPos": 962,
-    "kind": "AtToken",
-    "nodePos": 991,
-    "nodeEnd": 992
   },
   {
     "startPos": 963,
@@ -1309,32 +959,11 @@
     "nodeEnd": 975
   },
   {
-    "startPos": 971,
-    "endPos": 971,
-    "kind": "AtToken",
-    "nodePos": 991,
-    "nodeEnd": 992
-  },
-  {
     "startPos": 972,
     "endPos": 974,
     "kind": "Identifier",
     "nodePos": 975,
     "nodeEnd": 979
-  },
-  {
-    "startPos": 975,
-    "endPos": 990,
-    "kind": "AtToken",
-    "nodePos": 991,
-    "nodeEnd": 992
-  },
-  {
-    "startPos": 991,
-    "endPos": 991,
-    "kind": "AsteriskToken",
-    "nodePos": 1029,
-    "nodeEnd": 1030
   },
   {
     "startPos": 992,
@@ -1344,25 +973,11 @@
     "nodeEnd": 1001
   },
   {
-    "startPos": 999,
-    "endPos": 999,
-    "kind": "AsteriskToken",
-    "nodePos": 1029,
-    "nodeEnd": 1030
-  },
-  {
     "startPos": 1000,
     "endPos": 1000,
     "kind": "StringKeyword",
     "nodePos": 1001,
     "nodeEnd": 1007
-  },
-  {
-    "startPos": 1001,
-    "endPos": 1006,
-    "kind": "BarToken",
-    "nodePos": 1007,
-    "nodeEnd": 1008
   },
   {
     "startPos": 1007,
@@ -1384,13 +999,6 @@
     "kind": "Identifier",
     "nodePos": 1015,
     "nodeEnd": 1019
-  },
-  {
-    "startPos": 1015,
-    "endPos": 1028,
-    "kind": "AsteriskToken",
-    "nodePos": 1029,
-    "nodeEnd": 1030
   },
   {
     "startPos": 1029,
@@ -1421,25 +1029,11 @@
     "nodeEnd": 1050
   },
   {
-    "startPos": 1046,
-    "endPos": 1049,
-    "kind": "CommaToken",
-    "nodePos": 1050,
-    "nodeEnd": 1051
-  },
-  {
     "startPos": 1050,
     "endPos": 1050,
     "kind": "Identifier",
     "nodePos": 1051,
     "nodeEnd": 1056
-  },
-  {
-    "startPos": 1051,
-    "endPos": 1055,
-    "kind": "CommaToken",
-    "nodePos": 1056,
-    "nodeEnd": 1057
   },
   {
     "startPos": 1056,
@@ -1449,25 +1043,11 @@
     "nodeEnd": 1061
   },
   {
-    "startPos": 1057,
-    "endPos": 1060,
-    "kind": "CommaToken",
-    "nodePos": 1061,
-    "nodeEnd": 1062
-  },
-  {
     "startPos": 1061,
     "endPos": 1061,
     "kind": "Identifier",
     "nodePos": 1062,
     "nodeEnd": 1066
-  },
-  {
-    "startPos": 1062,
-    "endPos": 1065,
-    "kind": "CloseParenToken",
-    "nodePos": 1066,
-    "nodeEnd": 1067
   },
   {
     "startPos": 1066,
@@ -1505,13 +1085,6 @@
     "nodeEnd": 1088
   },
   {
-    "startPos": 1084,
-    "endPos": 1087,
-    "kind": "CommaToken",
-    "nodePos": 1088,
-    "nodeEnd": 1089
-  },
-  {
     "startPos": 1088,
     "endPos": 1088,
     "kind": "Identifier",
@@ -1519,32 +1092,11 @@
     "nodeEnd": 1093
   },
   {
-    "startPos": 1089,
-    "endPos": 1092,
-    "kind": "CommaToken",
-    "nodePos": 1093,
-    "nodeEnd": 1094
-  },
-  {
     "startPos": 1093,
     "endPos": 1093,
     "kind": "Identifier",
     "nodePos": 1094,
     "nodeEnd": 1098
-  },
-  {
-    "startPos": 1094,
-    "endPos": 1097,
-    "kind": "CloseParenToken",
-    "nodePos": 1098,
-    "nodeEnd": 1099
-  },
-  {
-    "startPos": 1098,
-    "endPos": 1098,
-    "kind": "CloseBraceToken",
-    "nodePos": 1099,
-    "nodeEnd": 1101
   },
   {
     "startPos": 1099,
@@ -1561,25 +1113,11 @@
     "nodeEnd": 1524
   },
   {
-    "startPos": 1158,
-    "endPos": 1158,
-    "kind": "AsteriskToken",
-    "nodePos": 1250,
-    "nodeEnd": 1253
-  },
-  {
     "startPos": 1159,
     "endPos": 1165,
     "kind": "OpenBraceToken",
     "nodePos": 1166,
     "nodeEnd": 1168
-  },
-  {
-    "startPos": 1166,
-    "endPos": 1166,
-    "kind": "AsteriskToken",
-    "nodePos": 1250,
-    "nodeEnd": 1253
   },
   {
     "startPos": 1167,
@@ -1610,13 +1148,6 @@
     "nodeEnd": 1179
   },
   {
-    "startPos": 1171,
-    "endPos": 1178,
-    "kind": "CommaToken",
-    "nodePos": 1179,
-    "nodeEnd": 1180
-  },
-  {
     "startPos": 1179,
     "endPos": 1179,
     "kind": "Identifier",
@@ -1638,13 +1169,6 @@
     "nodeEnd": 1190
   },
   {
-    "startPos": 1183,
-    "endPos": 1189,
-    "kind": "CommaToken",
-    "nodePos": 1190,
-    "nodeEnd": 1191
-  },
-  {
     "startPos": 1190,
     "endPos": 1190,
     "kind": "AsteriskToken",
@@ -1659,13 +1183,6 @@
     "nodeEnd": 1199
   },
   {
-    "startPos": 1194,
-    "endPos": 1197,
-    "kind": "CloseParenToken",
-    "nodePos": 1207,
-    "nodeEnd": 1208
-  },
-  {
     "startPos": 1198,
     "endPos": 1198,
     "kind": "ColonToken",
@@ -1678,13 +1195,6 @@
     "kind": "NumberKeyword",
     "nodePos": 1200,
     "nodeEnd": 1207
-  },
-  {
-    "startPos": 1200,
-    "endPos": 1206,
-    "kind": "CloseParenToken",
-    "nodePos": 1207,
-    "nodeEnd": 1208
   },
   {
     "startPos": 1207,
@@ -1715,13 +1225,6 @@
     "nodeEnd": 1225
   },
   {
-    "startPos": 1219,
-    "endPos": 1224,
-    "kind": "BarToken",
-    "nodePos": 1225,
-    "nodeEnd": 1226
-  },
-  {
     "startPos": 1225,
     "endPos": 1225,
     "kind": "NumberKeyword",
@@ -1750,13 +1253,6 @@
     "nodeEnd": 1250
   },
   {
-    "startPos": 1234,
-    "endPos": 1249,
-    "kind": "AsteriskToken",
-    "nodePos": 1250,
-    "nodeEnd": 1253
-  },
-  {
     "startPos": 1250,
     "endPos": 1253,
     "kind": "FunctionKeyword",
@@ -1771,25 +1267,11 @@
     "nodeEnd": 1524
   },
   {
-    "startPos": 1318,
-    "endPos": 1318,
-    "kind": "AtToken",
-    "nodePos": 1365,
-    "nodeEnd": 1366
-  },
-  {
     "startPos": 1319,
     "endPos": 1323,
     "kind": "OpenBraceToken",
     "nodePos": 1324,
     "nodeEnd": 1326
-  },
-  {
-    "startPos": 1324,
-    "endPos": 1324,
-    "kind": "AtToken",
-    "nodePos": 1365,
-    "nodeEnd": 1366
   },
   {
     "startPos": 1325,
@@ -1813,25 +1295,11 @@
     "nodeEnd": 1347
   },
   {
-    "startPos": 1342,
-    "endPos": 1342,
-    "kind": "AtToken",
-    "nodePos": 1365,
-    "nodeEnd": 1366
-  },
-  {
     "startPos": 1343,
     "endPos": 1346,
     "kind": "Identifier",
     "nodePos": 1347,
     "nodeEnd": 1351
-  },
-  {
-    "startPos": 1347,
-    "endPos": 1364,
-    "kind": "AtToken",
-    "nodePos": 1365,
-    "nodeEnd": 1366
   },
   {
     "startPos": 1365,
@@ -1897,25 +1365,11 @@
     "nodeEnd": 1406
   },
   {
-    "startPos": 1405,
-    "endPos": 1405,
-    "kind": "AtToken",
-    "nodePos": 1440,
-    "nodeEnd": 1441
-  },
-  {
     "startPos": 1406,
     "endPos": 1410,
     "kind": "OpenBraceToken",
     "nodePos": 1411,
     "nodeEnd": 1413
-  },
-  {
-    "startPos": 1411,
-    "endPos": 1411,
-    "kind": "AtToken",
-    "nodePos": 1440,
-    "nodeEnd": 1441
   },
   {
     "startPos": 1412,
@@ -1939,13 +1393,6 @@
     "nodeEnd": 1424
   },
   {
-    "startPos": 1420,
-    "endPos": 1420,
-    "kind": "AtToken",
-    "nodePos": 1440,
-    "nodeEnd": 1441
-  },
-  {
     "startPos": 1421,
     "endPos": 1423,
     "kind": "Identifier",
@@ -1953,32 +1400,11 @@
     "nodeEnd": 1428
   },
   {
-    "startPos": 1424,
-    "endPos": 1439,
-    "kind": "AtToken",
-    "nodePos": 1440,
-    "nodeEnd": 1441
-  },
-  {
-    "startPos": 1440,
-    "endPos": 1440,
-    "kind": "AtToken",
-    "nodePos": 1475,
-    "nodeEnd": 1476
-  },
-  {
     "startPos": 1441,
     "endPos": 1445,
     "kind": "OpenBraceToken",
     "nodePos": 1446,
     "nodeEnd": 1448
-  },
-  {
-    "startPos": 1446,
-    "endPos": 1446,
-    "kind": "AtToken",
-    "nodePos": 1475,
-    "nodeEnd": 1476
   },
   {
     "startPos": 1447,
@@ -2002,32 +1428,11 @@
     "nodeEnd": 1459
   },
   {
-    "startPos": 1455,
-    "endPos": 1455,
-    "kind": "AtToken",
-    "nodePos": 1475,
-    "nodeEnd": 1476
-  },
-  {
     "startPos": 1456,
     "endPos": 1458,
     "kind": "Identifier",
     "nodePos": 1459,
     "nodeEnd": 1463
-  },
-  {
-    "startPos": 1459,
-    "endPos": 1474,
-    "kind": "AtToken",
-    "nodePos": 1475,
-    "nodeEnd": 1476
-  },
-  {
-    "startPos": 1475,
-    "endPos": 1475,
-    "kind": "AsteriskToken",
-    "nodePos": 1513,
-    "nodeEnd": 1514
   },
   {
     "startPos": 1476,
@@ -2037,25 +1442,11 @@
     "nodeEnd": 1485
   },
   {
-    "startPos": 1483,
-    "endPos": 1483,
-    "kind": "AsteriskToken",
-    "nodePos": 1513,
-    "nodeEnd": 1514
-  },
-  {
     "startPos": 1484,
     "endPos": 1484,
     "kind": "StringKeyword",
     "nodePos": 1485,
     "nodeEnd": 1491
-  },
-  {
-    "startPos": 1485,
-    "endPos": 1490,
-    "kind": "BarToken",
-    "nodePos": 1491,
-    "nodeEnd": 1492
   },
   {
     "startPos": 1491,
@@ -2077,13 +1468,6 @@
     "kind": "Identifier",
     "nodePos": 1499,
     "nodeEnd": 1503
-  },
-  {
-    "startPos": 1499,
-    "endPos": 1512,
-    "kind": "AsteriskToken",
-    "nodePos": 1513,
-    "nodeEnd": 1514
   },
   {
     "startPos": 1513,
@@ -2114,25 +1498,11 @@
     "nodeEnd": 1534
   },
   {
-    "startPos": 1530,
-    "endPos": 1533,
-    "kind": "CommaToken",
-    "nodePos": 1534,
-    "nodeEnd": 1535
-  },
-  {
     "startPos": 1534,
     "endPos": 1534,
     "kind": "Identifier",
     "nodePos": 1535,
     "nodeEnd": 1540
-  },
-  {
-    "startPos": 1535,
-    "endPos": 1539,
-    "kind": "CommaToken",
-    "nodePos": 1540,
-    "nodeEnd": 1541
   },
   {
     "startPos": 1540,
@@ -2142,25 +1512,11 @@
     "nodeEnd": 1545
   },
   {
-    "startPos": 1541,
-    "endPos": 1544,
-    "kind": "CommaToken",
-    "nodePos": 1545,
-    "nodeEnd": 1546
-  },
-  {
     "startPos": 1545,
     "endPos": 1545,
     "kind": "Identifier",
     "nodePos": 1546,
     "nodeEnd": 1550
-  },
-  {
-    "startPos": 1546,
-    "endPos": 1549,
-    "kind": "CloseParenToken",
-    "nodePos": 1550,
-    "nodeEnd": 1551
   },
   {
     "startPos": 1550,
@@ -2198,25 +1554,11 @@
     "nodeEnd": 1572
   },
   {
-    "startPos": 1568,
-    "endPos": 1571,
-    "kind": "CommaToken",
-    "nodePos": 1572,
-    "nodeEnd": 1573
-  },
-  {
     "startPos": 1572,
     "endPos": 1572,
     "kind": "Identifier",
     "nodePos": 1573,
     "nodeEnd": 1577
-  },
-  {
-    "startPos": 1573,
-    "endPos": 1576,
-    "kind": "CommaToken",
-    "nodePos": 1577,
-    "nodeEnd": 1578
   },
   {
     "startPos": 1577,
@@ -2226,27 +1568,6 @@
     "nodeEnd": 1582
   },
   {
-    "startPos": 1578,
-    "endPos": 1581,
-    "kind": "CloseParenToken",
-    "nodePos": 1582,
-    "nodeEnd": 1583
-  },
-  {
-    "startPos": 1582,
-    "endPos": 1582,
-    "kind": "CloseBraceToken",
-    "nodePos": 1583,
-    "nodeEnd": 1585
-  },
-  {
-    "startPos": 1583,
-    "endPos": 1584,
-    "kind": "FunctionKeyword",
-    "nodePos": 1585,
-    "nodeEnd": 1841
-  },
-  {
     "startPos": 1585,
     "endPos": 1595,
     "kind": "FunctionKeyword",
@@ -2254,25 +1575,11 @@
     "nodeEnd": 1841
   },
   {
-    "startPos": 1596,
-    "endPos": 1596,
-    "kind": "AsteriskToken",
-    "nodePos": 1688,
-    "nodeEnd": 1691
-  },
-  {
     "startPos": 1597,
     "endPos": 1603,
     "kind": "OpenBraceToken",
     "nodePos": 1604,
     "nodeEnd": 1606
-  },
-  {
-    "startPos": 1604,
-    "endPos": 1604,
-    "kind": "AsteriskToken",
-    "nodePos": 1688,
-    "nodeEnd": 1691
   },
   {
     "startPos": 1605,
@@ -2312,9 +1619,9 @@
   {
     "startPos": 1616,
     "endPos": 1616,
-    "kind": "AsteriskToken",
+    "kind": "NumberKeyword",
     "nodePos": 1617,
-    "nodeEnd": 1620
+    "nodeEnd": 1629
   },
   {
     "startPos": 1617,
@@ -2338,13 +1645,6 @@
     "nodeEnd": 1639
   },
   {
-    "startPos": 1633,
-    "endPos": 1635,
-    "kind": "AsteriskToken",
-    "nodePos": 1653,
-    "nodeEnd": 1656
-  },
-  {
     "startPos": 1636,
     "endPos": 1638,
     "kind": "ColonToken",
@@ -2354,9 +1654,9 @@
   {
     "startPos": 1639,
     "endPos": 1639,
-    "kind": "AsteriskToken",
+    "kind": "StringKeyword",
     "nodePos": 1640,
-    "nodeEnd": 1643
+    "nodeEnd": 1652
   },
   {
     "startPos": 1640,
@@ -2366,25 +1666,11 @@
     "nodeEnd": 1653
   },
   {
-    "startPos": 1652,
-    "endPos": 1652,
-    "kind": "AsteriskToken",
-    "nodePos": 1653,
-    "nodeEnd": 1656
-  },
-  {
     "startPos": 1653,
     "endPos": 1655,
     "kind": "Identifier",
     "nodePos": 1656,
     "nodeEnd": 1662
-  },
-  {
-    "startPos": 1656,
-    "endPos": 1658,
-    "kind": "AsteriskToken",
-    "nodePos": 1676,
-    "nodeEnd": 1679
   },
   {
     "startPos": 1659,
@@ -2396,16 +1682,9 @@
   {
     "startPos": 1662,
     "endPos": 1662,
-    "kind": "AsteriskToken",
+    "kind": "BooleanKeyword",
     "nodePos": 1663,
-    "nodeEnd": 1666
-  },
-  {
-    "startPos": 1663,
-    "endPos": 1675,
-    "kind": "AsteriskToken",
-    "nodePos": 1676,
-    "nodeEnd": 1679
+    "nodeEnd": 1676
   },
   {
     "startPos": 1676,
@@ -2429,13 +1708,6 @@
     "nodeEnd": 1688
   },
   {
-    "startPos": 1682,
-    "endPos": 1687,
-    "kind": "AsteriskToken",
-    "nodePos": 1688,
-    "nodeEnd": 1691
-  },
-  {
     "startPos": 1688,
     "endPos": 1691,
     "kind": "FunctionKeyword",
@@ -2450,25 +1722,11 @@
     "nodeEnd": 1841
   },
   {
-    "startPos": 1758,
-    "endPos": 1758,
-    "kind": "AtToken",
-    "nodePos": 1792,
-    "nodeEnd": 1793
-  },
-  {
     "startPos": 1759,
     "endPos": 1763,
     "kind": "OpenBraceToken",
     "nodePos": 1764,
     "nodeEnd": 1766
-  },
-  {
-    "startPos": 1764,
-    "endPos": 1764,
-    "kind": "AtToken",
-    "nodePos": 1792,
-    "nodeEnd": 1793
   },
   {
     "startPos": 1765,
@@ -2492,32 +1750,11 @@
     "nodeEnd": 1776
   },
   {
-    "startPos": 1772,
-    "endPos": 1772,
-    "kind": "AtToken",
-    "nodePos": 1792,
-    "nodeEnd": 1793
-  },
-  {
     "startPos": 1773,
     "endPos": 1775,
     "kind": "Identifier",
     "nodePos": 1776,
     "nodeEnd": 1780
-  },
-  {
-    "startPos": 1776,
-    "endPos": 1791,
-    "kind": "AtToken",
-    "nodePos": 1792,
-    "nodeEnd": 1793
-  },
-  {
-    "startPos": 1792,
-    "endPos": 1792,
-    "kind": "AsteriskToken",
-    "nodePos": 1830,
-    "nodeEnd": 1831
   },
   {
     "startPos": 1793,
@@ -2527,25 +1764,11 @@
     "nodeEnd": 1802
   },
   {
-    "startPos": 1800,
-    "endPos": 1800,
-    "kind": "AsteriskToken",
-    "nodePos": 1830,
-    "nodeEnd": 1831
-  },
-  {
     "startPos": 1801,
     "endPos": 1801,
     "kind": "StringKeyword",
     "nodePos": 1802,
     "nodeEnd": 1808
-  },
-  {
-    "startPos": 1802,
-    "endPos": 1807,
-    "kind": "BarToken",
-    "nodePos": 1808,
-    "nodeEnd": 1809
   },
   {
     "startPos": 1808,
@@ -2567,13 +1790,6 @@
     "kind": "Identifier",
     "nodePos": 1816,
     "nodeEnd": 1820
-  },
-  {
-    "startPos": 1816,
-    "endPos": 1829,
-    "kind": "AsteriskToken",
-    "nodePos": 1830,
-    "nodeEnd": 1831
   },
   {
     "startPos": 1830,
@@ -2602,13 +1818,6 @@
     "kind": "Identifier",
     "nodePos": 1849,
     "nodeEnd": 1852
-  },
-  {
-    "startPos": 1849,
-    "endPos": 1851,
-    "kind": "CloseParenToken",
-    "nodePos": 1852,
-    "nodeEnd": 1853
   },
   {
     "startPos": 1852,
@@ -2709,13 +1918,6 @@
     "nodeEnd": 1893
   },
   {
-    "startPos": 1892,
-    "endPos": 1892,
-    "kind": "CloseBraceToken",
-    "nodePos": 1893,
-    "nodeEnd": 1895
-  },
-  {
     "startPos": 1893,
     "endPos": 1894,
     "kind": "FunctionKeyword",
@@ -2730,25 +1932,11 @@
     "nodeEnd": 2105
   },
   {
-    "startPos": 1906,
-    "endPos": 1906,
-    "kind": "AsteriskToken",
-    "nodePos": 1964,
-    "nodeEnd": 1967
-  },
-  {
     "startPos": 1907,
     "endPos": 1913,
     "kind": "OpenBraceToken",
     "nodePos": 1914,
     "nodeEnd": 1916
-  },
-  {
-    "startPos": 1914,
-    "endPos": 1914,
-    "kind": "AsteriskToken",
-    "nodePos": 1964,
-    "nodeEnd": 1967
   },
   {
     "startPos": 1915,
@@ -2770,13 +1958,6 @@
     "kind": "Identifier",
     "nodePos": 1920,
     "nodeEnd": 1926
-  },
-  {
-    "startPos": 1920,
-    "endPos": 1922,
-    "kind": "AsteriskToken",
-    "nodePos": 1935,
-    "nodeEnd": 1938
   },
   {
     "startPos": 1923,
@@ -2807,25 +1988,11 @@
     "nodeEnd": 1935
   },
   {
-    "startPos": 1934,
-    "endPos": 1934,
-    "kind": "AsteriskToken",
-    "nodePos": 1935,
-    "nodeEnd": 1938
-  },
-  {
     "startPos": 1935,
     "endPos": 1937,
     "kind": "Identifier",
     "nodePos": 1938,
     "nodeEnd": 1944
-  },
-  {
-    "startPos": 1938,
-    "endPos": 1940,
-    "kind": "AsteriskToken",
-    "nodePos": 1952,
-    "nodeEnd": 1955
   },
   {
     "startPos": 1941,
@@ -2849,13 +2016,6 @@
     "nodeEnd": 1952
   },
   {
-    "startPos": 1948,
-    "endPos": 1951,
-    "kind": "AsteriskToken",
-    "nodePos": 1952,
-    "nodeEnd": 1955
-  },
-  {
     "startPos": 1952,
     "endPos": 1954,
     "kind": "CloseBraceToken",
@@ -2877,13 +2037,6 @@
     "nodeEnd": 1964
   },
   {
-    "startPos": 1958,
-    "endPos": 1963,
-    "kind": "AsteriskToken",
-    "nodePos": 1964,
-    "nodeEnd": 1967
-  },
-  {
     "startPos": 1964,
     "endPos": 1967,
     "kind": "FunctionKeyword",
@@ -2898,25 +2051,11 @@
     "nodeEnd": 2105
   },
   {
-    "startPos": 2034,
-    "endPos": 2034,
-    "kind": "AtToken",
-    "nodePos": 2068,
-    "nodeEnd": 2069
-  },
-  {
     "startPos": 2035,
     "endPos": 2039,
     "kind": "OpenBraceToken",
     "nodePos": 2040,
     "nodeEnd": 2042
-  },
-  {
-    "startPos": 2040,
-    "endPos": 2040,
-    "kind": "AtToken",
-    "nodePos": 2068,
-    "nodeEnd": 2069
   },
   {
     "startPos": 2041,
@@ -2940,13 +2079,6 @@
     "nodeEnd": 2052
   },
   {
-    "startPos": 2048,
-    "endPos": 2048,
-    "kind": "AtToken",
-    "nodePos": 2068,
-    "nodeEnd": 2069
-  },
-  {
     "startPos": 2049,
     "endPos": 2051,
     "kind": "Identifier",
@@ -2954,32 +2086,11 @@
     "nodeEnd": 2056
   },
   {
-    "startPos": 2052,
-    "endPos": 2067,
-    "kind": "AtToken",
-    "nodePos": 2068,
-    "nodeEnd": 2069
-  },
-  {
-    "startPos": 2068,
-    "endPos": 2068,
-    "kind": "AsteriskToken",
-    "nodePos": 2094,
-    "nodeEnd": 2095
-  },
-  {
     "startPos": 2069,
     "endPos": 2075,
     "kind": "OpenBraceToken",
     "nodePos": 2076,
     "nodeEnd": 2078
-  },
-  {
-    "startPos": 2076,
-    "endPos": 2076,
-    "kind": "AsteriskToken",
-    "nodePos": 2094,
-    "nodeEnd": 2095
   },
   {
     "startPos": 2077,
@@ -3001,13 +2112,6 @@
     "kind": "Identifier",
     "nodePos": 2080,
     "nodeEnd": 2084
-  },
-  {
-    "startPos": 2080,
-    "endPos": 2093,
-    "kind": "AsteriskToken",
-    "nodePos": 2094,
-    "nodeEnd": 2095
   },
   {
     "startPos": 2094,
@@ -3036,13 +2140,6 @@
     "kind": "Identifier",
     "nodePos": 2113,
     "nodeEnd": 2116
-  },
-  {
-    "startPos": 2113,
-    "endPos": 2115,
-    "kind": "CloseParenToken",
-    "nodePos": 2116,
-    "nodeEnd": 2117
   },
   {
     "startPos": 2116,
@@ -3085,13 +2182,6 @@
     "kind": "SemicolonToken",
     "nodePos": 2136,
     "nodeEnd": 2137
-  },
-  {
-    "startPos": 2136,
-    "endPos": 2136,
-    "kind": "CloseBraceToken",
-    "nodePos": 2137,
-    "nodeEnd": 2139
   },
   {
     "startPos": 2137,
@@ -4410,13 +3500,6 @@
     "nodeEnd": 3570
   },
   {
-    "startPos": 3107,
-    "endPos": 3139,
-    "kind": "OpenBraceToken",
-    "nodePos": 3140,
-    "nodeEnd": 3141
-  },
-  {
     "startPos": 3140,
     "endPos": 3146,
     "kind": "Identifier",
@@ -4438,46 +3521,11 @@
     "nodeEnd": 3158
   },
   {
-    "startPos": 3154,
-    "endPos": 3158,
-    "kind": "OpenBraceToken",
-    "nodePos": 3159,
-    "nodeEnd": 3160
-  },
-  {
-    "startPos": 3159,
-    "endPos": 3169,
-    "kind": "DotToken",
-    "nodePos": 3178,
-    "nodeEnd": 3179
-  },
-  {
     "startPos": 3170,
     "endPos": 3176,
     "kind": "CloseBraceToken",
     "nodePos": 3177,
     "nodeEnd": 3178
-  },
-  {
-    "startPos": 3177,
-    "endPos": 3177,
-    "kind": "DotToken",
-    "nodePos": 3178,
-    "nodeEnd": 3179
-  },
-  {
-    "startPos": 3178,
-    "endPos": 3182,
-    "kind": "AtToken",
-    "nodePos": 3183,
-    "nodeEnd": 3184
-  },
-  {
-    "startPos": 3183,
-    "endPos": 3183,
-    "kind": "AtToken",
-    "nodePos": 3337,
-    "nodeEnd": 3338
   },
   {
     "startPos": 3184,
@@ -4487,25 +3535,11 @@
     "nodeEnd": 3191
   },
   {
-    "startPos": 3189,
-    "endPos": 3198,
-    "kind": "AtToken",
-    "nodePos": 3337,
-    "nodeEnd": 3338
-  },
-  {
     "startPos": 3199,
     "endPos": 3205,
     "kind": "AsteriskToken",
     "nodePos": 3206,
     "nodeEnd": 3209
-  },
-  {
-    "startPos": 3206,
-    "endPos": 3209,
-    "kind": "AtToken",
-    "nodePos": 3337,
-    "nodeEnd": 3338
   },
   {
     "startPos": 3210,
@@ -4641,13 +3675,6 @@
     "nodeEnd": 3264
   },
   {
-    "startPos": 3258,
-    "endPos": 3263,
-    "kind": "GreaterThanToken",
-    "nodePos": 3264,
-    "nodeEnd": 3265
-  },
-  {
     "startPos": 3264,
     "endPos": 3264,
     "kind": "CloseBraceToken",
@@ -4697,25 +3724,11 @@
     "nodeEnd": 3286
   },
   {
-    "startPos": 3285,
-    "endPos": 3285,
-    "kind": "AtToken",
-    "nodePos": 3337,
-    "nodeEnd": 3338
-  },
-  {
     "startPos": 3286,
     "endPos": 3290,
     "kind": "OpenBraceToken",
     "nodePos": 3291,
     "nodeEnd": 3293
-  },
-  {
-    "startPos": 3291,
-    "endPos": 3291,
-    "kind": "AtToken",
-    "nodePos": 3337,
-    "nodeEnd": 3338
   },
   {
     "startPos": 3292,
@@ -4753,13 +3766,6 @@
     "nodeEnd": 3307
   },
   {
-    "startPos": 3300,
-    "endPos": 3306,
-    "kind": "CloseParenToken",
-    "nodePos": 3307,
-    "nodeEnd": 3308
-  },
-  {
     "startPos": 3307,
     "endPos": 3307,
     "kind": "EqualsGreaterThanToken",
@@ -4788,13 +3794,6 @@
     "nodeEnd": 3325
   },
   {
-    "startPos": 3317,
-    "endPos": 3317,
-    "kind": "AtToken",
-    "nodePos": 3337,
-    "nodeEnd": 3338
-  },
-  {
     "startPos": 3318,
     "endPos": 3324,
     "kind": "DotToken",
@@ -4814,13 +3813,6 @@
     "kind": "AsteriskToken",
     "nodePos": 3333,
     "nodeEnd": 3336
-  },
-  {
-    "startPos": 3333,
-    "endPos": 3336,
-    "kind": "AtToken",
-    "nodePos": 3337,
-    "nodeEnd": 3338
   },
   {
     "startPos": 3337,
@@ -4886,25 +3878,11 @@
     "nodeEnd": 3364
   },
   {
-    "startPos": 3363,
-    "endPos": 3363,
-    "kind": "AtToken",
-    "nodePos": 3391,
-    "nodeEnd": 3392
-  },
-  {
     "startPos": 3364,
     "endPos": 3370,
     "kind": "OpenBraceToken",
     "nodePos": 3371,
     "nodeEnd": 3373
-  },
-  {
-    "startPos": 3371,
-    "endPos": 3371,
-    "kind": "AtToken",
-    "nodePos": 3391,
-    "nodeEnd": 3392
   },
   {
     "startPos": 3372,
@@ -4928,13 +3906,6 @@
     "nodeEnd": 3385
   },
   {
-    "startPos": 3381,
-    "endPos": 3384,
-    "kind": "GreaterThanToken",
-    "nodePos": 3385,
-    "nodeEnd": 3386
-  },
-  {
     "startPos": 3385,
     "endPos": 3385,
     "kind": "CloseBraceToken",
@@ -4947,13 +3918,6 @@
     "kind": "AsteriskToken",
     "nodePos": 3387,
     "nodeEnd": 3390
-  },
-  {
-    "startPos": 3387,
-    "endPos": 3390,
-    "kind": "AtToken",
-    "nodePos": 3391,
-    "nodeEnd": 3392
   },
   {
     "startPos": 3391,
@@ -4984,25 +3948,11 @@
     "nodeEnd": 3408
   },
   {
-    "startPos": 3407,
-    "endPos": 3413,
-    "kind": "Identifier",
-    "nodePos": 3425,
-    "nodeEnd": 3433
-  },
-  {
     "startPos": 3414,
     "endPos": 3423,
     "kind": "CloseBraceToken",
     "nodePos": 3424,
     "nodeEnd": 3425
-  },
-  {
-    "startPos": 3424,
-    "endPos": 3424,
-    "kind": "Identifier",
-    "nodePos": 3425,
-    "nodeEnd": 3433
   },
   {
     "startPos": 3425,
@@ -5012,32 +3962,11 @@
     "nodeEnd": 3439
   },
   {
-    "startPos": 3438,
-    "endPos": 3438,
-    "kind": "AtToken",
-    "nodePos": 3488,
-    "nodeEnd": 3489
-  },
-  {
     "startPos": 3439,
     "endPos": 3441,
     "kind": "OpenBraceToken",
     "nodePos": 3442,
     "nodeEnd": 3444
-  },
-  {
-    "startPos": 3442,
-    "endPos": 3442,
-    "kind": "AtToken",
-    "nodePos": 3488,
-    "nodeEnd": 3489
-  },
-  {
-    "startPos": 3443,
-    "endPos": 3449,
-    "kind": "AsteriskToken",
-    "nodePos": 3484,
-    "nodeEnd": 3487
   },
   {
     "startPos": 3450,
@@ -5047,27 +3976,6 @@
     "nodeEnd": 3456
   },
   {
-    "startPos": 3455,
-    "endPos": 3483,
-    "kind": "AsteriskToken",
-    "nodePos": 3484,
-    "nodeEnd": 3487
-  },
-  {
-    "startPos": 3484,
-    "endPos": 3487,
-    "kind": "AtToken",
-    "nodePos": 3488,
-    "nodeEnd": 3489
-  },
-  {
-    "startPos": 3488,
-    "endPos": 3488,
-    "kind": "AsteriskToken",
-    "nodePos": 3561,
-    "nodeEnd": 3562
-  },
-  {
     "startPos": 3489,
     "endPos": 3495,
     "kind": "AsteriskToken",
@@ -5075,32 +3983,11 @@
     "nodeEnd": 3499
   },
   {
-    "startPos": 3496,
-    "endPos": 3560,
-    "kind": "AsteriskToken",
-    "nodePos": 3561,
-    "nodeEnd": 3562
-  },
-  {
     "startPos": 3561,
     "endPos": 3562,
     "kind": "ExportKeyword",
     "nodePos": 3563,
     "nodeEnd": 3570
-  },
-  {
-    "startPos": 3563,
-    "endPos": 3569,
-    "kind": "AsyncKeyword",
-    "nodePos": 3570,
-    "nodeEnd": 3576
-  },
-  {
-    "startPos": 3570,
-    "endPos": 3575,
-    "kind": "FunctionKeyword",
-    "nodePos": 3576,
-    "nodeEnd": 3585
   },
   {
     "startPos": 3576,
@@ -5124,25 +4011,11 @@
     "nodeEnd": 3603
   },
   {
-    "startPos": 3596,
-    "endPos": 3602,
-    "kind": "CommaToken",
-    "nodePos": 3603,
-    "nodeEnd": 3604
-  },
-  {
     "startPos": 3603,
     "endPos": 3603,
     "kind": "Identifier",
     "nodePos": 3604,
     "nodeEnd": 3610
-  },
-  {
-    "startPos": 3604,
-    "endPos": 3609,
-    "kind": "CloseParenToken",
-    "nodePos": 3610,
-    "nodeEnd": 3611
   },
   {
     "startPos": 3610,
@@ -5495,6 +4368,13 @@
     "nodeEnd": 3843
   },
   {
+    "startPos": 3843,
+    "endPos": 3844,
+    "kind": "ExportKeyword",
+    "nodePos": 3845,
+    "nodeEnd": 3921
+  },
+  {
     "startPos": 3845,
     "endPos": 3850,
     "kind": "ExportKeyword",
@@ -5824,13 +4704,6 @@
     "nodeEnd": 4037
   },
   {
-    "startPos": 4036,
-    "endPos": 4036,
-    "kind": "ConstKeyword",
-    "nodePos": 4037,
-    "nodeEnd": 4044
-  },
-  {
     "startPos": 4037,
     "endPos": 4043,
     "kind": "Identifier",
@@ -5927,6 +4800,13 @@
     "kind": "SemicolonToken",
     "nodePos": 4097,
     "nodeEnd": 4098
+  },
+  {
+    "startPos": 4097,
+    "endPos": 4097,
+    "kind": "ConstKeyword",
+    "nodePos": 4098,
+    "nodeEnd": 4104
   },
   {
     "startPos": 4098,
@@ -6081,13 +4961,6 @@
     "kind": "SemicolonToken",
     "nodePos": 4177,
     "nodeEnd": 4178
-  },
-  {
-    "startPos": 4177,
-    "endPos": 4177,
-    "kind": "ClassKeyword",
-    "nodePos": 4178,
-    "nodeEnd": 4231
   },
   {
     "startPos": 4178,
