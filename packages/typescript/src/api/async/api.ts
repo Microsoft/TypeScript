@@ -1,68 +1,101 @@
-import { CheckFlags } from "#enums/checkFlags";
-import { CompletionItemKind } from "#enums/completionItemKind";
-import { DiagnosticCategory } from "#enums/diagnosticCategory";
-import { ElementFlags } from "#enums/elementFlags";
-import { EmitOnly } from "#enums/emitOnly";
-import { IndexKind } from "#enums/indexKind";
-import { JsxEmit } from "#enums/jsxEmit";
-import { ModuleKind } from "#enums/moduleKind";
-import { ModuleResolutionKind } from "#enums/moduleResolutionKind";
-import { NewLineKind } from "#enums/newLineKind";
-import { NodeBuilderFlags } from "#enums/nodeBuilderFlags";
-import { ObjectFlags } from "#enums/objectFlags";
-import { ScriptKind } from "#enums/scriptKind";
-import { SignatureFlags } from "#enums/signatureFlags";
-import { SignatureKind } from "#enums/signatureKind";
-import { SymbolFlags } from "#enums/symbolFlags";
-import { TypeFlags } from "#enums/typeFlags";
-import { TypeFormatFlags } from "#enums/typeFormatFlags";
-import { TypePredicateKind } from "#enums/typePredicateKind";
+import { CheckFlags } from "../../../enums/checkFlags.js";
+import { CompletionItemKind } from "../../../enums/completionItemKind.js";
+import { DiagnosticCategory } from "../../../enums/diagnosticCategory.js";
+import { ElementFlags } from "../../../enums/elementFlags.js";
+import { EmitFlags } from "../../../enums/emitFlags.js";
+import { EmitOnly } from "../../../enums/emitOnly.js";
+import { IndexKind } from "../../../enums/indexKind.js";
+import { JsxEmit } from "../../../enums/jsxEmit.js";
+import { ModuleKind } from "../../../enums/moduleKind.js";
+import { ModuleResolutionKind } from "../../../enums/moduleResolutionKind.js";
+import { NewLineKind } from "../../../enums/newLineKind.js";
+import { NodeBuilderFlags } from "../../../enums/nodeBuilderFlags.js";
+import { ObjectFlags } from "../../../enums/objectFlags.js";
+import { ScriptKind } from "../../../enums/scriptKind.js";
+import { SignatureFlags } from "../../../enums/signatureFlags.js";
+import { SignatureKind } from "../../../enums/signatureKind.js";
+import { SymbolFlags } from "../../../enums/symbolFlags.js";
+import { SymbolFormatFlags } from "../../../enums/symbolFormatFlags.js";
+import { SymbolOwnerKind } from "../../../enums/symbolOwnerKind.js";
+import { TypeFlags } from "../../../enums/typeFlags.js";
+import { TypeFormatFlags } from "../../../enums/typeFormatFlags.js";
+import { TypePredicateKind } from "../../../enums/typePredicateKind.js";
 import {
     type __String,
+    type ArrayLiteralExpression,
     type CallLikeExpression,
+    type ConditionalTypeNode,
     type Declaration,
+    type EntityName,
     type Expression,
     type FileReference,
     type Identifier,
+    type ImportTypeNode,
     type IndexSignatureDeclaration,
     ModifierFlags,
     type NamedTupleMember,
     type Node,
+    type ObjectLiteralExpression,
     type ParameterDeclaration,
-    type Path,
+    type PathKey,
+    type PropertyAccessExpression,
+    type QualifiedName,
+    type RootedDirectoryPath,
+    type RootedFilePath,
     type SourceFile,
     type StringLiteralLikeNode,
+    symbolName,
     type SyntaxKind,
     type TypeNode,
-    unescapeLeadingUnderscores,
+    type TypeParameterDeclaration,
 } from "../../ast/index.ts";
 import { assertNever } from "../../internal/utils.ts";
 import {
     encodeNode,
+    sourceFileResponseToUint8Array,
     uint8ArrayToBase64,
 } from "../node/encoder.ts";
 import {
     decodeNode,
     getNodeId,
-    parseNodeHandle,
-    readParseOptionsKey,
-    readSourceFileHash,
+    getNodeRequestHandle,
+    parseNodeHandleFromCompiler,
+    readSourceFileLease,
+    RemoteNode,
     RemoteSourceFile,
+    sourceFileDescriptor,
 } from "../node/node.ts";
 import { Wtf8Decoder } from "../node/wtf8.ts";
 import type {
-    APIOptions,
+    APIOptions, // @sync:     SyncAPIOptions as APIOptions,
     LSPConnectionOptions,
 } from "../options.ts";
 import {
-    createGetCanonicalFileName,
-    toPath,
+    canonicalize,
+    CaseSensitivity,
+    pathKey,
+    toRootedDirectoryPath,
+    toRootedPath,
 } from "../path.ts";
+import { prepareCompilerOptions } from "../prepareCompilerOptions.generated.ts";
+import {
+    createEmitContext,
+    type EmitContext,
+    encodePrintNode,
+    type PrintNodeOptions,
+} from "../printer.ts";
 import type {
+    BuildResponse,
+    CleanBuildResponse,
+    CompactSymbolReference,
     CompilerOptions,
+    CompletionPreferences,
+    ConditionalTypeRootResponse,
     ConfiguredProjectId,
-    CreateProgramOptions,
-    CreateSnapshotParams,
+    CreateBuildOrchestratorResponse,
+    CreateProgramOptions as ProtocolCreateProgramOptions,
+    CreateSnapshotParams as ProtocolCreateSnapshotParams,
+    CreateSnapshotProgramParams as ProtocolCreateSnapshotProgramParams,
     CreateSnapshotResponse,
     CreateSourceFileOptions,
     Diagnostic,
@@ -70,22 +103,35 @@ import type {
     DocumentPosition,
     EmitOutputResponse as ProtocolEmitOutputResponse,
     FileNotifications,
+    FormatCodeSettings,
     ImportAdderAction,
     InferredProjectId,
     IntrinsicTypeMethod,
-    LanguageServerSnapshotChanges,
+    LanguageServerSnapshotChanges as ProtocolLanguageServerSnapshotChanges,
+    ModuleResolutionEntry,
+    ModuleResolutionSpec,
     PackageId,
     ParsedCommandLine,
+    ProgramStatisticsResponse,
     ProjectId,
     ProjectReference,
     ProjectResponse,
+    ProtocolSymbolResponse,
+    RawCompilerOptions,
     ReadConfigFileResponse,
+    ReconfigureSnapshotProgramParams as ProtocolReconfigureSnapshotProgramParams,
+    RelationCacheSizes,
+    ResolutionMode,
     ResolvedModule,
     ResolvedTypeReferenceDirective,
+    ResolveModuleNameResult,
+    ResolveTypeReferenceDirectiveResult,
     SignaturePropertyMethod,
     SignatureResponse,
     SourceFileMetadata,
+    StaticModuleResolution,
     SymbolPropertyMethod,
+    SymbolReference,
     SymbolResponse,
     SymbolsPropertyMethod,
     SyntheticProjectId,
@@ -94,21 +140,26 @@ import type {
     TypePropertyMethod,
     TypeResponse,
     TypesPropertyMethod,
+    UserPreferences,
 } from "../proto.ts";
 import {
     resolveFileName,
-    toCreateSnapshotRequest,
+    validateSymbolResponse,
 } from "../proto.ts";
-import { SourceFileCache } from "../sourceFileCache.ts";
+import {
+    type CachedSourceFile,
+    SourceFileCache,
+} from "../sourceFileCache.ts";
 import type {
     RequestTiming,
     TimingAccumulators,
     TimingInfo,
 } from "../timing.ts";
 import {
-    Client,
+    type Client, // @sync:     Client,
     type ClientSocketOptions,
     type ClientSpawnOptions,
+    createClient, // @sync-skip
 } from "./client.ts";
 import type {
     AssertsIdentifierTypePredicate,
@@ -119,6 +170,7 @@ import type {
     CompletionInfo,
     CompletionOptions,
     ConditionalType,
+    ConditionalTypeRoot,
     EmitOutput,
     EmitOutputFile,
     EmitResult,
@@ -136,6 +188,7 @@ import type {
     IntrinsicType,
     JSDocTagInfo,
     LiteralType,
+    MappedType,
     NumberLiteralType,
     ObjectType,
     StringLiteralType,
@@ -147,17 +200,25 @@ import type {
     TupleType,
     TupleTypeReference,
     Type,
+    TypeAlias,
     TypeParameter,
     TypePredicate,
     TypePredicateBase,
     TypeReference,
     UnionOrIntersectionType,
     UnionType,
+    UniqueESSymbolType,
 } from "./types.ts";
 
-export { formatDiagnostics, formatDiagnosticsWithColorAndContext } from "../diagnosticFormatter.ts";
+export type { RootedDirectoryPath, RootedFilePath, RootedPath } from "../../ast/index.ts";
+export { ModuleDetectionKind, NewLineKind, type PluginImport, ScriptTarget } from "../compilerOptions.generated.ts";
+export { flattenDiagnosticMessage, formatDiagnostics, formatDiagnosticsWithColorAndContext } from "../diagnosticFormatter.ts";
+export { sortAndDeduplicateDiagnostics } from "../diagnosticUtils.ts";
+export type { AsyncClientTransportOptions, TransportOptionsBase } from "../options.ts"; // @sync: export type { ClientTransportOptions, TransportOptionsBase } from "../options.ts";
 export { documentURIToFileName, fileNameToDocumentURI } from "../path.ts";
-export { CheckFlags, CompletionItemKind, DiagnosticCategory, ElementFlags, EmitOnly, IndexKind, JsxEmit, ModifierFlags, ModuleKind, ModuleResolutionKind, NodeBuilderFlags, ObjectFlags, ScriptKind, SignatureFlags, SignatureKind, SymbolFlags, TypeFlags, TypeFormatFlags, TypePredicateKind };
+export type { EmitContext, PrintNodeOptions, SynthesizedComment } from "../printer.ts";
+export type { CompletionEntryLabelDetails, ImportSymbolAction } from "./types.ts";
+export { CheckFlags, CompletionItemKind, DiagnosticCategory, ElementFlags, EmitFlags, EmitOnly, IndexKind, JsxEmit, ModifierFlags, ModuleKind, ModuleResolutionKind, NodeBuilderFlags, ObjectFlags, ScriptKind, SignatureFlags, SignatureKind, SymbolFlags, SymbolFormatFlags, SymbolOwnerKind, TypeFlags, TypeFormatFlags, TypePredicateKind };
 export type {
     APIImportAdderAction as ImportAdderAction,
     APIOptions,
@@ -171,10 +232,10 @@ export type {
     CompletionEntry,
     CompletionInfo,
     CompletionOptions,
+    CompletionPreferences,
     ConditionalType,
+    ConditionalTypeRoot,
     ConfiguredProjectId,
-    CreateProgramOptions,
-    CreateSnapshotParams,
     CreateSourceFileOptions,
     Diagnostic,
     DocumentIdentifier,
@@ -183,6 +244,7 @@ export type {
     EmitOutputFile,
     EmitResult,
     FileNotifications,
+    FormatCodeSettings,
     FormatDiagnosticsHost,
     FreshableType,
     GenericType,
@@ -196,20 +258,29 @@ export type {
     IntersectionType,
     IntrinsicType,
     JSDocTagInfo,
-    LanguageServerSnapshotChanges,
     LiteralType,
     LSPConnectionOptions,
+    MappedType,
+    ModuleResolutionEntry,
+    ModuleResolutionSpec,
     NumberLiteralType,
     ObjectType,
     PackageId,
     ParsedCommandLine,
+    ProgramStatisticsResponse,
     ProjectId,
     ProjectReference,
+    RawCompilerOptions,
     ReadConfigFileResponse,
+    RelationCacheSizes,
     RequestTiming,
+    ResolutionMode,
     ResolvedModule,
     ResolvedTypeReferenceDirective,
+    ResolveModuleNameResult,
+    ResolveTypeReferenceDirectiveResult,
     SourceFileMetadata,
+    StaticModuleResolution,
     StringLiteralType,
     StringMappingType,
     StructuredType,
@@ -224,16 +295,76 @@ export type {
     TupleTypeReference,
     Type,
     TypeAcquisition,
+    TypeAlias,
     TypeParameter,
     TypePredicate,
     TypePredicateBase,
     TypeReference,
     UnionOrIntersectionType,
     UnionType,
+    UniqueESSymbolType,
+    UserPreferences,
 };
 
+export interface ModuleResolverOptions {
+    moduleResolutions?: ModuleResolutionSpec | undefined;
+    resolveModuleName?: ResolveModuleNameCallback | undefined;
+}
+
+export interface ResolveModuleNameCallbackOptions {
+    snapshot: Snapshot | InProgressSnapshot | undefined;
+}
+
+declare const inProgressSnapshotBrand: unique symbol;
+export type InProgressSnapshot = number & { readonly [inProgressSnapshotBrand]: never; };
+
+export type ResolveModuleNameCallback = (moduleName: string, containingDirectory: string, resolutionMode: ResolutionMode | undefined, options: ResolveModuleNameCallbackOptions) => StaticModuleResolution | undefined | Promise<StaticModuleResolution | undefined>; // @sync: export type ResolveModuleNameCallback = (moduleName: string, containingDirectory: string, resolutionMode: ResolutionMode | undefined, options: ResolveModuleNameCallbackOptions) => StaticModuleResolution | undefined;
+
+export type CreateProgramOptions = Omit<ProtocolCreateProgramOptions, "moduleResolver" | "projectReferences"> & {
+    moduleResolver?: ModuleResolver | undefined;
+    projectReferences?: readonly (Omit<ProjectReference, "path"> & { path: string; })[] | undefined;
+};
+export type CreateSnapshotProgramParams = Omit<ProtocolCreateSnapshotProgramParams, "options"> & { options?: CreateProgramOptions | undefined; };
+export type ReconfigureSnapshotProgramParams = Omit<ProtocolReconfigureSnapshotProgramParams, "options"> & { options?: CreateProgramOptions | undefined; };
+export type CreateSnapshotParams = Omit<ProtocolCreateSnapshotParams, "createPrograms" | "reconfigurePrograms"> & {
+    createPrograms?: readonly CreateSnapshotProgramParams[] | undefined;
+    reconfigurePrograms?: readonly ReconfigureSnapshotProgramParams[] | undefined;
+};
+export type LanguageServerSnapshotChanges = Omit<ProtocolLanguageServerSnapshotChanges, "createPrograms" | "reconfigurePrograms"> & {
+    createPrograms?: readonly CreateSnapshotProgramParams[] | undefined;
+    reconfigurePrograms?: readonly ReconfigureSnapshotProgramParams[] | undefined;
+};
+
+let nextModuleResolutionCallbackId = 0;
+function registerModuleResolutionCallback(client: Client, callback: ResolveModuleNameCallback, getSnapshot: (id: number) => Snapshot | undefined): { name: string; dispose: () => void; } {
+    const name = `resolveModuleName/${++nextModuleResolutionCallbackId}`;
+    const dispose = client.registerCallback(name, params => {
+        const { moduleName, containingDirectory, resolutionMode, snapshot: snapshotId, inProgressSnapshot } = params as {
+            moduleName: string;
+            containingDirectory: string;
+            resolutionMode?: ResolutionMode;
+            snapshot?: number;
+            inProgressSnapshot?: number;
+        };
+        let snapshot: Snapshot | InProgressSnapshot | undefined = snapshotId === undefined ? undefined : getSnapshot(snapshotId);
+        if (snapshotId !== undefined && snapshot === undefined) {
+            throw new Error(`Snapshot ${snapshotId} is inactive`);
+        }
+        if (inProgressSnapshot !== undefined) {
+            snapshot = -inProgressSnapshot as InProgressSnapshot;
+        }
+        return callback(
+            moduleName,
+            containingDirectory,
+            resolutionMode,
+            { snapshot },
+        );
+    });
+    return { name, dispose };
+}
+
 export interface TranspileOptions {
-    compilerOptions?: CompilerOptions | undefined;
+    compilerOptions?: RawCompilerOptions | undefined;
     fileName?: string | undefined;
     reportDiagnostics?: boolean | undefined;
 }
@@ -245,29 +376,87 @@ export interface TranspileOutput {
 }
 
 // @sync-only-start
-// export { all, defer, type APIRequestGenerator, type AnyAPIRequestGenerator, type AllAPIRequestGenerator, type DeferredAPIRequestGenerator, type ExecutedGeneratorsResults } from "./generatorSupport.ts";
+// export { all, defer, type APIRequestGenerator, type APIRequestGeneratorYield, type AnyAPIRequestGenerator, type AllAPIRequest, type AllAPIRequestGenerator, type DeferredAPIRequest, type DeferredAPIRequestGenerator, type ExecutedGeneratorsResults, type GeneratorReturn } from "./generatorSupport.ts";
 // import {executeRequestGenerators, type ExecutedGeneratorsResults, type AnyAPIRequestGenerator} from "./generatorSupport.ts";
-// import { sourceFileResponseToUint8Array } from "../node/encoder.ts";
 // @sync-only-end
 
 export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHost {
-    private client: Client;
-    private sourceFileCache: SourceFileCache;
-    private toPath: ((fileName: string) => Path) | undefined;
-    private currentDirectory: string | undefined;
+    /** @internal */
+    readonly client: Client;
+    /** @internal */
+    readonly sourceFileCache: SourceFileCache<Symbol>;
+    private toPath: ((fileName: string, basePath?: string) => PathKey) | undefined;
     private readonly decoder = new Wtf8Decoder();
-    private getCanonicalFileNameWorker: ((fileName: string) => string) | undefined;
+    private currentDirectory: RootedDirectoryPath | undefined;
+    private caseSensitivity: CaseSensitivity | undefined;
     private initialized: boolean = false;
     private initializing: Promise<void> | undefined;
-    private activeSnapshots: Set<Snapshot> = new Set();
+    private activeSnapshots: Map<number, Snapshot> = new Map();
+    private activeBuildOrchestrators: Set<BuildOrchestrator> = new Set();
+    private activeSourceFileLeases: Map<number, RetainedSourceFile> = new Map();
     readonly printer: Printer;
-    readonly internal: InternalAPI;
+    readonly debug: DebugHandlers;
 
     constructor(options: APIOptions | LSPConnectionOptions = {}) {
-        this.client = new Client(options);
-        this.sourceFileCache = new SourceFileCache();
-        this.printer = new Printer(this.client);
-        this.internal = new InternalAPI(this.client, () => this.ensureInitialized()); // @sync: this.internal = new InternalAPI(this.client, this.ensureInitialized);
+        this.client = createClient(options); // @sync: this.client = new Client(options);
+        this.sourceFileCache = new SourceFileCache<Symbol>();
+        this.printer = Printer.create(this.client);
+        this.debug = DebugHandlers.create(this.client, () => this.ensureInitialized()); // @sync: this.debug = DebugHandlers.create(this.client, this.ensureInitialized);
+    }
+
+    /**
+     * Looks up a remote node's binder symbol. Throws for synthesized or configuration ASTs.
+     */
+    getSymbol(node: Declaration): Promise<Symbol>;
+    getSymbol(node: Node): Promise<Symbol | undefined>;
+    async getSymbol(node: Node): Promise<Symbol | undefined> {
+        const file = getRemoteSourceFile(node);
+        if (!file) throw new Error(`Source file not found for declaration`);
+        const record = file.symbolCache as CachedSourceFile<Symbol> | undefined;
+        if (!record) throw new Error(`Cached source file not found for declaration`);
+        const index = parseNodeHandleFromCompiler(getNodeId(node)).index;
+        if (record.symbolsByDeclarationNodeIndex.has(index)) return record.symbolsByDeclarationNodeIndex.get(index);
+        // @sync-only-start
+        // return this.fetchDeclarationSymbol(record, index);
+        // @sync-only-end
+        // @sync-skip-block-start
+        let request = record.declarationSymbolRequests.get(index);
+        if (!request) {
+            request = this.fetchDeclarationSymbol(record, index);
+            record.declarationSymbolRequests.set(index, request);
+        }
+        try {
+            return await request;
+        }
+        finally {
+            record.declarationSymbolRequests.delete(index);
+        }
+        // @sync-skip-block-end
+    }
+
+    private async fetchDeclarationSymbol(record: CachedSourceFile<Symbol>, index: number): Promise<Symbol | undefined> {
+        const data = await this.client.apiRequest("getSymbolOfDeclaration", {
+            file: record.descriptor,
+            index,
+        });
+        if (!data) {
+            record.symbolsByDeclarationNodeIndex.set(index, undefined);
+            return undefined;
+        }
+        validateSymbolResponse(data);
+        const reference = data.reference;
+        if (reference.kind !== SymbolOwnerKind.File) {
+            throw new Error(`Symbol ${reference.id} is not file-owned`);
+        }
+        const fileOwner: SourceFileOwner = { record, api: this };
+        const symbol = this.sourceFileCache.getOrCreateSymbol(
+            record,
+            reference.file,
+            reference.id,
+            () => Symbol.create(data, { kind: SymbolOwnerKind.File, owner: fileOwner }),
+        );
+        record.symbolsByDeclarationNodeIndex.set(index, symbol);
+        return symbol;
     }
 
     /**
@@ -298,12 +487,11 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
 
     private async initializeWorker(): Promise<void> {
         try {
-            const response = await this.client.apiRequest("initialize", null);
-            const getCanonicalFileName = createGetCanonicalFileName(response.useCaseSensitiveFileNames);
-            const currentDirectory = response.currentDirectory;
-            this.getCanonicalFileNameWorker = getCanonicalFileName;
-            this.currentDirectory = currentDirectory;
-            this.toPath = (fileName: string) => toPath(fileName, currentDirectory, getCanonicalFileName) as Path;
+            // eslint-disable-next-line no-restricted-syntax -- The initialize request requires null parameters.
+            const response = await this.client.apiRequest("initialize", /*params*/ null);
+            this.currentDirectory = response.currentDirectory;
+            this.caseSensitivity = response.caseSensitivity;
+            this.toPath = (fileName: string, basePath = response.currentDirectory) => pathKey(toRootedPath(fileName, toRootedDirectoryPath(basePath, response.currentDirectory)), response.caseSensitivity);
             this.initialized = true;
         }
         catch (error) {
@@ -312,7 +500,7 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
         }
     }
 
-    getCurrentDirectory(): string {
+    getCurrentDirectory(): RootedDirectoryPath {
         if (this.currentDirectory === undefined) {
             throw new Error("API has not been initialized");
         }
@@ -320,14 +508,60 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
     }
 
     getCanonicalFileName(fileName: string): string {
-        if (this.getCanonicalFileNameWorker === undefined) {
+        return canonicalize(fileName, this.getCaseSensitivity());
+    }
+
+    private getCaseSensitivity(): CaseSensitivity {
+        if (this.caseSensitivity === undefined) {
             throw new Error("API has not been initialized");
         }
-        return this.getCanonicalFileNameWorker(fileName);
+        return this.caseSensitivity;
     }
 
     getNewLine(): string {
         return "\n";
+    }
+
+    /** @internal */
+    async createBuildOrchestrator(rootNames: readonly string[], buildOrchestratorOptions: BuildOrchestratorOptions): Promise<BuildOrchestrator> {
+        await this.ensureInitialized();
+        const orchestratorResponse = await this.client.apiRequest("createBuildOrchestrator", {
+            ...buildOrchestratorOptions,
+            ...buildOrchestratorOptions.overrideCompilerOptions,
+            cwd: buildOrchestratorOptions.cwd === undefined
+                ? undefined
+                : toRootedDirectoryPath(buildOrchestratorOptions.cwd, this.getCurrentDirectory()),
+            rootNames,
+        });
+
+        const orchestrator = BuildOrchestrator.create(this.client, orchestratorResponse, () => {
+            this.activeBuildOrchestrators.delete(orchestrator);
+        });
+        this.activeBuildOrchestrators.add(orchestrator);
+        return orchestrator;
+    }
+
+    /** Gets the compiler's default formatting settings, independent of snapshot preferences. */
+    async getDefaultFormatCodeSettings(): Promise<FormatCodeSettings> {
+        await this.ensureInitialized();
+        // eslint-disable-next-line no-restricted-syntax -- The getDefaultFormatCodeSettings request requires null parameters.
+        return this.client.apiRequest("getDefaultFormatCodeSettings", /*params*/ null);
+    }
+
+    /** Returns configured type roots or ancestor node_modules/@types candidates, without checking directory existence. */
+    async getEffectiveTypeRoots(compilerOptions: RawCompilerOptions): Promise<readonly RootedDirectoryPath[]> {
+        await this.ensureInitialized();
+        return this.client.apiRequest("getEffectiveTypeRoots", {
+            compilerOptions: prepareCompilerOptions(compilerOptions, this.getCurrentDirectory()),
+        });
+    }
+
+    /** Returns the native build-info output path, or undefined when the options do not produce one. */
+    async getTsBuildInfoEmitOutputFilePath(compilerOptions: RawCompilerOptions): Promise<RootedFilePath | undefined> {
+        await this.ensureInitialized();
+        return (await this.client.apiRequest("getTsBuildInfoEmitOutputFilePath", {
+            compilerOptions: prepareCompilerOptions(compilerOptions, this.getCurrentDirectory()),
+        })) ?? undefined;
     }
 
     async parseConfigFile(file: DocumentIdentifier): Promise<ParsedCommandLine> {
@@ -345,6 +579,11 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
         return this.client.apiRequest("readConfigFile", { file });
     }
 
+    async parseConfigFileTextToJson(fileName: string, jsonText: string): Promise<ReadConfigFileResponse> {
+        await this.ensureInitialized();
+        return this.client.apiRequest("parseConfigFileTextToJson", { fileName, jsonText });
+    }
+
     async parseJsonConfigFileContent(
         json: any,
         options:
@@ -355,22 +594,77 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
         return this.client.apiRequest("parseJsonConfigFileContent", { json, ...options });
     }
 
-    async createSourceFile(fileName: string, sourceText: string, options: CreateSourceFileOptions = {}): Promise<SourceFile> {
+    /**
+     * Create and retain a source file independently of a program.
+     * Dispose the returned lease when the source file no longer needs to remain available remotely.
+     */
+    async createSourceFile(fileName: string, sourceText: string, options: CreateSourceFileOptions = {}): Promise<RetainedSourceFile> {
         await this.ensureInitialized();
         const data = await this.client.apiRequestBinary("createSourceFile", { fileName, sourceText, options });
         if (!data) {
             throw new Error("createSourceFile returned no source file");
         }
-        return new RemoteSourceFile(data, this.decoder, this.client.getTimingCollector()) as unknown as SourceFile;
+        return this.retainSourceFileResponse(data);
     }
 
-    async createSourceFileFromFile(file: DocumentIdentifier, options: CreateSourceFileOptions = {}): Promise<SourceFile> {
+    /**
+     * Read, create, and retain a source file independently of a program.
+     * Dispose the returned lease when the source file no longer needs to remain available remotely.
+     */
+    async createSourceFileFromFile(file: DocumentIdentifier, options: CreateSourceFileOptions = {}): Promise<RetainedSourceFile> {
         await this.ensureInitialized();
         const data = await this.client.apiRequestBinary("createSourceFileFromFile", { fileName: resolveFileName(file), options });
         if (!data) {
             throw new Error("createSourceFileFromFile returned no source file");
         }
-        return new RemoteSourceFile(data, this.decoder, this.client.getTimingCollector()) as unknown as SourceFile;
+        return this.retainSourceFileResponse(data);
+    }
+
+    /**
+     * Retain an ordinary remote source file independently of the snapshot or lease that produced it.
+     */
+    async retainSourceFile(sourceFile: SourceFile): Promise<RetainedSourceFile> {
+        await this.ensureInitialized();
+        if (!(sourceFile instanceof RemoteSourceFile)) {
+            throw new TypeError("Only remote source files can be retained");
+        }
+        const cached = this.sourceFileCache.get(sourceFile);
+        if (cached && cached !== sourceFile) {
+            throw new Error("Source file is no longer the canonical cached instance");
+        }
+        const result = await this.client.apiRequest("retainSourceFile", { file: sourceFileDescriptor(sourceFile) });
+        return this.addSourceFileLease(sourceFile, result.lease);
+    }
+
+    private retainSourceFileResponse(data: Uint8Array): RetainedSourceFile {
+        const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+        const lease = readSourceFileLease(view);
+        try {
+            const decoded = new RemoteSourceFile(data, this.decoder, this.client.getTimingCollector(), this);
+            return this.addSourceFileLease(decoded, lease);
+        }
+        catch (error) {
+            // @sync-skip-block-start
+            void this.client.apiRequest("releaseSourceFile", { lease }).catch(() => {});
+            // @sync-skip-block-end
+            // @sync-only-start
+            // try {
+            //     this.client.apiRequest("releaseSourceFile", { lease });
+            // }
+            // catch {}
+            // @sync-only-end
+            throw error;
+        }
+    }
+
+    private addSourceFileLease(sourceFile: RemoteSourceFile, lease: number): RetainedSourceFile {
+        const cached = this.sourceFileCache.setForLease(sourceFile, lease);
+        const retained = RetainedSourceFile.create(cached as unknown as SourceFile, lease, () => {
+            this.activeSourceFileLeases.delete(lease);
+            this.sourceFileCache.releaseLease(lease);
+        });
+        this.activeSourceFileLeases.set(lease, retained);
+        return retained;
     }
 
     async transpileModule(input: string, options: TranspileOptions = {}): Promise<TranspileOutput> {
@@ -401,53 +695,88 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
     async createSnapshot(params?: CreateSnapshotParams): Promise<Snapshot> {
         await this.ensureInitialized();
 
-        const requestParams = toCreateSnapshotRequest(params);
+        const requestParams = this.prepareCreateSnapshotParams(params);
         const data = await this.client.apiRequest("createSnapshot", requestParams);
 
-        const snapshot = new Snapshot(
+        const snapshot = Snapshot.create(
             data,
-            this.client,
-            this.sourceFileCache,
             this.toPath!,
             this,
             () => {
-                this.activeSnapshots.delete(snapshot);
+                this.activeSnapshots.delete(snapshot.id);
                 this.sourceFileCache.releaseSnapshot(snapshot.id);
             },
             this.createSnapshotUpdater(() => snapshot),
-            undefined,
+            /*baseSnapshot*/ undefined,
         );
-        this.activeSnapshots.add(snapshot);
+        this.activeSnapshots.set(snapshot.id, snapshot);
 
         return snapshot;
     }
 
     private async updateSnapshot(baseSnapshot: Snapshot, params: CreateSnapshotParams): Promise<Snapshot> {
         await this.ensureInitialized();
-        if (!this.activeSnapshots.has(baseSnapshot) || baseSnapshot.isDisposed()) {
+        if (this.activeSnapshots.get(baseSnapshot.id) !== baseSnapshot || baseSnapshot.isDisposed()) {
             throw new Error("Cannot update an inactive snapshot");
         }
 
         const data = await this.client.apiRequest("updateSnapshot", {
             snapshot: baseSnapshot.id,
-            changes: toCreateSnapshotRequest(params),
+            changes: this.prepareCreateSnapshotParams(params),
         });
+        if (data.snapshot === baseSnapshot.id) {
+            await this.client.apiRequest("release", { snapshot: data.snapshot });
+            return baseSnapshot;
+        }
         this.sourceFileCache.retainForSnapshot(data.snapshot, baseSnapshot.id, data.changes);
-        const snapshot = new Snapshot(
+        const snapshot = Snapshot.create(
             data,
-            this.client,
-            this.sourceFileCache,
             this.toPath!,
             this,
             () => {
-                this.activeSnapshots.delete(snapshot);
+                this.activeSnapshots.delete(snapshot.id);
                 this.sourceFileCache.releaseSnapshot(snapshot.id);
             },
             this.createSnapshotUpdater(() => snapshot),
             baseSnapshot,
         );
-        this.activeSnapshots.add(snapshot);
+        this.activeSnapshots.set(snapshot.id, snapshot);
         return snapshot;
+    }
+
+    private prepareCreateSnapshotParams(params: CreateSnapshotParams | undefined): ProtocolCreateSnapshotParams {
+        params ??= {};
+        if (params.fileSystem?.kind === "snapshot") {
+            const sourceId = params.fileSystem.snapshot;
+            const source = sourceId === undefined ? undefined : this.activeSnapshots.get(sourceId);
+            if (!source || source.isDisposed()) {
+                throw new Error("Cannot use an inactive snapshot filesystem");
+            }
+        }
+        const prepareOptions = (options: CreateProgramOptions | undefined): ProtocolCreateProgramOptions | undefined => {
+            if (!options) return undefined;
+            const { moduleResolver, projectReferences, ...rest } = options;
+            moduleResolver?.ensureNotDisposed();
+            return {
+                ...rest,
+                moduleResolver: moduleResolver?.id,
+                projectReferences: projectReferences?.map(reference => ({
+                    ...reference,
+                    path: toRootedPath(reference.path, this.getCurrentDirectory()),
+                })),
+            };
+        };
+        return {
+            ...params,
+            createPrograms: params.createPrograms?.map(program => ({ ...program, options: prepareOptions(program.options) })),
+            reconfigurePrograms: params.reconfigurePrograms?.map(program => ({ ...program, options: prepareOptions(program.options) })),
+        };
+    }
+
+    private prepareLanguageServerSnapshotChanges(changes: LanguageServerSnapshotChanges | undefined): ProtocolLanguageServerSnapshotChanges | undefined {
+        if (!changes) return undefined;
+        const prepared = this.prepareCreateSnapshotParams(changes);
+        return prepared;
     }
 
     private createSnapshotUpdater(getSnapshot: () => Snapshot): SnapshotUpdater {
@@ -478,32 +807,30 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
     ): Promise<Snapshot> {
         await this.ensureInitialized();
 
-        const changes = args[0] as LanguageServerSnapshotChanges | undefined;
-        const baseSnapshot = args[1] as Snapshot | undefined;
-        if (baseSnapshot && (!this.activeSnapshots.has(baseSnapshot) || baseSnapshot.isDisposed())) {
+        const changes = args[0];
+        const baseSnapshot = args[1];
+        if (baseSnapshot && (this.activeSnapshots.get(baseSnapshot.id) !== baseSnapshot || baseSnapshot.isDisposed())) {
             throw new Error("Cannot use an inactive snapshot as a response base");
         }
         const data = await this.client.apiRequest("getCurrentLanguageServerSnapshot", {
             baseSnapshot: baseSnapshot?.id,
-            changes,
+            changes: this.prepareLanguageServerSnapshotChanges(changes),
         });
         if (baseSnapshot) {
             this.sourceFileCache.retainForSnapshot(data.snapshot, baseSnapshot.id, data.changes);
         }
-        const snapshot = new Snapshot(
+        const snapshot = Snapshot.create(
             data,
-            this.client,
-            this.sourceFileCache,
             this.toPath!,
             this,
             () => {
-                this.activeSnapshots.delete(snapshot);
+                this.activeSnapshots.delete(snapshot.id);
                 this.sourceFileCache.releaseSnapshot(snapshot.id);
             },
             this.createSnapshotUpdater(() => snapshot),
             baseSnapshot,
         );
-        this.activeSnapshots.add(snapshot);
+        this.activeSnapshots.set(snapshot.id, snapshot);
         return snapshot;
     }
 
@@ -512,16 +839,53 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
     }
 
     async close(): Promise<void> {
-        await this.initializing?.catch(() => {}); // @sync-skip
-        // Dispose all active snapshots
-        try {
-            for (const snapshot of [...this.activeSnapshots]) {
-                await snapshot.dispose();
-            }
+        // @sync-skip-block-start
+        if (this.initializing && !this.initialized) {
+            const initializing = this.initializing;
+            await this.client.close();
+            await initializing.catch(() => {});
             this.sourceFileCache.clear();
+            return;
+        }
+        // @sync-skip-block-end
+        await this.initializing?.catch(() => {}); // @sync-skip
+        try {
+            for (const retained of [...this.activeSourceFileLeases.values()]) {
+                await retained.dispose();
+            }
         }
         finally {
-            await this.client.close(); // always close the underlying connection
+            try {
+                for (const orchestrator of [...this.activeBuildOrchestrators]) {
+                    await orchestrator.dispose();
+                }
+                for (const snapshot of [...this.activeSnapshots.values()]) {
+                    await snapshot.dispose();
+                }
+                this.sourceFileCache.clear();
+            }
+            finally {
+                await this.client.close(); // always close the underlying connection
+            }
+        }
+    }
+
+    async createModuleResolver(compilerOptions: RawCompilerOptions, options?: ModuleResolverOptions): Promise<ModuleResolver> {
+        await this.ensureInitialized();
+        const callback = options?.resolveModuleName
+            ? registerModuleResolutionCallback(this.client, options.resolveModuleName, id => this.activeSnapshots.get(id))
+            : undefined;
+        try {
+            const id = await this.client.apiRequest("createModuleResolver", {
+                compilerOptions: prepareCompilerOptions(compilerOptions, this.getCurrentDirectory()),
+                moduleResolutions: options?.moduleResolutions,
+                resolveModuleNameCallback: callback?.name,
+            });
+            return ModuleResolver.create(id, this.client, callback?.dispose);
+        }
+        catch (error) {
+            callback?.dispose();
+            throw error;
         }
     }
 
@@ -532,7 +896,7 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
     async runWithTemporaryFileUpdate(baseSnapshot: Snapshot, file: DocumentIdentifier, newText: string, cb: (newSnapshot: Snapshot) => void | Promise<void>): Promise<void> {
         await this.ensureInitialized();
 
-        if (!this.activeSnapshots.has(baseSnapshot) || baseSnapshot.isDisposed()) {
+        if (this.activeSnapshots.get(baseSnapshot.id) !== baseSnapshot || baseSnapshot.isDisposed()) {
             throw new Error("Cannot run a temporary file update on an inactive snapshot");
         }
         const snapshot = await baseSnapshot.update({
@@ -559,8 +923,8 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
      *
      * Fetching the snapshot issues a lightweight request to the server to
      * retrieve its timing collection. Collection must be enabled via the
-     * `collectTiming` option; when it is not, the returned snapshot has
-     * `enabled: false` and zeroed totals.
+     * `collectTiming` option or `TS_API_TIMING_DIR` environment variable; when
+     * it is not, the returned snapshot has `enabled: false` and zeroed totals.
      */
     getTimingInfo(): Promise<TimingInfo> {
         return this.client.getTimingInfo();
@@ -574,7 +938,7 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
     /** Creates a program from current filesystem state. */
     async createProgram(
         rootFiles: readonly DocumentIdentifier[],
-        compilerOptions: CompilerOptions,
+        compilerOptions: RawCompilerOptions,
         createProgramOptions?: CreateProgramOptions,
     ): Promise<Program> {
         await this.ensureInitialized();
@@ -594,12 +958,99 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
 
 type EnsureInitialized = () => Promise<void>; // @sync: type EnsureInitialized = (() => void) & { gen(): Generator<ProtocolRequest, void, ProtocolResponse["result"]>; };
 
-export class InternalAPI {
+/** Returns whether a node is backed by a remote compiler response. */
+export function isRemoteNode(node: Node): boolean {
+    return node instanceof RemoteNode;
+}
+
+function getRemoteSourceFile(node: Node): RemoteSourceFile | undefined {
+    if (!isRemoteNode(node)) return undefined;
+    const file = node.getSourceFile();
+    return file instanceof RemoteSourceFile && file.api ? file : undefined;
+}
+
+function getNodeAPI(node: Node): API<boolean> | undefined {
+    const api = getRemoteSourceFile(node)?.api;
+    if (!api) return undefined;
+    if (!(api instanceof API)) throw new Error("Source file does not belong to the async API"); // @sync: if (!(api instanceof API)) throw new Error("Source file does not belong to the sync API");
+    return api;
+}
+
+/** Looks up a remote node's binder symbol through its API. Throws for non-remote nodes. */
+export function getSymbol(node: Declaration): Promise<Symbol>;
+export function getSymbol(node: Node): Promise<Symbol | undefined>;
+export async function getSymbol(node: Node): Promise<Symbol | undefined> {
+    const api = getNodeAPI(node);
+    if (!api) throw new Error("Source file not found for declaration");
+    return api.getSymbol(node);
+}
+
+// @sync-only-start
+// export declare namespace getSymbol {
+//     function gen(node: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]>;
+//     function gen(node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+// }
+// function getSymbolGenerator(node: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]>;
+// function getSymbolGenerator(node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+// function* getSymbolGenerator(node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
+//     const api = getNodeAPI(node);
+//     if (!api) throw new Error("Source file not found for declaration");
+//     return yield* api.getSymbol.gen(node);
+// }
+// getSymbol.gen = getSymbolGenerator;
+// @sync-only-end
+
+/** An independently retained source file and its disposable remote-lifetime lease. */
+export class RetainedSourceFile {
+    readonly sourceFile: SourceFile;
+    private readonly lease: number;
+    private readonly onDispose: () => void;
+    private disposed = false;
+    private disposePromise: Promise<void> | undefined;
+
+    /** @internal */
+    static create(sourceFile: SourceFile, lease: number, onDispose: () => void): RetainedSourceFile {
+        return new RetainedSourceFile(sourceFile, lease, onDispose);
+    }
+
+    private constructor(sourceFile: SourceFile, lease: number, onDispose: () => void) {
+        this.sourceFile = sourceFile;
+        this.lease = lease;
+        this.onDispose = onDispose;
+    }
+
+    [globalThis.Symbol.asyncDispose](): Promise<void> { // @sync: [globalThis.Symbol.dispose](): void {
+        return this.dispose(); // @sync: this.dispose();
+    }
+
+    dispose(): Promise<void> {
+        return this.disposePromise ??= this.disposeWorker();
+    }
+
+    private async disposeWorker(): Promise<void> {
+        if (this.disposed) return;
+        const api = getNodeAPI(this.sourceFile);
+        if (!api) throw new Error("Retained source file has no owning API");
+        this.disposed = true;
+        try {
+            await api.client.apiRequest("releaseSourceFile", { lease: this.lease });
+        }
+        finally {
+            this.onDispose();
+        }
+    }
+}
+
+export class DebugHandlers {
     private client: Client;
     private ensureInitialized: EnsureInitialized;
 
     /** @internal */
-    constructor(client: Client, ensureInitialized: EnsureInitialized) {
+    static create(client: Client, ensureInitialized: EnsureInitialized): DebugHandlers {
+        return new DebugHandlers(client, ensureInitialized);
+    }
+
+    private constructor(client: Client, ensureInitialized: EnsureInitialized) {
         this.client = client;
         this.ensureInitialized = ensureInitialized;
     }
@@ -609,13 +1060,14 @@ export class InternalAPI {
         await this.client.apiRequest("startCPUProfile", { dir });
     }
 
-    async stopCPUProfile(): Promise<string> {
+    async stopCPUProfile(): Promise<RootedFilePath> {
         await this.ensureInitialized();
-        const result = await this.client.apiRequest("stopCPUProfile", null);
+        // eslint-disable-next-line no-restricted-syntax -- The stopCPUProfile request requires null parameters.
+        const result = await this.client.apiRequest("stopCPUProfile", /*params*/ null);
         return result.file;
     }
 
-    async saveHeapProfile(dir: string): Promise<string> {
+    async saveHeapProfile(dir: string): Promise<RootedFilePath> {
         await this.ensureInitialized();
         const result = await this.client.apiRequest("saveHeapProfile", { dir });
         return result.file;
@@ -634,7 +1086,7 @@ export interface SnapshotOpenedFileOperation {
 }
 
 /** Replaces every element of a tuple while preserving its length and index structure. */
-type MapTupleTo<Tuple extends readonly unknown[], Result> = {
+export type MapTupleTo<Tuple extends readonly unknown[], Result> = {
     readonly [Index in keyof Tuple]: Result;
 };
 
@@ -643,7 +1095,7 @@ type MapTupleTo<Tuple extends readonly unknown[], Result> = {
  * `Elements`. The mapped intersection supplies nested completions and excess-property
  * checks without widening an inferred tuple to an array.
  */
-type ContextualizeTuple<
+export type ContextualizeTuple<
     Tuple extends readonly unknown[] | undefined,
     Elements extends readonly unknown[] | undefined,
 > =
@@ -653,8 +1105,8 @@ type ContextualizeTuple<
     };
 
 /** Substitutes the operation arrays with contextually typed, tuple-preserving versions. */
-type SnapshotOperationParams<
-    Params extends CreateSnapshotParams,
+export type SnapshotOperationParams<
+    Params extends { createPrograms?: readonly unknown[] | undefined; openFiles?: readonly unknown[] | undefined; },
     CreatePrograms extends Params["createPrograms"],
     OpenFiles extends Params["openFiles"],
 > = Omit<Params, "createPrograms" | "openFiles"> & {
@@ -666,9 +1118,9 @@ type SnapshotOperationParams<
  * Refines a snapshot's operation results to required tuples when the corresponding
  * operation arrays were supplied, preserving their lengths for indexed access.
  */
-type SnapshotForOperationResults<
-    CreatePrograms extends CreateSnapshotParams["createPrograms"],
-    OpenFiles extends CreateSnapshotParams["openFiles"],
+export type SnapshotForOperationResults<
+    CreatePrograms extends readonly unknown[] | undefined,
+    OpenFiles extends readonly unknown[] | undefined,
 > = Snapshot & {
     readonly operation:
         & SnapshotOperation
@@ -686,28 +1138,27 @@ export class Snapshot {
     readonly id: number;
     readonly operation: SnapshotOperation;
     private projectMap: Map<ProjectId, Project>;
-    private toPath: (fileName: string) => Path;
-    private client: Client;
+    private toPath: (fileName: string, basePath?: string) => PathKey;
+    private readonly api: API<boolean>;
     private disposed: boolean = false;
     private disposePromise: Promise<void> | undefined;
     private onDispose: () => void;
     private snapshotRegistry: SnapshotObjectRegistry;
     private projectDataMap: Map<ProjectId, ProjectResponse>;
     private updateSnapshot: SnapshotUpdater;
-    readonly internal: SnapshotInternalAPI;
 
-    constructor(
-        data: CreateSnapshotResponse,
-        client: Client,
-        sourceFileCache: SourceFileCache,
-        toPath: (fileName: string) => Path,
-        formatDiagnosticsHost: FormatDiagnosticsHost,
-        onDispose: () => void,
-        updateSnapshot: SnapshotUpdater,
-        baseSnapshot?: Snapshot,
-    ) {
+    private get client(): Client {
+        return this.api.client;
+    }
+
+    /** @internal */
+    static create(data: CreateSnapshotResponse, toPath: (fileName: string, basePath?: string) => PathKey, api: API<boolean>, onDispose: () => void, updateSnapshot: SnapshotUpdater, baseSnapshot?: Snapshot): Snapshot {
+        return new Snapshot(data, toPath, api, onDispose, updateSnapshot, baseSnapshot);
+    }
+
+    private constructor(data: CreateSnapshotResponse, toPath: (fileName: string, basePath?: string) => PathKey, api: API<boolean>, onDispose: () => void, updateSnapshot: SnapshotUpdater, baseSnapshot?: Snapshot) {
         this.id = data.snapshot;
-        this.client = client;
+        this.api = api;
         this.toPath = toPath;
         this.onDispose = onDispose;
         this.updateSnapshot = updateSnapshot;
@@ -720,10 +1171,10 @@ export class Snapshot {
             projectDataMap.set(projectData.id, projectData);
         }
         this.projectDataMap = new Map([...projectDataMap].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0));
-        this.snapshotRegistry = new SnapshotObjectRegistry(client, this.id, projectId => this.projectMap.get(projectId));
+        this.snapshotRegistry = new SnapshotObjectRegistry(this.id);
 
         for (const projData of this.projectDataMap.values()) {
-            const project = new Project(projData, this.id, client, sourceFileCache, toPath, formatDiagnosticsHost, this.snapshotRegistry);
+            const project = Project.create(projData, this.id, toPath, api, this.snapshotRegistry);
             this.projectMap.set(projData.id, project);
         }
 
@@ -731,8 +1182,6 @@ export class Snapshot {
             createdPrograms: data.operation.createdPrograms?.map(projectId => this.requireProject(projectId).program),
             openedFiles: data.operation.openedFiles?.map(result => ({ project: this.requireProject(result.project) })),
         };
-
-        this.internal = new SnapshotInternalAPI(this.id, client);
     }
 
     getProjects(): readonly Project[] {
@@ -742,7 +1191,8 @@ export class Snapshot {
 
     getConfiguredProject(configFileName: string): Project<ConfiguredProjectId> | undefined {
         this.ensureNotDisposed();
-        return this.projectMap.get(this.toPath(configFileName) as ConfiguredProjectId) as Project<ConfiguredProjectId> | undefined;
+        const id = this.toPath(configFileName) as ConfiguredProjectId;
+        return this.projectMap.get(id) as Project<ConfiguredProjectId> | undefined;
     }
 
     getProject<Id extends ProjectId>(projectId: Id): Project<Id> | undefined {
@@ -754,6 +1204,12 @@ export class Snapshot {
         return this.getProject(projectId)?.program;
     }
 
+    /**
+     * Creates a snapshot using this snapshot's projects and incremental state.
+     * Use `createFileSystemFromSnapshot(source)` from the filesystem API as `fileSystem`
+     * to overlay another snapshot's retained request entries without replaying
+     * intermediate updates. Changes and program reuse are relative to this snapshot.
+     */
     update<
         const CreatePrograms extends CreateSnapshotParams["createPrograms"] = undefined,
         const OpenFiles extends CreateSnapshotParams["openFiles"] = undefined,
@@ -780,8 +1236,8 @@ export class Snapshot {
         return this.projectMap.get(data.id);
     }
 
-    [globalThis.Symbol.dispose](): void {
-        void this.dispose();
+    [globalThis.Symbol.asyncDispose](): Promise<void> { // @sync: [globalThis.Symbol.dispose](): void {
+        return this.dispose(); // @sync: this.dispose();
     }
     dispose(): Promise<void> {
         return this.disposePromise ??= this.disposeWorker();
@@ -822,28 +1278,108 @@ export class Snapshot {
     }
 }
 
-class SnapshotObjectRegistry {
-    private readonly symbols: Map<number, Symbol> = new Map();
+export class ModuleResolver {
+    readonly id: number;
     private readonly client: Client;
-    private readonly snapshotId: number;
-    private readonly resolveProject: (projectId: ProjectId) => Project | undefined;
+    private readonly disposeCallback: (() => void) | undefined;
+    private disposed = false;
 
-    constructor(client: Client, snapshotId: number, resolveProject: (projectId: ProjectId) => Project | undefined) {
-        this.client = client;
-        this.snapshotId = snapshotId;
-        this.resolveProject = resolveProject;
+    /** @internal */
+    static create(id: number, client: Client, disposeCallback: (() => void) | undefined): ModuleResolver {
+        return new ModuleResolver(id, client, disposeCallback);
     }
 
-    /** Resolve a project ID to its Project within this snapshot. */
-    getProject(projectId: ProjectId): Project | undefined {
-        return this.resolveProject(projectId);
+    private constructor(id: number, client: Client, disposeCallback: (() => void) | undefined) {
+        this.id = id;
+        this.client = client;
+        this.disposeCallback = disposeCallback;
+    }
+
+    async resolveModuleName(
+        moduleName: string,
+        containingDirectory: DocumentIdentifier,
+        resolutionMode?: ResolutionMode,
+        options?: { snapshot?: Snapshot | InProgressSnapshot | undefined; },
+    ): Promise<ResolveModuleNameResult> {
+        this.ensureNotDisposed();
+        if (options?.snapshot instanceof Snapshot && options.snapshot.isDisposed()) {
+            throw new Error("Snapshot is disposed");
+        }
+        return this.client.apiRequest("resolveModuleName", {
+            snapshot: options?.snapshot instanceof Snapshot ? options.snapshot.id : undefined,
+            inProgressSnapshot: typeof options?.snapshot === "number" ? -options.snapshot : undefined,
+            resolver: this.id,
+            moduleName,
+            containingDirectory,
+            resolutionMode,
+        });
+    }
+
+    /** Resolves a type directive using this resolver's options and the selected snapshot or live filesystem. */
+    async resolveTypeReferenceDirective(
+        typeReferenceDirectiveName: string,
+        containingFile: DocumentIdentifier,
+        resolutionMode?: ResolutionMode,
+        options?: { snapshot?: Snapshot | InProgressSnapshot | undefined; },
+    ): Promise<ResolveTypeReferenceDirectiveResult> {
+        this.ensureNotDisposed();
+        if (options?.snapshot instanceof Snapshot && options.snapshot.isDisposed()) {
+            throw new Error("Snapshot is disposed");
+        }
+        return this.client.apiRequest("resolveTypeReferenceDirective", {
+            snapshot: options?.snapshot instanceof Snapshot ? options.snapshot.id : undefined,
+            inProgressSnapshot: typeof options?.snapshot === "number" ? -options.snapshot : undefined,
+            resolver: this.id,
+            typeReferenceDirectiveName,
+            containingFile,
+            resolutionMode,
+        });
+    }
+
+    [globalThis.Symbol.asyncDispose](): Promise<void> { // @sync: [globalThis.Symbol.dispose](): void {
+        return this.dispose();
+    }
+
+    async dispose(): Promise<void> {
+        if (this.disposed) return;
+        await this.client.apiRequest("releaseModuleResolver", { resolver: this.id });
+        this.disposed = true;
+        this.disposeCallback?.();
+    }
+
+    /** @internal */
+    ensureNotDisposed(): void {
+        if (this.disposed) throw new Error("ModuleResolver is disposed");
+    }
+}
+
+class SnapshotObjectRegistry {
+    private readonly symbols: Map<number, Symbol> = new Map();
+    private readonly nodeHandles: Map<string, NodeHandle> = new Map();
+    private readonly projectRegistries: Map<number, ProjectObjectRegistry> = new Map();
+    private readonly snapshotId: number;
+    private disposed = false;
+
+    constructor(snapshotId: number) {
+        this.snapshotId = snapshotId;
+    }
+
+    addProjectRegistry(registry: ProjectObjectRegistry): void {
+        this.projectRegistries.set(registry.project.handle, registry);
     }
 
     getOrCreateSymbol(data: SymbolResponse): Symbol {
-        let symbol = this.symbols.get(data.id);
+        const reference = data.reference;
+        if (reference.kind !== SymbolOwnerKind.Snapshot) throw new Error(`Symbol ${reference.id} is not snapshot-owned`);
+        let symbol = this.symbols.get(reference.id);
         if (!symbol) {
-            symbol = new Symbol(data, this);
-            this.symbols.set(data.id, symbol);
+            if (reference.snapshot !== this.snapshotId) {
+                throw new Error(`Symbol ${reference.id} belongs to snapshot ${reference.snapshot}, not ${this.snapshotId}`);
+            }
+            const registry = this.projectRegistries.get(reference.project);
+            if (!registry) throw new Error(`Symbol ${reference.id} references unknown project '${reference.project}'`);
+            symbol = Symbol.create(data, { kind: SymbolOwnerKind.Snapshot, registry });
+            this.symbols.set(reference.id, symbol);
         }
         return symbol;
     }
@@ -852,74 +1388,73 @@ class SnapshotObjectRegistry {
         return this.symbols.get(id);
     }
 
-    clear(): void {
-        this.symbols.clear();
-    }
-
-    async fetchSymbol(source: Symbol | Signature | Type, method: SymbolPropertyMethod, handle: number | undefined, projectId: ProjectId): Promise<Symbol> {
-        if (!handle) return undefined as unknown as Symbol;
-        const cached = this.getSymbol(handle);
-        if (cached) return cached;
-
-        const data = await this.client.apiRequest(method, {
-            snapshot: this.snapshotId,
-            project: projectId,
-            objectId: source.id,
-        });
-        if (!data) throw new Error(`${method} returned null symbol for ${source.constructor.name} ${source.id}`);
-        return this.getOrCreateSymbol(data);
-    }
-
-    async fetchSymbols(source: Symbol | Signature | Type, method: SymbolsPropertyMethod, handles: readonly number[] | undefined, projectId: ProjectId): Promise<readonly Symbol[]> {
-        if (handles) {
-            const result = new Array<Symbol>(handles.length);
-            let allCached = true;
-            for (let i = 0; i < handles.length; i++) {
-                const cached = this.getSymbol(handles[i]);
-                if (!cached) {
-                    allCached = false;
-                    break;
-                }
-                result[i] = cached;
-            }
-            if (allCached) return result;
+    getOrCreateNodeHandle<T extends Node>(handle: string, project: Project): NodeHandle<T> {
+        let node = this.nodeHandles.get(handle);
+        if (!node) {
+            node = NodeHandle.create<T>(handle, project);
+            if (!this.disposed) this.nodeHandles.set(handle, node);
         }
-        const symbolData = await this.client.apiRequest(method, {
-            snapshot: this.snapshotId,
-            project: projectId,
-            objectId: source.id,
-        });
-        if (symbolData == null) return [];
-        else return symbolData.map(data => this.getOrCreateSymbol(data));
+        return node as NodeHandle<T>;
+    }
+
+    clear(): void {
+        this.disposed = true;
+        this.symbols.clear();
+        this.nodeHandles.clear();
     }
 }
 
 class ProjectObjectRegistry {
-    private client: Client;
     private snapshotId: number;
-    private project: Project;
+    readonly project: Project;
     private snapshotRegistry: SnapshotObjectRegistry;
     private types: Map<number, TypeObject> = new Map();
+    private conditionalRoots = new Map<string, ConditionalTypeRoot>();
     private signatures: Map<number, Signature> = new Map();
+    private disposed = false;
 
-    constructor(
-        client: Client,
-        snapshotId: number,
-        project: Project,
-        snapshotRegistry: SnapshotObjectRegistry,
-    ) {
-        this.client = client;
+    private get client(): Client {
+        return this.project.api.client;
+    }
+
+    private get sourceFileCache(): SourceFileCache<Symbol> {
+        return this.project.api.sourceFileCache;
+    }
+
+    constructor(snapshotId: number, project: Project, snapshotRegistry: SnapshotObjectRegistry) {
         this.snapshotId = snapshotId;
         this.project = project;
         this.snapshotRegistry = snapshotRegistry;
+        snapshotRegistry.addProjectRegistry(this);
     }
 
-    getOrCreateSymbol(data: SymbolResponse): Symbol {
-        return this.snapshotRegistry.getOrCreateSymbol(data);
+    getOrCreateSymbol(data: ProtocolSymbolResponse): Symbol {
+        this.ensureNotDisposed();
+        validateSymbolResponse(data);
+        const reference = data.reference;
+        if (reference.kind === SymbolOwnerKind.Snapshot) {
+            return this.snapshotRegistry.getOrCreateSymbol(data);
+        }
+        const record = this.sourceFileCache.getOrCreateRecord(reference.file, this.snapshotId, this.project.id);
+        return this.sourceFileCache.getOrCreateSymbol(record, reference.file, reference.id, () =>
+            Symbol.create(data, {
+                kind: SymbolOwnerKind.File,
+                owner: { record, api: this.project.api },
+            }));
     }
 
-    getSymbol(id: number): Symbol | undefined {
-        return this.snapshotRegistry.getSymbol(id);
+    /** Find an already-interned symbol and retain its file record for this registry. */
+    getCachedSymbol(reference: CompactSymbolReference): Symbol | undefined {
+        this.ensureNotDisposed();
+        if (reference.file === undefined) {
+            return this.snapshotRegistry.getSymbol(reference.id);
+        }
+        const record = this.sourceFileCache.findRecord(reference.file);
+        const symbol = record?.symbolsById.get(reference.id);
+        if (record && symbol) {
+            this.sourceFileCache.retainRecord(record, this.snapshotId, this.project.id);
+        }
+        return symbol;
     }
 
     getOrCreateType(data: TypeResponse): TypeObject {
@@ -936,13 +1471,13 @@ class ProjectObjectRegistry {
     }
 
     createNodeHandle<T extends Node>(handle: string): NodeHandle<T> {
-        return new NodeHandle<T>(handle, this.project);
+        return this.snapshotRegistry.getOrCreateNodeHandle<T>(handle, this.project);
     }
 
     getOrCreateSignature(data: SignatureResponse): Signature {
         let sig = this.signatures.get(data.id);
         if (!sig) {
-            sig = new Signature(data, this.project, this);
+            sig = Signature.create(data, this.project, this);
             this.signatures.set(data.id, sig);
         }
         return sig;
@@ -953,8 +1488,32 @@ class ProjectObjectRegistry {
     }
 
     clear(): void {
+        this.disposed = true;
         this.types.clear();
+        this.conditionalRoots.clear();
         this.signatures.clear();
+    }
+
+    private ensureNotDisposed(): void {
+        if (this.disposed) throw new Error("Project object registry is disposed");
+    }
+
+    async fetchConditionalRoot(type: Type, node: string): Promise<ConditionalTypeRoot> {
+        this.ensureNotDisposed();
+        const cached = this.conditionalRoots.get(node);
+        if (cached) return cached;
+        const data = await this.client.apiRequest("getRootOfConditionalType", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            objectId: type.id,
+        });
+        this.ensureNotDisposed();
+        let root = this.conditionalRoots.get(node);
+        if (!root) {
+            root = new ConditionalTypeRootObject(data, node, this);
+            this.conditionalRoots.set(node, root);
+        }
+        return root;
     }
 
     async fetchOptionalType<T extends Type>(source: Symbol | Signature | Type, method: TypePropertyMethod, handle: number | false | undefined): Promise<T | undefined> {
@@ -966,7 +1525,7 @@ class ProjectObjectRegistry {
 
         const data = await this.client.apiRequest(method, {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             objectId: source.id,
         });
         if (!data) return undefined;
@@ -979,8 +1538,19 @@ class ProjectObjectRegistry {
         return result;
     }
 
-    async fetchSymbol(source: Symbol | Signature | Type, method: SymbolPropertyMethod, handle: number | undefined): Promise<Symbol> {
-        return this.snapshotRegistry.fetchSymbol(source, method, handle, this.project.id);
+    async fetchSymbol(source: Symbol | Signature | Type, method: SymbolPropertyMethod, reference: CompactSymbolReference | undefined): Promise<Symbol> {
+        if (!reference) return undefined as unknown as Symbol;
+        const cached = this.getCachedSymbol(reference);
+        if (cached) return cached;
+        const data = source instanceof Symbol
+            ? await this.client.apiRequest(method, { symbol: source.reference })
+            : await this.client.apiRequest(method, {
+                snapshot: this.snapshotId,
+                project: this.project.handle,
+                objectId: source.id,
+            });
+        if (!data) throw new Error(`${method} returned null symbol for ${source.constructor.name} ${source.id}`);
+        return this.getOrCreateSymbol(data);
     }
 
     async fetchSignature(source: Symbol | Signature | Type, method: SignaturePropertyMethod, handle: number | undefined): Promise<Signature> {
@@ -990,7 +1560,7 @@ class ProjectObjectRegistry {
 
         const data = await this.client.apiRequest(method, {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             objectId: source.id,
         });
         if (!data) throw new Error(`${method} returned null signature for ${source.constructor.name} ${source.id}`);
@@ -1013,15 +1583,37 @@ class ProjectObjectRegistry {
         }
         const typesData = await this.client.apiRequest(method, {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             objectId: source.id,
         });
-        if (typesData == null) return [];
+        if (typesData == undefined) return [];
         else return typesData.map(data => this.getOrCreateType(data));
     }
 
-    async fetchSymbols(source: Symbol | Signature | Type, method: SymbolsPropertyMethod, handles?: readonly number[]): Promise<readonly Symbol[]> {
-        return this.snapshotRegistry.fetchSymbols(source, method, handles, this.project.id);
+    async fetchSymbols(source: Symbol | Signature | Type, method: SymbolsPropertyMethod, references?: readonly CompactSymbolReference[]): Promise<readonly Symbol[]> {
+        if (references) {
+            const result = new Array<Symbol>(references.length);
+            for (let i = 0; i < references.length; i++) {
+                const cached = this.getCachedSymbol(references[i]);
+                if (!cached) {
+                    return this.fetchSymbolsFromServer(source, method);
+                }
+                result[i] = cached;
+            }
+            return result;
+        }
+        return this.fetchSymbolsFromServer(source, method);
+    }
+
+    private async fetchSymbolsFromServer(source: Symbol | Signature | Type, method: SymbolsPropertyMethod): Promise<readonly Symbol[]> {
+        const data = source instanceof Symbol
+            ? await this.client.apiRequest(method, { symbol: source.reference })
+            : await this.client.apiRequest(method, {
+                snapshot: this.snapshotId,
+                project: this.project.handle,
+                objectId: source.id,
+            });
+        return data?.map(symbol => this.getOrCreateSymbol(symbol)) ?? [];
     }
 
     // getBaseTypes is a checker-level endpoint keyed by `type` (not `objectId`),
@@ -1029,17 +1621,17 @@ class ProjectObjectRegistry {
     async fetchBaseTypes(source: Type): Promise<readonly Type[]> {
         const typesData = await this.client.apiRequest("getBaseTypes", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: source.id,
         });
-        if (typesData == null) return [];
+        if (typesData == undefined) return [];
         return typesData.map(data => this.getOrCreateType(data));
     }
 
     async fetchPropertiesOfType(source: Type): Promise<readonly Symbol[]> {
         const data = await this.client.apiRequest("getPropertiesOfType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: source.id,
         });
         return data ? data.map(symbol => this.getOrCreateSymbol(symbol)) : [];
@@ -1048,7 +1640,7 @@ class ProjectObjectRegistry {
     async fetchApparentPropertiesOfType(source: Type): Promise<readonly Symbol[]> {
         const data = await this.client.apiRequest("getApparentPropertiesOfType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             objectId: source.id,
         });
         return data ? data.map(symbol => this.getOrCreateSymbol(symbol)) : [];
@@ -1057,7 +1649,7 @@ class ProjectObjectRegistry {
     async fetchPropertyOfType(source: Type, name: string): Promise<Symbol | undefined> {
         const data = await this.client.apiRequest("getPropertyOfType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: source.id,
             name,
         });
@@ -1067,7 +1659,7 @@ class ProjectObjectRegistry {
     async fetchSignaturesOfType(source: Type, kind: SignatureKind): Promise<readonly Signature[]> {
         const data = await this.client.apiRequest("getSignaturesOfType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: source.id,
             kind,
         });
@@ -1077,7 +1669,7 @@ class ProjectObjectRegistry {
     async fetchIndexInfosOfType(source: Type): Promise<readonly IndexInfo[]> {
         const data = await this.client.apiRequest("getIndexInfosOfType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: source.id,
         });
         if (!data) return [];
@@ -1085,14 +1677,14 @@ class ProjectObjectRegistry {
             keyType: this.getOrCreateType(info.keyType),
             valueType: this.getOrCreateType(info.valueType),
             isReadonly: info.isReadonly ?? false,
-            declaration: info.declaration ? new NodeHandle<IndexSignatureDeclaration>(info.declaration, this.project) : undefined,
+            declaration: info.declaration ? this.createNodeHandle<IndexSignatureDeclaration>(info.declaration) : undefined,
         }));
     }
 
     async fetchTypeParameterAtPosition(source: Signature, pos: number): Promise<Type> {
         const data = await this.client.apiRequest("getTypeParameterAtPosition", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             signature: source.id,
             index: pos,
         });
@@ -1101,32 +1693,32 @@ class ProjectObjectRegistry {
 }
 
 export class Project<Id extends ProjectId = ProjectId> {
+    /** @internal */
+    readonly api: API<boolean>;
     readonly id: Id;
-    readonly configFileName: string;
-    readonly currentDirectory: string;
+    /**
+     * Server identity for this project's lifetime across snapshots.
+     * @internal
+     */
+    readonly handle: number;
+    readonly configFileName: RootedFilePath | undefined;
+    readonly currentDirectory: RootedDirectoryPath;
     readonly dirty: boolean;
     readonly parsedCommandLine: ParsedCommandLine;
-    /** @deprecated Use `parsedCommandLine.options`. */
-    readonly compilerOptions: CompilerOptions;
-    /** @deprecated Use `parsedCommandLine.fileNames`. */
-    readonly rootFiles: readonly string[];
 
     readonly program: Program<Id>;
     readonly checker: Checker;
     readonly languageService: LanguageService;
-    private client: Client;
-    private snapshotId: number;
 
-    constructor(
-        data: ProjectResponse,
-        snapshotId: number,
-        client: Client,
-        sourceFileCache: SourceFileCache,
-        toPath: (fileName: string) => Path,
-        formatDiagnosticsHost: FormatDiagnosticsHost,
-        snapshotRegistry: SnapshotObjectRegistry,
-    ) {
+    /** @internal */
+    static create<Id extends ProjectId>(data: ProjectResponse, snapshotId: number, toPath: (fileName: string, basePath?: string) => PathKey, api: API<boolean>, snapshotRegistry: SnapshotObjectRegistry): Project<Id> {
+        return new Project<Id>(data, snapshotId, toPath, api, snapshotRegistry);
+    }
+
+    private constructor(data: ProjectResponse, snapshotId: number, toPath: (fileName: string, basePath?: string) => PathKey, api: API<boolean>, snapshotRegistry: SnapshotObjectRegistry) {
         this.id = data.id as Id;
+        this.handle = data.handle;
+        this.api = api;
         this.configFileName = data.configFileName;
         this.currentDirectory = data.currentDirectory;
         this.dirty = data.dirty;
@@ -1134,36 +1726,10 @@ export class Project<Id extends ProjectId = ProjectId> {
             throw new Error(`Project '${data.configFileName}' has no parsed command line`);
         }
         this.parsedCommandLine = data.parsedCommandLine;
-        this.compilerOptions = this.parsedCommandLine.options;
-        this.rootFiles = this.parsedCommandLine.fileNames;
-        this.client = client;
-        this.snapshotId = snapshotId;
-        this.program = new Program(
-            snapshotId,
-            this,
-            client,
-            sourceFileCache,
-            toPath,
-            formatDiagnosticsHost,
-        );
-        const objectRegistry = new ProjectObjectRegistry(client, snapshotId, this, snapshotRegistry);
-        this.checker = new Checker(
-            snapshotId,
-            this,
-            client,
-            objectRegistry,
-        );
-        this.languageService = new LanguageService(snapshotId, this, client, objectRegistry);
-    }
-
-    /** @deprecated Use `languageService.getImportAdderEdits`. */
-    getImportAdderEdits(file: DocumentIdentifier, actions: readonly APIImportAdderAction[]): Promise<readonly TextEdit[]> {
-        return this.languageService.getImportAdderEdits(file, actions);
-    }
-
-    /** @deprecated Use `languageService.getImportEditsForSymbols`. */
-    getImportEditsForSymbols(file: DocumentIdentifier, symbols: readonly Symbol[], options: GetImportEditsForSymbolsOptions = {}): Promise<readonly TextEdit[]> {
-        return this.languageService.getImportEditsForSymbols(file, symbols, options);
+        this.program = Program.create(snapshotId, this, toPath);
+        const objectRegistry = new ProjectObjectRegistry(snapshotId, this, snapshotRegistry);
+        this.checker = Checker.create(snapshotId, this, objectRegistry);
+        this.languageService = LanguageService.create(snapshotId, this, objectRegistry);
     }
 
     dispose(): void {
@@ -1174,18 +1740,20 @@ export class Project<Id extends ProjectId = ProjectId> {
 export class LanguageService {
     private snapshotId: number;
     private project: Project;
-    private client: Client;
     private objectRegistry: ProjectObjectRegistry;
 
-    constructor(
-        snapshotId: number,
-        project: Project,
-        client: Client,
-        objectRegistry: ProjectObjectRegistry,
-    ) {
+    private get client(): Client {
+        return this.project.api.client;
+    }
+
+    /** @internal */
+    static create(snapshotId: number, project: Project, objectRegistry: ProjectObjectRegistry): LanguageService {
+        return new LanguageService(snapshotId, project, objectRegistry);
+    }
+
+    private constructor(snapshotId: number, project: Project, objectRegistry: ProjectObjectRegistry) {
         this.snapshotId = snapshotId;
         this.project = project;
-        this.client = client;
         this.objectRegistry = objectRegistry;
     }
 
@@ -1195,7 +1763,7 @@ export class LanguageService {
                 case "importSymbol":
                     const importSymbolAction: ImportAdderAction = {
                         kind: "importSymbol",
-                        symbol: action.symbol.id,
+                        symbol: action.symbol.reference,
                     };
                     if (action.isValidTypeOnlyUseSite !== undefined) {
                         importSymbolAction.isValidTypeOnlyUseSite = action.isValidTypeOnlyUseSite;
@@ -1208,7 +1776,7 @@ export class LanguageService {
 
         const data = await this.client.apiRequest("getImportAdderEdits", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file,
             actions: requestActions,
         });
@@ -1237,33 +1805,33 @@ export class LanguageService {
     async getReferencedSymbolsForNode(node: Node, position: number): Promise<ReferencedSymbolEntry[]> {
         const data = await this.client.apiRequest("getReferencedSymbolsForNode", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            node: getNodeId(node),
+            project: this.project.handle,
+            node: getNodeRequestHandle(node),
             position,
         });
         return (data ?? []).map(entry => ({
-            definition: new NodeHandle(entry.definition, this.project),
+            definition: this.objectRegistry.createNodeHandle(entry.definition),
             symbol: entry.symbol ? this.objectRegistry.getOrCreateSymbol(entry.symbol) : undefined,
-            references: (entry.references ?? []).map(h => new NodeHandle(h, this.project)),
+            references: (entry.references ?? []).map(h => this.objectRegistry.createNodeHandle(h)),
         }));
     }
 
     async getSignatureUsage(signatureDecl: Node): Promise<SignatureUsage[]> {
         const data = await this.client.apiRequest("getSignatureUsages", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            signatureDecl: getNodeId(signatureDecl),
+            project: this.project.handle,
+            signatureDecl: getNodeRequestHandle(signatureDecl),
         });
         return (data ?? []).map(entry => ({
-            name: new NodeHandle(entry.name, this.project),
-            call: entry.call ? new NodeHandle(entry.call, this.project) : undefined,
+            name: this.objectRegistry.createNodeHandle(entry.name),
+            call: entry.call ? this.objectRegistry.createNodeHandle(entry.call) : undefined,
         }));
     }
 
     async getCompletionsAtPosition(document: string, position: number, options?: CompletionOptions): Promise<CompletionInfo | undefined> {
         const data = await this.client.apiRequest("getCompletionsAtPosition", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file: document,
             position,
             triggerCharacter: options?.triggerCharacter,
@@ -1278,6 +1846,27 @@ export class LanguageService {
             })),
         };
     }
+
+    /**
+     * Format a synthesized node with the correct indentation for insertion at a
+     * specific position in an existing source file.
+     *
+     * @param node The synthesized AST node to format.
+     * @param file The target file where the node will be inserted.
+     * @param position The UTF-16 code-unit offset in the target file for insertion.
+     * @returns The formatted text of the node, indented for the insertion position.
+     */
+    async formatNodeForInsertion(node: Node, file: DocumentIdentifier, position: number): Promise<string> {
+        const encoded = encodeNode(node);
+        const base64 = uint8ArrayToBase64(encoded);
+        return this.client.apiRequest("formatNodeForInsertion", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            file,
+            position,
+            data: base64,
+        });
+    }
 }
 
 export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnosticsHost {
@@ -1285,42 +1874,42 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     readonly snapshotId: number;
     readonly id: Id;
     private readonly project: Project<Id>;
-    private readonly client: Client;
-    private readonly sourceFileCache: SourceFileCache;
-    private readonly toPath: (fileName: string) => Path;
-    private readonly formatDiagnosticsHost: FormatDiagnosticsHost;
+    private readonly toPath: (fileName: string, basePath?: string) => PathKey;
     private readonly decoder = new Wtf8Decoder();
-    private readonly sourceFileMetadataCache = new Map<Path, Promise<SourceFileMetadata | undefined>>();
+    private readonly sourceFileMetadataCache = new Map<PathKey, Promise<SourceFileMetadata | undefined>>();
     private ownedSnapshot: Snapshot | undefined;
     private disposePromise: Promise<void> | undefined;
 
-    constructor(
-        snapshotId: number,
-        project: Project<Id>,
-        client: Client,
-        sourceFileCache: SourceFileCache,
-        toPath: (fileName: string) => Path,
-        formatDiagnosticsHost: FormatDiagnosticsHost,
-    ) {
+    private get client(): Client {
+        return this.project.api.client;
+    }
+
+    private get sourceFileCache(): SourceFileCache<Symbol> {
+        return this.project.api.sourceFileCache;
+    }
+
+    /** @internal */
+    static create<Id extends ProjectId>(snapshotId: number, project: Project<Id>, toPath: (fileName: string, basePath?: string) => PathKey): Program<Id> {
+        return new Program<Id>(snapshotId, project, toPath);
+    }
+
+    private constructor(snapshotId: number, project: Project<Id>, toPath: (fileName: string, basePath?: string) => PathKey) {
         this.snapshotId = snapshotId;
         this.id = project.id;
         this.project = project;
-        this.client = client;
-        this.sourceFileCache = sourceFileCache;
         this.toPath = toPath;
-        this.formatDiagnosticsHost = formatDiagnosticsHost;
     }
 
-    getCurrentDirectory(): string {
+    getCurrentDirectory(): RootedDirectoryPath {
         return this.project.currentDirectory;
     }
 
     getCanonicalFileName(fileName: string): string {
-        return this.formatDiagnosticsHost.getCanonicalFileName(fileName);
+        return this.project.api.getCanonicalFileName(fileName);
     }
 
     getNewLine(): string {
-        return this.project.compilerOptions.newLine === NewLineKind.CRLF ? "\r\n" : "\n";
+        return this.project.parsedCommandLine.options.newLine === NewLineKind.CRLF ? "\r\n" : "\n";
     }
 
     /** @internal */
@@ -1328,8 +1917,8 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
         this.ownedSnapshot = snapshot;
     }
 
-    [globalThis.Symbol.dispose](): void {
-        void this.dispose();
+    [globalThis.Symbol.asyncDispose](): Promise<void> { // @sync: [globalThis.Symbol.dispose](): void {
+        return this.dispose(); // @sync: this.dispose();
     }
 
     dispose(): Promise<void> {
@@ -1343,36 +1932,59 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     }
 
     getCompilerOptions(): CompilerOptions {
-        return this.project.compilerOptions;
+        return this.project.parsedCommandLine.options;
+    }
+
+    getRootFileNames(): readonly RootedFilePath[] {
+        return this.project.parsedCommandLine.fileNames;
+    }
+
+    getProjectReferences(): readonly ProjectReference[] | undefined {
+        return this.project.parsedCommandLine.projectReferences;
+    }
+
+    getStatistics(): Promise<ProgramStatisticsResponse> {
+        return this.client.apiRequest("getProgramStatistics", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+        });
     }
 
     async getSourceFile(file: DocumentIdentifier): Promise<SourceFile | undefined> {
         const fileName = resolveFileName(file);
-        const path = this.toPath(fileName);
+        const path = this.pathKeyForFileName(fileName);
+        return this.getSourceFileWorker(file, path);
+    }
 
+    /**
+     * Returns the source file for an already-canonical path.
+     */
+    getSourceFileByPath(path: PathKey): Promise<SourceFile | undefined> {
+        // The wire format is a string, but the cache key remains the supplied
+        // PathKey and is never treated as a RootedPath.
+        return this.getSourceFileWorker(path, path);
+    }
+
+    private async getSourceFileWorker(file: DocumentIdentifier, path: PathKey): Promise<SourceFile | undefined> {
         // Check if we already have a retained cache entry for this (snapshot, project) pair
         const retained = this.sourceFileCache.getRetained(path, this.snapshotId, this.project.id);
         if (retained) {
-            return retained;
+            return retained as unknown as SourceFile;
         }
 
         // Fetch from server
         const binaryData = await this.client.apiRequestBinary("getSourceFile", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file,
         });
         if (!binaryData) {
             return undefined;
         }
 
-        const view = new DataView(binaryData.buffer, binaryData.byteOffset, binaryData.byteLength);
-        const contentHash = readSourceFileHash(view);
-        const parseOptionsKey = readParseOptionsKey(view);
-
         // Create a new RemoteSourceFile and cache it (set returns existing if hash matches)
-        const sourceFile = new RemoteSourceFile(binaryData, this.decoder, this.client.getTimingCollector()) as unknown as SourceFile;
-        return this.sourceFileCache.set(path, sourceFile, parseOptionsKey, contentHash, this.snapshotId, this.project.id);
+        const decoded = new RemoteSourceFile(binaryData, this.decoder, this.client.getTimingCollector(), this.project.api);
+        return this.sourceFileCache.set(decoded, this.snapshotId, this.project.id) as unknown as SourceFile;
     }
 
     async getResolvedModule(
@@ -1382,7 +1994,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     ): Promise<ResolvedModule | undefined> {
         const result = await this.client.apiRequest("getResolvedModule", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file,
             moduleName,
             mode,
@@ -1393,16 +2005,16 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     async getModeForUsageLocation(file: DocumentIdentifier, usage: StringLiteralLikeNode): Promise<ModuleKind> {
         return this.client.apiRequest("getModeForUsageLocation", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file,
-            usage: getNodeId(usage),
+            usage: getNodeRequestHandle(usage),
         });
     }
 
     async getModeForResolutionAtIndex(file: DocumentIdentifier, index: number): Promise<ModuleKind> {
         return this.client.apiRequest("getModeForResolutionAtIndex", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file,
             index,
         });
@@ -1414,8 +2026,8 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     ): Promise<ResolvedModule | undefined> {
         const result = await this.client.apiRequest("getResolvedModuleFromModuleSpecifier", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            moduleSpecifier: getNodeId(moduleSpecifier),
+            project: this.project.handle,
+            moduleSpecifier: getNodeRequestHandle(moduleSpecifier),
             sourceFile,
         });
         return result ?? undefined;
@@ -1428,7 +2040,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     ): Promise<ResolvedTypeReferenceDirective | undefined> {
         const result = await this.client.apiRequest("getResolvedTypeReferenceDirective", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file,
             typeDirectiveName,
             mode,
@@ -1442,7 +2054,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     ): Promise<ResolvedTypeReferenceDirective | undefined> {
         const result = await this.client.apiRequest("getResolvedTypeReferenceDirectiveFromTypeReferenceDirective", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             sourceFile,
             typeDirectiveName: typeReferenceDirective.fileName,
             resolutionMode: typeReferenceDirective.resolutionMode,
@@ -1450,10 +2062,10 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
         return result ?? undefined;
     }
 
-    async getSourceFileNames(): Promise<readonly string[]> {
+    async getSourceFileNames(): Promise<readonly RootedFilePath[]> {
         const data = await this.client.apiRequest("getSourceFileNames", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
         });
         return data ?? [];
     }
@@ -1464,7 +2076,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
      * `Program` instance.
      */
     getSourceFileMetadata(file: DocumentIdentifier): Promise<SourceFileMetadata | undefined> {
-        return this.getSourceFileMetadataByPath(this.toPath(resolveFileName(file)));
+        return this.getSourceFileMetadataByPath(this.pathKeyForFileName(resolveFileName(file)));
     }
 
     /**
@@ -1473,7 +2085,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
      * the file name to path conversion. Metadata is fetched lazily per file and cached on
      * this `Program` instance.
      */
-    getSourceFileMetadataByPath(path: Path): Promise<SourceFileMetadata | undefined> {
+    getSourceFileMetadataByPath(path: PathKey): Promise<SourceFileMetadata | undefined> {
         let metadata = this.sourceFileMetadataCache.get(path);
         if (metadata === undefined) {
             metadata = this.fetchSourceFileMetadata(path);
@@ -1482,13 +2094,19 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
         return metadata;
     }
 
-    private async fetchSourceFileMetadata(path: Path): Promise<SourceFileMetadata | undefined> {
+    private async fetchSourceFileMetadata(path: PathKey): Promise<SourceFileMetadata | undefined> {
+        // PathKey is serialized as a string; the server deliberately treats all
+        // client-provided path text as untrusted input.
         const data = await this.client.apiRequest("getSourceFileMetadata", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file: path,
         });
         return data ?? undefined;
+    }
+
+    private pathKeyForFileName(fileName: string): PathKey {
+        return this.toPath(fileName, this.project.currentDirectory);
     }
 
     /**
@@ -1515,10 +2133,10 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
      * Get all config source file names associated with this program's project config.
      * Includes the root config file and any extended config files.
      */
-    async getConfigFileNames(): Promise<readonly string[]> {
+    async getConfigFileNames(): Promise<readonly RootedFilePath[]> {
         const data = await this.client.apiRequest("getConfigFileNames", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
         });
         return data ?? [];
     }
@@ -1530,14 +2148,14 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     async getConfigSourceFile(file: DocumentIdentifier): Promise<SourceFile | undefined> {
         const binaryData = await this.client.apiRequestBinary("getConfigSourceFile", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file,
         });
         if (!binaryData) {
             return undefined;
         }
 
-        return new RemoteSourceFile(binaryData, this.decoder) as unknown as SourceFile;
+        return new RemoteSourceFile(binaryData, this.decoder, /*timing*/ undefined, this.project.api) as unknown as SourceFile;
     }
 
     /**
@@ -1550,7 +2168,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             : [file];
         const data = await this.client.apiRequest("getSyntacticDiagnostics", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             files,
         });
         return data ?? [];
@@ -1566,7 +2184,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             : [file];
         const data = await this.client.apiRequest("getBindDiagnostics", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             files,
         });
         return data ?? [];
@@ -1582,7 +2200,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             : [file];
         const data = await this.client.apiRequest("getSemanticDiagnostics", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             files,
         });
         return data ?? [];
@@ -1598,7 +2216,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             : [file];
         const data = await this.client.apiRequest("getSuggestionDiagnostics", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             files,
         });
         return data ?? [];
@@ -1614,7 +2232,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             : [file];
         const data = await this.client.apiRequest("getDeclarationDiagnostics", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             files,
         });
         return data ?? [];
@@ -1626,7 +2244,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     async getProgramDiagnostics(): Promise<readonly Diagnostic[]> {
         const data = await this.client.apiRequest("getProgramDiagnostics", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
         });
         return data ?? [];
     }
@@ -1637,7 +2255,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     async getGlobalDiagnostics(): Promise<readonly Diagnostic[]> {
         const data = await this.client.apiRequest("getGlobalDiagnostics", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
         });
         return data ?? [];
     }
@@ -1648,7 +2266,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     async getConfigFileParsingDiagnostics(): Promise<readonly Diagnostic[]> {
         const data = await this.client.apiRequest("getConfigFileParsingDiagnostics", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
         });
         return data ?? [];
     }
@@ -1661,7 +2279,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     async emit(emitOnly?: EmitOnly): Promise<EmitResult> {
         const response = await this.client.apiRequest("emit", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             emitOnly,
         });
         const fileSystem = response.emittedFilesContents.length
@@ -1684,7 +2302,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     async emitToString(emitOnly?: EmitOnly): Promise<EmitOutput> {
         const response = await this.client.apiRequest("emitToString", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             emitOnly,
         });
         return toEmitOutput(response);
@@ -1696,7 +2314,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     async getJavaScriptEmit(files: readonly DocumentIdentifier[]): Promise<EmitOutput> {
         const response = await this.client.apiRequest("getJavaScriptEmit", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             files,
         });
         return toEmitOutput(response);
@@ -1708,7 +2326,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     async getDeclarationEmit(files: readonly DocumentIdentifier[]): Promise<EmitOutput> {
         const response = await this.client.apiRequest("getDeclarationEmit", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             files,
         });
         return toEmitOutput(response);
@@ -1719,8 +2337,114 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     }
 }
 
+export interface BuildOrchestratorOptions {
+    cwd?: string | undefined;
+    dry?: boolean;
+    force?: boolean;
+    verbose?: boolean;
+    stopBuildOnErrors?: boolean;
+    overrideCompilerOptions?: OverrideCompilerOptions;
+}
+
+export interface OverrideCompilerOptions {
+    incremental?: boolean;
+    assumeChangesOnlyAffectDirectDependencies?: boolean;
+    declaration?: boolean;
+    declarationMap?: boolean;
+    emitDeclarationOnly?: boolean;
+    sourceMap?: boolean;
+    inlineSourceMap?: boolean;
+    traceResolution?: boolean;
+}
+
+export class BuildOrchestrator {
+    private client: Client;
+    private id: number;
+    private disposed = false;
+    private disposePromise: Promise<void> | undefined;
+    private onDispose: () => void;
+
+    /** @internal */
+    static create(client: Client, orchestratorResponse: CreateBuildOrchestratorResponse, onDispose: () => void): BuildOrchestrator {
+        return new BuildOrchestrator(client, orchestratorResponse, onDispose);
+    }
+
+    private constructor(
+        client: Client,
+        orchestratorResponse: CreateBuildOrchestratorResponse,
+        onDispose: () => void,
+    ) {
+        this.client = client;
+        this.id = orchestratorResponse.buildOrchestratorID;
+        this.onDispose = onDispose;
+    }
+
+    [globalThis.Symbol.asyncDispose](): Promise<void> { // @sync: [globalThis.Symbol.dispose](): void {
+        return this.dispose(); // @sync: this.dispose();
+    }
+    dispose(): Promise<void> {
+        return this.disposePromise ??= this.disposeWorker();
+    }
+
+    private async disposeWorker(): Promise<void> {
+        if (this.disposed) return;
+        this.disposed = true;
+        try {
+            await this.client.apiRequest("disposeBuildOrchestrator", {
+                buildOrchestratorID: this.id,
+            });
+        }
+        finally {
+            this.onDispose();
+        }
+    }
+
+    async build(project?: string): Promise<BuildResponse> {
+        this.ensureNotDisposed();
+        const response = await this.client.apiRequest("build", {
+            buildOrchestratorID: this.id,
+            ...(project !== undefined ? { project } : {}),
+        });
+        return response;
+    }
+    async buildReferences(project: string): Promise<BuildResponse> {
+        this.ensureNotDisposed();
+        const response = await this.client.apiRequest("buildReferences", {
+            buildOrchestratorID: this.id,
+            project,
+        });
+        return response;
+    }
+    async clean(project?: string): Promise<CleanBuildResponse> {
+        this.ensureNotDisposed();
+        const response = await this.client.apiRequest("cleanBuild", {
+            buildOrchestratorID: this.id,
+            ...(project !== undefined ? { project } : {}),
+        });
+        return response;
+    }
+    async cleanReferences(project?: string): Promise<CleanBuildResponse> {
+        this.ensureNotDisposed();
+        const response = await this.client.apiRequest("cleanReferences", {
+            buildOrchestratorID: this.id,
+            ...(project !== undefined ? { project } : {}),
+        });
+        return response;
+    }
+
+    isDisposed(): boolean {
+        return this.disposed;
+    }
+
+    private ensureNotDisposed(): void {
+        if (this.disposed) {
+            throw new Error("Build orchestrator is disposed");
+        }
+    }
+}
+
 function toEmitOutput(response: ProtocolEmitOutputResponse): EmitOutput {
-    const outputFiles = new Map<string, EmitOutputFile>();
+    const outputFiles = new Map<RootedFilePath, EmitOutputFile>();
     for (const { fileName, ...outputFile } of response.outputFiles) {
         outputFiles.set(fileName, outputFile);
     }
@@ -1731,28 +2455,145 @@ function toEmitOutput(response: ProtocolEmitOutputResponse): EmitOutput {
     };
 }
 
+// JSON cannot represent NaN/Infinity/-Infinity (they serialize as null), so encode
+// them as sentinel strings here; the server decodes them back via
+// numberLiteralValueFromJSON, mirroring literalValueToJSON's response-direction encoding.
+function encodeNumberLiteralValue(value: number): number | string {
+    if (value === Infinity) return "+Infinity";
+    if (value === -Infinity) return "-Infinity";
+    if (Number.isNaN(value)) return "NaN";
+    return value;
+}
+
+function isNodeLocation(location: Node | DocumentPosition): location is Node {
+    return !!(location as Node).kind;
+}
+
 export class Checker {
+    /** Get the original symbols underlying a synthetic, instantiated, or mapped property. */
+    async getRootSymbols(symbol: Symbol): Promise<readonly Symbol[]> {
+        const data = await this.client.apiRequest("getRootSymbols", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            symbol: symbol.reference,
+        });
+        return data ? data.map(symbol => this.objectRegistry.getOrCreateSymbol(symbol)) : [];
+    }
+
+    /** Get inferred or explicit signature type arguments; empty when the signature has no instantiation. */
+    async getTypeArgumentsForResolvedSignature(signature: Signature): Promise<readonly Type[]> {
+        return signature.getTypeArguments();
+    }
+
+    /** Get the source type of an object/array assignment pattern, including nested patterns and for-of initializers. */
+    async getTypeOfAssignmentPattern(node: ObjectLiteralExpression | ArrayLiteralExpression): Promise<Type | undefined> {
+        const data = await this.client.apiRequest("getTypeOfAssignmentPattern", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
+        });
+        return data ? this.objectRegistry.getOrCreateType(data) : undefined;
+    }
+
+    /** Get the distinct constructor parameter and instance property symbols of a parameter property. */
+    async getSymbolsOfParameterPropertyDeclaration(node: ParameterDeclaration): Promise<{ parameter: Symbol; property: Symbol; }> {
+        const data = await this.client.apiRequest("getSymbolsOfParameterPropertyDeclaration", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
+        });
+        return {
+            parameter: this.objectRegistry.getOrCreateSymbol(data.parameter),
+            property: this.objectRegistry.getOrCreateSymbol(data.property),
+        };
+    }
+
+    /** Whether the named property exists and is accessible at this access location. */
+    async isValidPropertyAccess(node: PropertyAccessExpression | QualifiedName | ImportTypeNode, propertyName: string): Promise<boolean> {
+        return this.client.apiRequest("isValidPropertyAccess", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
+            propertyName,
+        });
+    }
+
+    /** Whether a parameter may be omitted, including defaults and untyped IIFE parameters. */
+    async isOptionalParameter(node: ParameterDeclaration): Promise<boolean> {
+        return this.client.apiRequest("isOptionalParameter", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
+        });
+    }
+
     private snapshotId: number;
     private project: Project;
-    private client: Client;
     private objectRegistry: ProjectObjectRegistry;
     private wellKnownSymbols: Promise<{ unknown: number; undefined: number; arguments: number; }> | undefined;
     private wellKnownSignatures: Promise<{ unknown: number; }> | undefined;
 
-    constructor(
-        snapshotId: number,
-        project: Project,
-        client: Client,
-        objectRegistry: ProjectObjectRegistry,
-    ) {
+    private get client(): Client {
+        return this.project.api.client;
+    }
+
+    /** @internal */
+    static create(snapshotId: number, project: Project, objectRegistry: ProjectObjectRegistry): Checker {
+        return new Checker(snapshotId, project, objectRegistry);
+    }
+
+    private constructor(snapshotId: number, project: Project, objectRegistry: ProjectObjectRegistry) {
         this.snapshotId = snapshotId;
         this.project = project;
-        this.client = client;
         this.objectRegistry = objectRegistry;
     }
 
     dispose(): void {
         this.objectRegistry.clear();
+    }
+
+    /** Get the merged symbol, or the original symbol if it has not been merged. */
+    async getMergedSymbol(symbol: Symbol): Promise<Symbol> {
+        const data = await this.client.apiRequest("getMergedSymbol", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            symbol: symbol.reference,
+        });
+        return this.objectRegistry.getOrCreateSymbol(data);
+    }
+
+    /**
+     * Get a node's merged symbol. For a declaration, prefer
+     * {@link Checker.getSymbolOfDeclaration} for a non-nullable result.
+     */
+    async getSymbolOfNode(node: Node): Promise<Symbol | undefined> {
+        const data = await this.client.apiRequest("getSymbolOfNode", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
+        });
+        return data ? this.objectRegistry.getOrCreateSymbol(data) : undefined;
+    }
+
+    /** Get a declaration's merged symbol. */
+    async getSymbolOfDeclaration(node: Declaration): Promise<Symbol> {
+        const data = await this.client.apiRequest("getSymbolOfDeclarationForChecker", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
+        });
+        // Declarations normally have symbols, but preserve unexpected null results at runtime.
+        return (data && this.objectRegistry.getOrCreateSymbol(data))!;
+    }
+
+    /** Get a symbol's merged parent, if any. */
+    async getParentOfSymbol(symbol: Symbol): Promise<Symbol | undefined> {
+        const data = await this.client.apiRequest("getParentOfSymbolForChecker", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            symbol: symbol.reference,
+        });
+        return data ? this.objectRegistry.getOrCreateSymbol(data) : undefined;
     }
 
     getSymbolAtLocation(node: Node): Promise<Symbol | undefined>;
@@ -1761,15 +2602,15 @@ export class Checker {
         if (Array.isArray(nodeOrNodes)) {
             const data = await this.client.apiRequest("getSymbolsAtLocations", {
                 snapshot: this.snapshotId,
-                project: this.project.id,
-                locations: nodeOrNodes.map(node => getNodeId(node)),
+                project: this.project.handle,
+                locations: nodeOrNodes.map(node => getNodeRequestHandle(node)),
             });
             return data.map(d => d ? this.objectRegistry.getOrCreateSymbol(d) : undefined);
         }
         const data = await this.client.apiRequest("getSymbolAtLocation", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            location: getNodeId(nodeOrNodes as Node),
+            project: this.project.handle,
+            location: getNodeRequestHandle(nodeOrNodes as Node),
         });
         return data ? this.objectRegistry.getOrCreateSymbol(data) : undefined;
     }
@@ -1780,7 +2621,7 @@ export class Checker {
         if (typeof positionOrPositions === "number") {
             const data = await this.client.apiRequest("getSymbolAtPosition", {
                 snapshot: this.snapshotId,
-                project: this.project.id,
+                project: this.project.handle,
                 file,
                 position: positionOrPositions,
             });
@@ -1788,7 +2629,7 @@ export class Checker {
         }
         const data = await this.client.apiRequest("getSymbolsAtPositions", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file,
             positions: positionOrPositions,
         });
@@ -1801,14 +2642,14 @@ export class Checker {
         if (Array.isArray(fileOrFiles)) {
             const data = await this.client.apiRequest("getSymbolsOfSourceFiles", {
                 snapshot: this.snapshotId,
-                project: this.project.id,
+                project: this.project.handle,
                 files: fileOrFiles,
             });
             return data.map(d => d ? this.objectRegistry.getOrCreateSymbol(d) : undefined);
         }
         const data = await this.client.apiRequest("getSymbolOfSourceFile", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file: fileOrFiles as DocumentIdentifier,
         });
         return data ? this.objectRegistry.getOrCreateSymbol(data) : undefined;
@@ -1825,15 +2666,15 @@ export class Checker {
         if (Array.isArray(symbolOrSymbols)) {
             const data = await this.client.apiRequest("getTypesOfSymbols", {
                 snapshot: this.snapshotId,
-                project: this.project.id,
-                symbols: symbolOrSymbols.map(s => s.id),
+                project: this.project.handle,
+                symbols: symbolOrSymbols.map(symbol => symbol.reference),
             });
             return data.map(d => this.objectRegistry.getOrCreateType(d));
         }
         const data = await this.client.apiRequest("getTypeOfSymbol", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: (symbolOrSymbols as Symbol).id,
+            project: this.project.handle,
+            symbol: (symbolOrSymbols as Symbol).reference,
         });
         return this.objectRegistry.getOrCreateType(data);
     }
@@ -1846,8 +2687,8 @@ export class Checker {
     async getDeclaredTypeOfSymbol(symbol: Symbol): Promise<Type> {
         const data = await this.client.apiRequest("getDeclaredTypeOfSymbol", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
+            project: this.project.handle,
+            symbol: symbol.reference,
         });
         return this.objectRegistry.getOrCreateType(data);
     }
@@ -1861,8 +2702,8 @@ export class Checker {
     async getNonMissingTypeOfSymbol(symbol: Symbol): Promise<Type> {
         const data = await this.client.apiRequest("getNonMissingTypeOfSymbol", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
+            project: this.project.handle,
+            symbol: symbol.reference,
         });
         return this.objectRegistry.getOrCreateType(data);
     }
@@ -1870,26 +2711,11 @@ export class Checker {
     async getReferencesToSymbolInFile(file: DocumentIdentifier, symbol: Symbol): Promise<NodeHandle[]> {
         const data = await this.client.apiRequest("getReferencesToSymbolInFile", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file,
-            symbol: symbol.id,
+            symbol: symbol.reference,
         });
-        return (data ?? []).map(h => new NodeHandle(h, this.project));
-    }
-
-    /** @deprecated Use `project.languageService.getReferencedSymbolsForNode`. */
-    getReferencedSymbolsForNode(node: Node, position: number): Promise<ReferencedSymbolEntry[]> {
-        return this.project.languageService.getReferencedSymbolsForNode(node, position);
-    }
-
-    /** @deprecated Use `project.languageService.getSignatureUsage`. */
-    getSignatureUsage(signatureDecl: Node): Promise<SignatureUsage[]> {
-        return this.project.languageService.getSignatureUsage(signatureDecl);
-    }
-
-    /** @deprecated Use `project.languageService.getCompletionsAtPosition`. */
-    getCompletionsAtPosition(document: string, position: number, options?: CompletionOptions): Promise<CompletionInfo | undefined> {
-        return this.project.languageService.getCompletionsAtPosition(document, position, options);
+        return (data ?? []).map(h => this.objectRegistry.createNodeHandle(h));
     }
 
     /**
@@ -1903,15 +2729,15 @@ export class Checker {
         if (Array.isArray(nodeOrNodes)) {
             const data = await this.client.apiRequest("getTypeAtLocations", {
                 snapshot: this.snapshotId,
-                project: this.project.id,
-                locations: nodeOrNodes.map(node => getNodeId(node)),
+                project: this.project.handle,
+                locations: nodeOrNodes.map(node => getNodeRequestHandle(node)),
             });
             return data.map(d => this.objectRegistry.getOrCreateType(d));
         }
         const data = await this.client.apiRequest("getTypeAtLocation", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            location: getNodeId(nodeOrNodes as Node),
+            project: this.project.handle,
+            location: getNodeRequestHandle(nodeOrNodes as Node),
         });
         return this.objectRegistry.getOrCreateType(data);
     }
@@ -1928,8 +2754,8 @@ export class Checker {
     async getResolvedSignature(node: Node): Promise<Signature> {
         const data = await this.client.apiRequest("getResolvedSignature", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            location: getNodeId(node),
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
         });
         return this.objectRegistry.getOrCreateSignature(data);
     }
@@ -1940,7 +2766,7 @@ export class Checker {
         if (typeof positionOrPositions === "number") {
             const data = await this.client.apiRequest("getTypeAtPosition", {
                 snapshot: this.snapshotId,
-                project: this.project.id,
+                project: this.project.handle,
                 file,
                 position: positionOrPositions,
             });
@@ -1948,7 +2774,7 @@ export class Checker {
         }
         const data = await this.client.apiRequest("getTypesAtPositions", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             file,
             positions: positionOrPositions,
         });
@@ -1962,15 +2788,15 @@ export class Checker {
         excludeGlobals?: boolean,
     ): Promise<Symbol | undefined> {
         // Distinguish Node (has `kind`) from DocumentPosition (has `document` and `position`)
-        const isNode = location && "kind" in location;
+        const isNode = location && isNodeLocation(location);
         const data = await this.client.apiRequest("resolveName", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             name,
             meaning,
-            location: isNode ? getNodeId(location as Node) : undefined,
-            file: !isNode && location ? (location as DocumentPosition).document : undefined,
-            position: !isNode && location ? (location as DocumentPosition).position : undefined,
+            location: isNode ? getNodeRequestHandle(location) : undefined,
+            file: !isNode && location ? location.document : undefined,
+            position: !isNode && location ? location.position : undefined,
             excludeGlobals,
         });
         return data ? this.objectRegistry.getOrCreateSymbol(data) : undefined;
@@ -1981,14 +2807,14 @@ export class Checker {
      */
     async getSymbolsInScope(location: Node | DocumentPosition, meaning: SymbolFlags): Promise<readonly Symbol[]> {
         // Distinguish Node (has `kind`) from DocumentPosition (has `document` and `position`)
-        const isNode = "kind" in location;
+        const isNode = isNodeLocation(location);
         const data = await this.client.apiRequest("getSymbolsInScope", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             meaning,
-            location: isNode ? getNodeId(location as Node) : undefined,
-            file: isNode ? undefined : (location as DocumentPosition).document,
-            position: isNode ? undefined : (location as DocumentPosition).position,
+            location: isNode ? getNodeRequestHandle(location) : undefined,
+            file: isNode ? undefined : location.document,
+            position: isNode ? undefined : location.position,
         });
         return data ? data.map(d => this.objectRegistry.getOrCreateSymbol(d)) : [];
     }
@@ -2002,8 +2828,8 @@ export class Checker {
     async getContextualType(node: Expression): Promise<Type | undefined> {
         const data = await this.client.apiRequest("getContextualType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            location: getNodeId(node),
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
         });
         return data ? this.objectRegistry.getOrCreateType(data) : undefined;
     }
@@ -2011,8 +2837,8 @@ export class Checker {
     async getContextualTypeForArgumentAtIndex(node: CallLikeExpression, argIndex: number): Promise<Type | undefined> {
         const data = await this.client.apiRequest("getContextualTypeForArgument", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            location: getNodeId(node),
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
             index: argIndex,
         });
         return data ? this.objectRegistry.getOrCreateType(data) : undefined;
@@ -2021,7 +2847,7 @@ export class Checker {
     async getAwaitedType(type: Type): Promise<Type | undefined> {
         const data = await this.client.apiRequest("getAwaitedType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
         });
         return data ? this.objectRegistry.getOrCreateType(data) : undefined;
@@ -2031,7 +2857,7 @@ export class Checker {
     async getBaseTypeOfLiteralType(type: Type): Promise<Type> {
         const data = await this.client.apiRequest("getBaseTypeOfLiteralType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
         });
         return this.objectRegistry.getOrCreateType(data);
@@ -2043,6 +2869,20 @@ export class Checker {
     }
 
     /**
+     * Add `undefined` and/or `null` to a type, as indicated by `flags` (a combination of
+     * {@link TypeFlags.Undefined} and {@link TypeFlags.Null}). Always returns a type.
+     */
+    async getNullableType(type: Type, flags: TypeFlags): Promise<Type> {
+        const data = await this.client.apiRequest("getNullableType", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            type: type.id,
+            flags,
+        });
+        return this.objectRegistry.getOrCreateType(data);
+    }
+
+    /**
      * Get the type for a type node. Always returns a type; for type nodes whose
      * type cannot be determined the checker yields the error type (use
      * {@link Type.isErrorType} to detect it).
@@ -2050,8 +2890,8 @@ export class Checker {
     async getTypeFromTypeNode(node: TypeNode): Promise<Type> {
         const data = await this.client.apiRequest("getTypeFromTypeNode", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            location: getNodeId(node),
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
         });
         return this.objectRegistry.getOrCreateType(data);
     }
@@ -2060,7 +2900,7 @@ export class Checker {
     async getWidenedType(type: Type): Promise<Type> {
         const data = await this.client.apiRequest("getWidenedType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
         });
         return this.objectRegistry.getOrCreateType(data);
@@ -2073,7 +2913,7 @@ export class Checker {
     async getParameterType(signature: Signature, index: number): Promise<Type> {
         const data = await this.client.apiRequest("getParameterType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             signature: signature.id,
             index,
         });
@@ -2083,7 +2923,7 @@ export class Checker {
     async isArrayLikeType(type: Type): Promise<boolean> {
         return this.client.apiRequest("isArrayLikeType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
         });
     }
@@ -2091,7 +2931,7 @@ export class Checker {
     async isTypeAssignableTo(source: Type, target: Type): Promise<boolean> {
         return this.client.apiRequest("isTypeAssignableTo", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             source: source.id,
             target: target.id,
         });
@@ -2100,8 +2940,8 @@ export class Checker {
     async getShorthandAssignmentValueSymbol(node: Node): Promise<Symbol | undefined> {
         const data = await this.client.apiRequest("getShorthandAssignmentValueSymbol", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            location: getNodeId(node),
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
         });
         return data ? this.objectRegistry.getOrCreateSymbol(data) : undefined;
     }
@@ -2114,9 +2954,9 @@ export class Checker {
     async getTypeOfSymbolAtLocation(symbol: Symbol, location: Node): Promise<Type> {
         const data = await this.client.apiRequest("getTypeOfSymbolAtLocation", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
-            location: getNodeId(location),
+            project: this.project.handle,
+            symbol: symbol.reference,
+            location: getNodeRequestHandle(location),
         });
         return this.objectRegistry.getOrCreateType(data);
     }
@@ -2124,7 +2964,7 @@ export class Checker {
     private async getIntrinsicType(method: IntrinsicTypeMethod): Promise<Type> {
         const data = await this.client.apiRequest(method, {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
         });
         return this.objectRegistry.getOrCreateType(data);
     }
@@ -2165,13 +3005,77 @@ export class Checker {
     async getNonPrimitiveType(): Promise<Type> {
         return this.getIntrinsicType("getNonPrimitiveType");
     }
+    async getFalseType(): Promise<Type> {
+        return this.getIntrinsicType("getFalseType");
+    }
+    async getTrueType(): Promise<Type> {
+        return this.getIntrinsicType("getTrueType");
+    }
+
+    /** Get (or create) the singleton type for a string literal value. Always returns a type. */
+    async getStringLiteralType(value: string): Promise<Type> {
+        const data = await this.client.apiRequest("getStringLiteralType", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            value,
+        });
+        return this.objectRegistry.getOrCreateType(data);
+    }
+
+    /** Get (or create) the singleton type for a numeric literal value. Always returns a type. */
+    async getNumberLiteralType(value: number): Promise<Type> {
+        const data = await this.client.apiRequest("getNumberLiteralType", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            value: encodeNumberLiteralValue(value),
+        });
+        return this.objectRegistry.getOrCreateType(data);
+    }
+
+    /** Get (or create) the singleton type for a bigint literal value. Always returns a type. */
+    async getBigIntLiteralType(value: bigint): Promise<Type> {
+        const negative = value < 0n;
+        const absValue = negative ? -value : value;
+        const base10Value = absValue === 0n ? "" : absValue.toString();
+        const data = await this.client.apiRequest("getBigIntLiteralType", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            negative,
+            base10Value,
+        });
+        return this.objectRegistry.getOrCreateType(data);
+    }
+
+    async getJsxIntrinsicTagNamesAt(location: Node): Promise<readonly Symbol[]> {
+        const data = await this.client.apiRequest("getJsxIntrinsicTagNamesAt", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            location: getNodeRequestHandle(location),
+        });
+        return data ? data.map(d => this.objectRegistry.getOrCreateSymbol(d)) : [];
+    }
+
+    /**
+     * Look up a private identifier (e.g. `"#foo"`, including the leading `#`) lexically in scope
+     * at `location`, and if found, return the corresponding property of `type`.
+     */
+    async getPrivateIdentifierPropertyOfType(type: Type, name: string, location: Node): Promise<Symbol | undefined> {
+        const data = await this.client.apiRequest("getPrivateIdentifierPropertyOfType", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            type: type.id,
+            name,
+            location: getNodeRequestHandle(location),
+        });
+        return data ? this.objectRegistry.getOrCreateSymbol(data) : undefined;
+    }
 
     async typeToTypeNode(type: Type, enclosingDeclaration?: Node, flags?: number): Promise<TypeNode | undefined> {
         const binaryData = await this.client.apiRequestBinary("typeToTypeNode", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
-            location: enclosingDeclaration ? getNodeId(enclosingDeclaration) : undefined,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
             flags,
         });
         if (!binaryData) return undefined;
@@ -2181,22 +3085,135 @@ export class Checker {
     async signatureToSignatureDeclaration(signature: Signature, kind: SyntaxKind, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Promise<Node | undefined> {
         const binaryData = await this.client.apiRequestBinary("signatureToSignatureDeclaration", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             signature: signature.id,
             kind,
-            location: enclosingDeclaration ? getNodeId(enclosingDeclaration) : undefined,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
             flags,
         });
         if (!binaryData) return undefined;
-        return decodeNode(binaryData) as Node;
+        return decodeNode(binaryData);
+    }
+
+    async symbolToEntityName(symbol: Symbol, meaning: SymbolFlags, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Promise<EntityName | undefined> {
+        const binaryData = await this.client.apiRequestBinary("symbolToEntityName", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            symbol: symbol.reference,
+            meaning,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+            flags,
+        });
+        if (!binaryData) return undefined;
+        return decodeNode(binaryData) as EntityName;
+    }
+
+    async symbolToExpression(symbol: Symbol, meaning: SymbolFlags, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Promise<Expression | undefined> {
+        const binaryData = await this.client.apiRequestBinary("symbolToExpression", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            symbol: symbol.reference,
+            meaning,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+            flags,
+        });
+        if (!binaryData) return undefined;
+        return decodeNode(binaryData) as Expression;
+    }
+
+    async symbolToParameterDeclaration(symbol: Symbol, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Promise<ParameterDeclaration | undefined> {
+        const binaryData = await this.client.apiRequestBinary("symbolToParameterDeclaration", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            symbol: symbol.reference,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+            flags,
+        });
+        if (!binaryData) return undefined;
+        return decodeNode(binaryData) as ParameterDeclaration;
+    }
+
+    async symbolToTypeParameterDeclarations(symbol: Symbol, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Promise<readonly TypeParameterDeclaration[] | undefined> {
+        const data = await this.client.apiRequest("symbolToTypeParameterDeclarations", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            symbol: symbol.reference,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+            flags,
+        });
+        return data?.length ? data.map(node => decodeNode(sourceFileResponseToUint8Array(node)!) as TypeParameterDeclaration) : undefined;
+    }
+
+    async typeParameterToDeclaration(parameter: TypeParameter, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Promise<TypeParameterDeclaration | undefined> {
+        const binaryData = await this.client.apiRequestBinary("typeParameterToDeclaration", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            type: parameter.id,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+            flags,
+        });
+        if (!binaryData) return undefined;
+        return decodeNode(binaryData) as TypeParameterDeclaration;
+    }
+
+    async indexInfoToIndexSignatureDeclaration(info: IndexInfo, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Promise<IndexSignatureDeclaration | undefined> {
+        const declaration = info.declaration ? await info.declaration.resolve(this.project) : undefined;
+        const binaryData = await this.client.apiRequestBinary("indexInfoToIndexSignatureDeclaration", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            keyType: info.keyType.id,
+            valueType: info.valueType.id,
+            isReadonly: info.isReadonly,
+            declaration: declaration ? getNodeRequestHandle(declaration) : undefined,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+            flags,
+        });
+        if (!binaryData) return undefined;
+        return decodeNode(binaryData) as IndexSignatureDeclaration;
+    }
+
+    async typePredicateToString(predicate: TypePredicate, enclosingDeclaration?: Node, flags?: TypeFormatFlags): Promise<string> {
+        return this.client.apiRequest("typePredicateToString", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            kind: predicate.kind,
+            parameterName: predicate.parameterName,
+            parameterIndex: predicate.parameterIndex,
+            type: predicate.type?.id,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+            flags,
+        });
+    }
+
+    /** Formats a call or construct signature, using the signature's own kind. */
+    async signatureToString(signature: Signature, enclosingDeclaration?: Node, flags?: TypeFormatFlags): Promise<string> {
+        return this.client.apiRequest("signatureToString", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            signature: signature.id,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+            flags,
+        });
+    }
+
+    /** Formats a symbol, optionally qualifying its name relative to an enclosing declaration. */
+    async symbolToString(symbol: Symbol, enclosingDeclaration?: Node, meaning?: SymbolFlags, flags?: SymbolFormatFlags): Promise<string> {
+        return this.client.apiRequest("symbolToString", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            symbol: symbol.reference,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+            meaning,
+            flags,
+        });
     }
 
     async typeToString(type: Type, enclosingDeclaration?: Node, flags?: TypeFormatFlags): Promise<string> {
         const result = await this.client.apiRequest("typeToString", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
-            location: enclosingDeclaration ? getNodeId(enclosingDeclaration) : undefined,
+            location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
             flags,
         });
         if (typeof result !== "string") throw new TypeError("typeToString returned a non-string result");
@@ -2206,15 +3223,15 @@ export class Checker {
     async isContextSensitive(node: Node): Promise<boolean> {
         return this.client.apiRequest("isContextSensitive", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            location: getNodeId(node),
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
         });
     }
 
     async isArrayType(type: Type): Promise<boolean> {
         return this.client.apiRequest("isArrayType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
         });
     }
@@ -2239,9 +3256,44 @@ export class Checker {
     async isReadonlySymbol(symbol: Symbol): Promise<boolean> {
         return this.client.apiRequest("isReadonlySymbol", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
+            project: this.project.handle,
+            symbol: symbol.reference,
         });
+    }
+
+    /**
+     * Returns `true` if the function-like declaration is the implementation
+     * signature of a set of overloads (i.e. it has a body and is not a
+     * get/set accessor).
+     */
+    async isImplementationOfOverload(node: Node): Promise<boolean> {
+        return this.client.apiRequest("isImplementationOfOverload", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
+        });
+    }
+
+    /**
+     * Get the property symbol corresponding to an identifier in a destructuring
+     * assignment or `for..of` statement, e.g. `a` in `({ property1: a } = obj)`.
+     */
+    async getPropertySymbolOfDestructuringAssignment(location: Identifier): Promise<Symbol | undefined> {
+        const data = await this.client.apiRequest("getPropertySymbolOfDestructuringAssignment", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            location: getNodeRequestHandle(location),
+        });
+        return data ? this.objectRegistry.getOrCreateSymbol(data) : undefined;
+    }
+
+    /** Get all ambient modules declared in the program (e.g. `declare module "foo" { ... }`). */
+    async getAmbientModules(): Promise<readonly Symbol[]> {
+        const data = await this.client.apiRequest("getAmbientModules", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+        });
+        return data ? data.map(d => this.objectRegistry.getOrCreateSymbol(d)) : [];
     }
 
     /** Get the return type of a signature. Always returns a type. */
@@ -2256,7 +3308,7 @@ export class Checker {
     async getRestTypeOfSignature(signature: Signature): Promise<Type> {
         const data = await this.client.apiRequest("getRestTypeOfSignature", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             signature: signature.id,
         });
         return this.objectRegistry.getOrCreateType(data);
@@ -2265,7 +3317,7 @@ export class Checker {
     async getTypePredicateOfSignature(signature: Signature): Promise<TypePredicate | undefined> {
         const data = await this.client.apiRequest("getTypePredicateOfSignature", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             signature: signature.id,
         });
         if (!data) return undefined;
@@ -2306,7 +3358,7 @@ export class Checker {
     async getIndexInfoOfType(type: Type, kind: IndexKind): Promise<IndexInfo | undefined> {
         const data = await this.client.apiRequest("getIndexInfoOfType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
             kind,
         });
@@ -2314,24 +3366,18 @@ export class Checker {
             keyType: this.objectRegistry.getOrCreateType(data.keyType),
             valueType: this.objectRegistry.getOrCreateType(data.valueType),
             isReadonly: data.isReadonly ?? false,
-            declaration: data.declaration ? new NodeHandle<IndexSignatureDeclaration>(data.declaration, this.project) : undefined,
+            declaration: data.declaration ? this.objectRegistry.createNodeHandle<IndexSignatureDeclaration>(data.declaration) : undefined,
         } : undefined;
     }
 
     async getIndexTypeOfType(type: Type, kind: IndexKind): Promise<Type | undefined> {
-        const data = await this.client.apiRequest("getIndexTypeOfTypeByKind", {
-            snapshot: this.snapshotId,
-            project: this.project.id,
-            type: type.id,
-            kind,
-        });
-        return data ? this.objectRegistry.getOrCreateType(data) : undefined;
+        return kind === IndexKind.String ? type.getStringIndexType() : type.getNumberIndexType();
     }
 
     async getTypeOfPropertyOfType(type: Type, propertyName: string): Promise<Type | undefined> {
         const data = await this.client.apiRequest("getTypeOfPropertyOfType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
             name: propertyName,
         });
@@ -2353,7 +3399,7 @@ export class Checker {
     async getBaseConstraintOfType(type: Type): Promise<Type | undefined> {
         const data = await this.client.apiRequest("getBaseConstraintOfType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
         });
         return data ? this.objectRegistry.getOrCreateType(data) : undefined;
@@ -2362,7 +3408,7 @@ export class Checker {
     async getPropertyOfType(type: Type, name: string): Promise<Symbol | undefined> {
         const data = await this.client.apiRequest("getPropertyOfType", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
             name,
         });
@@ -2372,8 +3418,8 @@ export class Checker {
     async getConstantValue(node: Node): Promise<string | number | undefined> {
         const data = await this.client.apiRequest("getConstantValue", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            location: getNodeId(node),
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
         });
         if (!data || (typeof data.value !== "string" && typeof data.value !== "number")) {
             return undefined;
@@ -2394,8 +3440,8 @@ export class Checker {
     async getSignatureFromDeclaration(node: Node): Promise<Signature> {
         const data = await this.client.apiRequest("getSignatureFromDeclaration", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            location: getNodeId(node),
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
         });
         return this.objectRegistry.getOrCreateSignature(data);
     }
@@ -2403,8 +3449,8 @@ export class Checker {
     async getExportSpecifierLocalTargetSymbol(node: Node): Promise<Symbol | undefined> {
         const data = await this.client.apiRequest("getExportSpecifierLocalTargetSymbol", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            location: getNodeId(node),
+            project: this.project.handle,
+            location: getNodeRequestHandle(node),
         });
         return data ? this.objectRegistry.getOrCreateSymbol(data) : undefined;
     }
@@ -2417,8 +3463,8 @@ export class Checker {
     async getAliasedSymbol(symbol: Symbol): Promise<Symbol> {
         const data = await this.client.apiRequest("getAliasedSymbol", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
+            project: this.project.handle,
+            symbol: symbol.reference,
         });
         return this.objectRegistry.getOrCreateSymbol(data);
     }
@@ -2430,16 +3476,16 @@ export class Checker {
     async getFullyQualifiedName(symbol: Symbol): Promise<string> {
         return this.client.apiRequest("getFullyQualifiedName", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
+            project: this.project.handle,
+            symbol: symbol.reference,
         });
     }
 
     async getImmediateAliasedSymbol(symbol: Symbol): Promise<Symbol | undefined> {
         const data = await this.client.apiRequest("getImmediateAliasedSymbol", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
+            project: this.project.handle,
+            symbol: symbol.reference,
         });
         return data ? this.objectRegistry.getOrCreateSymbol(data) : undefined;
     }
@@ -2451,8 +3497,8 @@ export class Checker {
         if (symbol.checkFlags & CheckFlags.Instantiated) {
             const data = await this.client.apiRequest("getTargetSymbol", {
                 snapshot: this.snapshotId,
-                project: this.project.id,
-                symbol: symbol.id,
+                project: this.project.handle,
+                symbol: symbol.reference,
             });
             return this.objectRegistry.getOrCreateSymbol(data);
         }
@@ -2462,8 +3508,8 @@ export class Checker {
     async getExportSymbolOfSymbol(symbol: Symbol): Promise<Symbol> {
         const data = await this.client.apiRequest("getExportSymbolOfSymbolForChecker", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
+            project: this.project.handle,
+            symbol: symbol.reference,
         });
         return this.objectRegistry.getOrCreateSymbol(data);
     }
@@ -2477,7 +3523,7 @@ export class Checker {
     private getWellKnownSymbols(): Promise<{ unknown: number; undefined: number; arguments: number; }> {
         return this.wellKnownSymbols ??= this.client.apiRequest("getWellKnownSymbols", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
         });
     }
 
@@ -2511,7 +3557,7 @@ export class Checker {
     private getWellKnownSignatures(): Promise<{ unknown: number; }> {
         return this.wellKnownSignatures ??= this.client.apiRequest("getWellKnownSignatures", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
         });
     }
 
@@ -2527,8 +3573,8 @@ export class Checker {
     async getExportsOfModule(symbol: Symbol): Promise<readonly Symbol[]> {
         const data = await this.client.apiRequest("getExportsOfModule", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
+            project: this.project.handle,
+            symbol: symbol.reference,
         });
         return data ? data.map(d => this.objectRegistry.getOrCreateSymbol(d)) : [];
     }
@@ -2536,8 +3582,8 @@ export class Checker {
     async getMemberInModuleExports(symbol: Symbol, name: string): Promise<Symbol | undefined> {
         const data = await this.client.apiRequest("getMemberInModuleExports", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
+            project: this.project.handle,
+            symbol: symbol.reference,
             name,
         });
         return data ? this.objectRegistry.getOrCreateSymbol(data) : undefined;
@@ -2546,8 +3592,8 @@ export class Checker {
     async getJsDocTagsOfSymbol(symbol: Symbol): Promise<readonly JSDocTagInfo[]> {
         const data = await this.client.apiRequest("getJsDocTags", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
+            project: this.project.handle,
+            symbol: symbol.reference,
         });
         return data ?? [];
     }
@@ -2555,8 +3601,8 @@ export class Checker {
     async getDocumentationCommentOfSymbol(symbol: Symbol): Promise<string> {
         return this.client.apiRequest("getDocumentationComment", {
             snapshot: this.snapshotId,
-            project: this.project.id,
-            symbol: symbol.id,
+            project: this.project.handle,
+            symbol: symbol.reference,
         });
     }
 
@@ -2566,31 +3612,28 @@ export class Checker {
     async getTypeArguments(type: TypeReference): Promise<readonly Type[]> {
         const data = await this.client.apiRequest("getTypeArguments", {
             snapshot: this.snapshotId,
-            project: this.project.id,
+            project: this.project.handle,
             type: type.id,
         });
         return data ? data.map(d => this.objectRegistry.getOrCreateType(d)) : [];
     }
 }
 
-export interface PrintNodeOptions {
-    preserveSourceNewlines?: boolean | undefined;
-    neverAsciiEscape?: boolean | undefined;
-    terminateUnterminatedLiterals?: boolean | undefined;
-}
-
 export class Printer {
     private client: Client;
 
-    constructor(client: Client) {
+    /** @internal */
+    static create(client: Client): Printer {
+        return new Printer(client);
+    }
+
+    private constructor(client: Client) {
         this.client = client;
     }
 
     async printNode(node: Node, options: PrintNodeOptions = {}): Promise<string> {
-        const encoded = encodeNode(node);
-        const base64 = uint8ArrayToBase64(encoded);
         return this.client.apiRequest("printNode", {
-            data: base64,
+            ...encodePrintNode(node, options.emitContext),
             preserveSourceNewlines: options.preserveSourceNewlines,
             neverAsciiEscape: options.neverAsciiEscape,
             terminateUnterminatedLiterals: options.terminateUnterminatedLiterals,
@@ -2598,86 +3641,83 @@ export class Printer {
     }
 
     async printFile(sourceFile: SourceFile, options: PrintNodeOptions = {}): Promise<string> {
-        const encoded = encodeNode(sourceFile);
-        const base64 = uint8ArrayToBase64(encoded);
-        return this.client.apiRequest("printNode", {
-            data: base64,
-            preserveSourceNewlines: options.preserveSourceNewlines,
-            neverAsciiEscape: options.neverAsciiEscape,
-            terminateUnterminatedLiterals: options.terminateUnterminatedLiterals,
-        });
-    }
-}
-
-export class SnapshotInternalAPI {
-    private snapshotId: number;
-    private client: Client;
-
-    constructor(snapshotId: number, client: Client) {
-        this.snapshotId = snapshotId;
-        this.client = client;
+        return this.printNode(sourceFile, options);
     }
 
-    /**
-     * Format a synthesized node with the correct indentation for insertion at a
-     * specific position in an existing source file.
-     *
-     * @param node The synthesized AST node to format.
-     * @param file The target file where the node will be inserted.
-     * @param position The UTF-16 code-unit offset in the target file for insertion.
-     * @returns The formatted text of the node, indented for the insertion position.
-     */
-    async formatNodeForInsertion(node: Node, file: DocumentIdentifier, position: number): Promise<string> {
-        const data = await this.client.apiRequest("getDefaultProjectForFile", {
-            snapshot: this.snapshotId,
-            file,
-        });
-        if (!data) {
-            throw new Error(`No project found for file: ${typeof file === "string" ? file : file.uri}`);
-        }
-
-        const encoded = encodeNode(node);
-        const base64 = uint8ArrayToBase64(encoded);
-        return this.client.apiRequest("formatNodeForInsertion", {
-            snapshot: this.snapshotId,
-            project: data.id,
-            file,
-            position,
-            data: base64,
-        });
+    createEmitContext(): EmitContext {
+        return createEmitContext();
     }
 }
 
 export class NodeHandle<out T extends Node = Node> {
     /**
-     * The project this handle was produced in, used as the default for {@link resolve}.
+     * The project where this handle was first materialized, used as the default for {@link resolve}.
      * Node handles are only meaningful within a project's program, so the producing project
      * is remembered so callers don't have to pass it explicitly.
      */
-    private readonly canonicalProject: Project;
+    private readonly canonicalProject: Project | undefined;
+    /** The owning source file of a file-owned symbol's declaration. */
+    private readonly fileOwner: SourceFileOwner | undefined;
     readonly index: number;
     readonly kind: SyntaxKind;
-    readonly path: Path;
+    /** Identity of the exact parsed source file, shared across programs that reuse that AST. */
+    readonly sourceFileId: string;
+    /** Retrieval metadata; never used to substitute a different source-file AST. */
+    readonly path: PathKey;
 
-    constructor(handle: string, canonicalProject: Project) {
-        const parsed = parseNodeHandle(handle);
+    /** @internal */
+    static create<T extends Node = Node>(handle: string, canonicalProject: Project | undefined, fileOwner?: SourceFileOwner): NodeHandle<T> {
+        return new NodeHandle<T>(handle, canonicalProject, fileOwner);
+    }
+
+    private constructor(handle: string, canonicalProject: Project | undefined, fileOwner?: SourceFileOwner) {
+        const parsed = parseNodeHandleFromCompiler(handle);
         this.index = parsed.index;
         this.kind = parsed.kind;
+        this.sourceFileId = parsed.sourceFileId;
         this.path = parsed.path;
         this.canonicalProject = canonicalProject;
+        this.fileOwner = fileOwner;
     }
 
     /**
      * Resolve this handle to the actual AST node by fetching the source file from a project
      * and looking up the node by index. If no project is passed, the project that produced
-     * the handle is used.
+     * the handle is used. Declarations of file-owned symbols identify an exact source file and
+     * resolve through it, independently of any project. A different AST at the
+     * same path is never substituted.
      */
-    async resolve(project: Project = this.canonicalProject): Promise<T | undefined> {
-        const sourceFile = await project.program.getSourceFile(this.path);
-        if (!sourceFile) {
-            return undefined;
+    async resolve(project: Project | undefined = this.canonicalProject): Promise<T | undefined> {
+        if (this.fileOwner) {
+            const sourceFile = this.fileOwner.record.file ?? await this.fetchOwnerFile(this.fileOwner);
+            return this.resolveInFile(sourceFile);
         }
-        return (sourceFile as unknown as RemoteSourceFile).getOrCreateNodeAtIndex(this.index) as T | undefined;
+        if (!project) throw new Error(`Node handle for source file '${this.sourceFileId}' has no project context`);
+        const sourceFile = await project.program.getSourceFileByPath(this.path);
+        if (!sourceFile) {
+            throw new Error("Node handle source file is not part of the requested program");
+        }
+        return this.resolveInFile(sourceFile as unknown as RemoteSourceFile);
+    }
+
+    private resolveInFile(sourceFile: RemoteSourceFile): T | undefined {
+        if (sourceFile.nodeId !== this.sourceFileId) {
+            throw new Error(`Node handle source file is not part of the requested program`);
+        }
+        const node = sourceFile.getOrCreateNodeAtIndex(this.index);
+        if (!node || node.kind !== this.kind) {
+            throw new Error("Node handle does not identify a node of the expected kind");
+        }
+        return node as T;
+    }
+
+    private async fetchOwnerFile(fileOwner: SourceFileOwner): Promise<RemoteSourceFile> {
+        const data = await fileOwner.api.client.apiRequestBinary("getCachedSourceFile", { file: fileOwner.record.descriptor });
+        if (!data) throw new Error(`Source file '${fileOwner.record.descriptor.fileName}' is not available`);
+        return fileOwner.api.sourceFileCache.attachFile(
+            fileOwner.record,
+            new RemoteSourceFile(data, new Wtf8Decoder(), fileOwner.api.client.getTimingCollector(), fileOwner.api),
+        );
     }
 }
 
@@ -2699,51 +3739,84 @@ export interface SignatureUsage {
     call?: NodeHandle | undefined;
 }
 
-export class Symbol {
-    private objectRegistry: SnapshotObjectRegistry;
-    /**
-     * The project this symbol was first observed in, used as the default project for
-     * lookups that need a project context (members/exports/parent). Symbols are shared
-     * snapshot-wide, so these lookups can otherwise be ambiguous about which project to use.
-     */
-    private readonly canonicalProject: Project;
+/** A cached source-file record and its owning API. */
+interface SourceFileOwner {
+    readonly record: CachedSourceFile<Symbol>;
+    readonly api: API<boolean>;
+}
 
-    readonly id: number;
+type SymbolStorage =
+    | { readonly kind: typeof SymbolOwnerKind.File; readonly owner: SourceFileOwner; }
+    | { readonly kind: typeof SymbolOwnerKind.Snapshot; readonly registry: ProjectObjectRegistry; };
+
+export class Symbol {
+    private readonly storage: SymbolStorage;
+
+    get id(): number {
+        return this.reference.id;
+    }
     /** The escaped (`__String`) name, used as the key in member/export tables. */
     readonly escapedName: __String;
-    /** The display name (escaped underscores removed). */
+    /** The display name, including the source spelling of private identifiers. */
     readonly name: string;
     readonly flags: SymbolFlags;
     readonly checkFlags: CheckFlags;
-    readonly declarations: readonly NodeHandle<Declaration>[];
-    readonly valueDeclaration: NodeHandle<Declaration> | undefined;
-    private readonly parent!: number;
-    private readonly exportSymbol!: number;
+    /** @internal */
+    readonly reference: SymbolReference;
+    // Declaration handles are kept in their wire form until first accessed.
+    private readonly declarationHandles: readonly string[] | undefined;
+    private readonly valueDeclarationHandle: string | undefined;
+    private declarationsCache: readonly NodeHandle<Declaration>[] | undefined;
+    private valueDeclarationCache: NodeHandle<Declaration> | undefined;
+    private readonly parent!: CompactSymbolReference;
+    private readonly exportSymbol!: CompactSymbolReference;
     private membersCache: Promise<ReadonlyMap<__String, Symbol>> | undefined;
     private exportsCache: Promise<ReadonlyMap<__String, Symbol>> | undefined;
 
-    constructor(data: SymbolResponse, objectRegistry: SnapshotObjectRegistry) {
-        this.objectRegistry = objectRegistry;
+    /** @internal */
+    static create(data: SymbolResponse, storage: SymbolStorage): Symbol {
+        return new Symbol(data, storage);
+    }
 
-        this.id = data.id;
+    private constructor(data: SymbolResponse, storage: SymbolStorage) {
+        if (data.reference.kind !== storage.kind) throw new Error(`Symbol ${data.reference.id} has mismatched ownership and storage`);
+        this.storage = storage;
+        this.reference = data.reference;
+
         this.escapedName = data.name as __String;
-        this.name = unescapeLeadingUnderscores(data.name as __String);
+        this.name = symbolName(this);
         this.flags = data.flags;
-        this.checkFlags = data.checkFlags;
-        const canonicalProject = objectRegistry.getProject(data.project);
-        if (!canonicalProject) {
-            throw new Error(`Symbol ${data.id} references unknown canonical project '${data.project}'`);
-        }
-        this.canonicalProject = canonicalProject;
-        this.declarations = (data.declarations ?? []).map(d => new NodeHandle<Declaration>(d, canonicalProject));
-        this.valueDeclaration = data.valueDeclaration ? new NodeHandle<Declaration>(data.valueDeclaration, canonicalProject) : undefined;
+        this.checkFlags = data.checkFlags ?? 0;
+        this.declarationHandles = data.declarations;
+        this.valueDeclarationHandle = data.valueDeclaration;
+        this.declarationsCache = undefined;
+        this.valueDeclarationCache = undefined;
 
         if (data.parent !== undefined) this.parent = data.parent;
         if (data.exportSymbol !== undefined) this.exportSymbol = data.exportSymbol;
     }
 
+    get declarations(): readonly NodeHandle<Declaration>[] {
+        return this.declarationsCache ??= this.declarationHandles?.map(handle => this.createDeclarationHandle(handle)) ?? [];
+    }
+
+    get valueDeclaration(): NodeHandle<Declaration> | undefined {
+        if (this.valueDeclarationCache === undefined && this.valueDeclarationHandle) {
+            this.valueDeclarationCache = this.createDeclarationHandle(this.valueDeclarationHandle);
+        }
+        return this.valueDeclarationCache;
+    }
+
+    private createDeclarationHandle(handle: string): NodeHandle<Declaration> {
+        // A file-owned symbol has no canonical project; its declarations resolve through its file.
+        return this.storage.kind === SymbolOwnerKind.Snapshot
+            ? this.storage.registry.createNodeHandle<Declaration>(handle)
+            : NodeHandle.create<Declaration>(handle, /*canonicalProject*/ undefined, this.storage.owner);
+    }
+
     async getParent(): Promise<Symbol | undefined> {
-        return this.objectRegistry.fetchSymbol(this, "getParentOfSymbol", this.parent, this.canonicalProject.id);
+        if (!this.parent) return undefined;
+        return this.fetchSymbol("getParentOfSymbol", this.parent);
     }
 
     /**
@@ -2763,7 +3836,7 @@ export class Symbol {
     }
 
     private async fetchSymbolTable(method: SymbolsPropertyMethod): Promise<ReadonlyMap<__String, Symbol>> {
-        const symbols = await this.objectRegistry.fetchSymbols(this, method, undefined, this.canonicalProject.id);
+        const symbols = await this.fetchSymbols(method);
         const table = new Map<__String, Symbol>();
         for (const symbol of symbols) {
             table.set(symbol.escapedName, symbol);
@@ -2773,7 +3846,7 @@ export class Symbol {
 
     async getExportSymbol(): Promise<Symbol> {
         if (!this.exportSymbol) return this;
-        return this.objectRegistry.fetchSymbol(this, "getExportSymbolOfSymbol", this.exportSymbol, this.canonicalProject.id);
+        return this.fetchSymbol("getExportSymbolOfSymbol", this.exportSymbol);
     }
 
     async getJsDocTags(checker: Checker): Promise<readonly JSDocTagInfo[]> {
@@ -2783,9 +3856,62 @@ export class Symbol {
     async getDocumentationComment(checker: Checker): Promise<string> {
         return checker.getDocumentationCommentOfSymbol(this);
     }
+
+    private async fetchSymbol(method: SymbolPropertyMethod, reference: CompactSymbolReference): Promise<Symbol> {
+        if (this.storage.kind === SymbolOwnerKind.Snapshot) {
+            return this.storage.registry.fetchSymbol(this, method, reference);
+        }
+        const fileOwner = this.storage.owner;
+        // A file-owned symbol's relationships are always owned by the same file.
+        const cached = reference.file === fileOwner.record.descriptor.nodeId ? fileOwner.record.symbolsById.get(reference.id) : undefined;
+        if (cached) return cached;
+        const data = await fileOwner.api.client.apiRequest(method, { symbol: this.reference });
+        if (!data) throw new Error(`${method} returned null symbol for Symbol ${this.id}`);
+        return this.internFileSymbol(fileOwner, data);
+    }
+
+    private async fetchSymbols(method: SymbolsPropertyMethod): Promise<readonly Symbol[]> {
+        if (this.storage.kind === SymbolOwnerKind.Snapshot) {
+            return this.storage.registry.fetchSymbols(this, method);
+        }
+        const fileOwner = this.storage.owner;
+        const data = await fileOwner.api.client.apiRequest(method, { symbol: this.reference });
+        return data?.map(symbol => this.internFileSymbol(fileOwner, symbol)) ?? [];
+    }
+
+    private internFileSymbol(fileOwner: SourceFileOwner, data: ProtocolSymbolResponse): Symbol {
+        validateSymbolResponse(data);
+        const reference = data.reference;
+        if (reference.kind !== SymbolOwnerKind.File) throw new Error(`Symbol ${reference.id} is not file-owned`);
+        return fileOwner.api.sourceFileCache.getOrCreateSymbol(fileOwner.record, reference.file, reference.id, () => Symbol.create(data, { kind: SymbolOwnerKind.File, owner: fileOwner }));
+    }
+}
+
+class ConditionalTypeRootObject implements ConditionalTypeRoot {
+    readonly node: NodeHandle<ConditionalTypeNode>;
+    readonly checkType: Type;
+    readonly extendsType: Type;
+    readonly isDistributive: boolean;
+    readonly inferTypeParameters: readonly TypeParameter[];
+    readonly outerTypeParameters: readonly TypeParameter[];
+    readonly alias: TypeAlias | undefined;
+
+    constructor(data: ConditionalTypeRootResponse, node: string, registry: ProjectObjectRegistry) {
+        this.node = registry.createNodeHandle(node);
+        this.checkType = registry.getOrCreateType(data.checkType);
+        this.extendsType = registry.getOrCreateType(data.extendsType);
+        this.isDistributive = data.isDistributive;
+        this.inferTypeParameters = (data.inferTypeParameters ?? []).map(type => registry.getOrCreateType(type));
+        this.outerTypeParameters = (data.outerTypeParameters ?? []).map(type => registry.getOrCreateType(type));
+        this.alias = data.alias && {
+            symbol: registry.getOrCreateSymbol(data.alias.symbol),
+            typeArguments: (data.alias.typeArguments ?? []).map(type => registry.getOrCreateType(type)),
+        };
+    }
 }
 
 class TypeObject implements Type {
+    private readonly conditionalRootNode: string | undefined;
     private objectRegistry: ProjectObjectRegistry;
 
     // Fields included in TypeResponse. References to other objects are stored as IDs
@@ -2793,12 +3919,14 @@ class TypeObject implements Type {
     readonly id: number;
     readonly flags: TypeFlags;
     readonly objectFlags!: ObjectFlags;
-    readonly symbol!: number;
+    readonly symbol!: CompactSymbolReference;
     readonly value!: string | number | boolean | bigint;
     readonly intrinsicName!: string;
+    readonly escapedName!: __String;
     readonly isThisType!: boolean;
     readonly freshType!: number;
     readonly regularType!: number;
+    readonly origin!: number;
     readonly target!: number;
     private readonly tupleType: boolean;
     readonly typeParameters!: readonly number[];
@@ -2806,7 +3934,7 @@ class TypeObject implements Type {
     readonly localTypeParameters!: readonly number[];
     readonly thisType!: number;
     readonly aliasTypeArguments!: readonly number[];
-    readonly aliasSymbol!: number;
+    readonly aliasSymbol!: CompactSymbolReference;
     readonly elementFlags!: readonly ElementFlags[];
     readonly fixedLength!: number;
     readonly readonly!: boolean;
@@ -2818,6 +3946,10 @@ class TypeObject implements Type {
     readonly extendsType!: number;
     readonly baseType!: number;
     readonly substConstraint!: number;
+    readonly typeParameter!: number;
+    readonly constraintType!: number;
+    readonly nameType!: number;
+    readonly templateType!: number;
 
     // Cached results of lazy fetches, not included in TypeResponse
     // (typically because they require some amount of computation or
@@ -2837,6 +3969,7 @@ class TypeObject implements Type {
     private constructSignatures: readonly Signature[] | false;
     private indexInfos: readonly IndexInfo[] | false;
     private baseTypes: readonly Type[] | false;
+    private types: readonly Type[] | false;
     private stringIndexType: Type | undefined | false;
     private numberIndexType: Type | undefined | false;
 
@@ -2845,14 +3978,15 @@ class TypeObject implements Type {
 
         this.id = data.id;
         this.flags = data.flags;
-        if (data.objectFlags !== undefined) this.objectFlags = data.objectFlags;
+        this.objectFlags = data.objectFlags ?? 0;
         if (data.symbol !== undefined) this.symbol = data.symbol;
-        if (data.value != null) {
+        const typeValue = data.value;
+        if (typeValue != undefined) {
             // BigInt literal values are serialized as decimal strings (e.g. "-123") because
             // JSON cannot represent bigint. Decode them back into a real bigint here.
-            const value = data.value as string | number | boolean;
+            const value = typeValue as string | number | boolean;
             if (data.flags & TypeFlags.BigIntLiteral) {
-                this.value = BigInt(value as string);
+                this.value = BigInt(value);
             }
             // JSON cannot represent infinities, so the API serializes them as strings.
             else if (data.flags & TypeFlags.NumberLiteral && typeof value === "string") {
@@ -2871,9 +4005,11 @@ class TypeObject implements Type {
             }
         }
         if (data.intrinsicName !== undefined) this.intrinsicName = data.intrinsicName;
-        if (data.isThisType !== undefined) this.isThisType = data.isThisType;
+        if (data.escapedName !== undefined) this.escapedName = data.escapedName as __String;
+        this.isThisType = data.isThisType ?? false;
         if (data.freshType !== undefined) this.freshType = data.freshType;
         if (data.regularType !== undefined) this.regularType = data.regularType;
+        if (data.origin !== undefined) this.origin = data.origin;
         if (data.target !== undefined) this.target = data.target;
         this.tupleType = data.isTupleType ?? false;
         this.typeParameters = data.typeParameters ?? [];
@@ -2895,8 +4031,13 @@ class TypeObject implements Type {
         if (data.indexType !== undefined) this.indexType = data.indexType;
         if (data.checkType !== undefined) this.checkType = data.checkType;
         if (data.extendsType !== undefined) this.extendsType = data.extendsType;
+        this.conditionalRootNode = data.conditionalRootNode;
         if (data.baseType !== undefined) this.baseType = data.baseType;
         if (data.substConstraint !== undefined) this.substConstraint = data.substConstraint;
+        if (data.typeParameter !== undefined) this.typeParameter = data.typeParameter;
+        if (data.constraintType !== undefined) this.constraintType = data.constraintType;
+        if (data.nameType !== undefined) this.nameType = data.nameType;
+        if (data.templateType !== undefined) this.templateType = data.templateType;
 
         this.trueType = false;
         this.falseType = false;
@@ -2911,6 +4052,7 @@ class TypeObject implements Type {
         this.constructSignatures = false;
         this.indexInfos = false;
         this.baseTypes = false;
+        this.types = false;
         this.stringIndexType = false;
         this.numberIndexType = false;
     }
@@ -3016,6 +4158,10 @@ class TypeObject implements Type {
         return this.objectRegistry.fetchOptionalType(this, "getRegularTypeOfType", this.regularType);
     }
 
+    async getOrigin(): Promise<Type | undefined> {
+        return this.objectRegistry.fetchOptionalType(this, "getOriginOfType", this.origin);
+    }
+
     async getTypes(): Promise<readonly Type[] | undefined> {
         // Only union, intersection, and template literal types have constituent
         // types; any other kind has none, so return undefined rather than sending
@@ -3023,7 +4169,10 @@ class TypeObject implements Type {
         if (!(this.flags & (TypeFlags.UnionOrIntersection | TypeFlags.TemplateLiteral))) {
             return undefined;
         }
-        return this.objectRegistry.fetchTypes(this, "getTypesOfType");
+        if (this.types === false) {
+            this.types = await this.objectRegistry.fetchTypes(this, "getTypesOfType");
+        }
+        return this.types;
     }
 
     async getTypeParameters(): Promise<readonly TypeParameter[]> {
@@ -3039,11 +4188,27 @@ class TypeObject implements Type {
     }
 
     async getThisType(): Promise<TypeParameter | undefined> {
-        return this.objectRegistry.fetchOptionalType(this, "getThisTypeOfType", this.thisType) as Promise<TypeParameter | undefined>;
+        return this.objectRegistry.fetchOptionalType<TypeParameter>(this, "getThisTypeOfType", this.thisType);
     }
 
     async getAliasTypeArguments(): Promise<readonly Type[]> {
         return this.objectRegistry.fetchTypes(this, "getAliasTypeArgumentsOfType", this.aliasTypeArguments);
+    }
+
+    async getTypeParameter(): Promise<TypeParameter> {
+        return this.objectRegistry.fetchType(this, "getTypeParameterOfMappedType", this.typeParameter);
+    }
+
+    async getConstraintType(): Promise<Type> {
+        return this.objectRegistry.fetchType(this, "getConstraintTypeOfMappedType", this.constraintType);
+    }
+
+    async getNameType(): Promise<Type | undefined> {
+        return this.objectRegistry.fetchOptionalType(this, "getNameTypeOfMappedType", this.nameType);
+    }
+
+    async getTemplateType(): Promise<Type> {
+        return this.objectRegistry.fetchType(this, "getTemplateTypeOfMappedType", this.templateType);
     }
 
     async getObjectType(): Promise<Type> {
@@ -3052,6 +4217,11 @@ class TypeObject implements Type {
 
     async getIndexType(): Promise<Type> {
         return this.objectRegistry.fetchType(this, "getIndexTypeOfType", this.indexType);
+    }
+
+    async getRoot(): Promise<ConditionalTypeRoot> {
+        if (this.conditionalRootNode === undefined) throw new Error("Type has no conditional root");
+        return this.objectRegistry.fetchConditionalRoot(this, this.conditionalRootNode);
     }
 
     async getCheckType(): Promise<Type> {
@@ -3153,6 +4323,10 @@ class TypeObject implements Type {
         return isBooleanLiteralType(this);
     }
 
+    isUniqueESSymbolType(): this is UniqueESSymbolType {
+        return isUniqueESSymbolType(this);
+    }
+
     isTypeReference(): this is TypeReference {
         return isTypeReference(this);
     }
@@ -3191,6 +4365,10 @@ class TypeObject implements Type {
 
     isTypeParameter(): this is TypeParameter {
         return isTypeParameter(this);
+    }
+
+    isMappedType(): this is MappedType {
+        return !!(this.flags & TypeFlags.Object) && !!(this.objectFlags & ObjectFlags.Mapped);
     }
 }
 
@@ -3244,6 +4422,10 @@ export function isBooleanLiteralType(type: Type): type is BooleanLiteralType {
     return (type.flags & TypeFlags.BooleanLiteral) !== 0;
 }
 
+export function isUniqueESSymbolType(type: Type): type is UniqueESSymbolType {
+    return (type.flags & TypeFlags.UniqueESSymbol) !== 0;
+}
+
 export function isTypeReference(type: Type): type is TypeReference {
     return isObjectType(type) && (type.objectFlags & ObjectFlags.Reference) !== 0;
 }
@@ -3289,27 +4471,52 @@ export class Signature {
     private objectRegistry: ProjectObjectRegistry;
 
     readonly id: number;
-    readonly declaration?: NodeHandle<Declaration> | undefined;
+    private readonly project: Project;
+    private readonly declarationHandle: string | undefined;
+    private declarationCache: NodeHandle<Declaration> | undefined;
     readonly typeParameters?: readonly number[] | undefined;
-    readonly parameters: readonly number[];
-    readonly thisParameter?: number | undefined;
+    readonly parameters: readonly CompactSymbolReference[];
+    readonly thisParameter?: CompactSymbolReference | undefined;
     readonly target?: number | undefined;
     private returnType: number | false;
+    private typeArguments: readonly number[] | false;
 
-    constructor(data: SignatureResponse, project: Project, objectRegistry: ProjectObjectRegistry) {
+    /** @internal */
+    static create(data: SignatureResponse, project: Project, objectRegistry: ProjectObjectRegistry): Signature {
+        return new Signature(data, project, objectRegistry);
+    }
+
+    private constructor(data: SignatureResponse, project: Project, objectRegistry: ProjectObjectRegistry) {
         this.id = data.id;
-        this.flags = data.flags;
+        this.flags = data.flags ?? 0;
         this.objectRegistry = objectRegistry;
-        this.declaration = data.declaration ? new NodeHandle<Declaration>(data.declaration, project) : undefined;
+        this.project = project;
+        this.declarationHandle = data.declaration;
+        this.declarationCache = undefined;
         this.typeParameters = data.typeParameters ?? [];
         this.parameters = data.parameters ?? [];
         this.thisParameter = data.thisParameter;
         this.target = data.target;
         this.returnType = false;
+        this.typeArguments = false;
+    }
+
+    get declaration(): NodeHandle<Declaration> | undefined {
+        if (this.declarationCache === undefined && this.declarationHandle) {
+            this.declarationCache = this.objectRegistry.createNodeHandle<Declaration>(this.declarationHandle);
+        }
+        return this.declarationCache;
     }
 
     async getTypeParameters(): Promise<readonly TypeParameter[]> {
         return this.objectRegistry.fetchTypes(this, "getTypeParametersOfSignature", this.typeParameters) as Promise<readonly TypeParameter[]>;
+    }
+
+    /** Get inferred or explicit type arguments; empty when this signature has no instantiation. */
+    async getTypeArguments(): Promise<readonly Type[]> {
+        const result = await this.objectRegistry.fetchTypes(this, "getTypeArgumentsForResolvedSignature", this.typeArguments || undefined);
+        this.typeArguments = result.map(type => type.id);
+        return result;
     }
 
     async getParameters(): Promise<readonly Symbol[]> {
