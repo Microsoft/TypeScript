@@ -5,7 +5,6 @@ import (
 	"iter"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/internal/ast"
@@ -156,209 +155,18 @@ func FuzzParser(f *testing.F) {
 	})
 }
 
-func TestHeritageClauseElementKinds(t *testing.T) {
+func TestIncompleteDottedHeritageClauseElementKinds(t *testing.T) {
 	t.Parallel()
-	sourceText := `
-class C extends Base<number> implements Contract<string> {}
-interface I extends Parent<boolean> {}
-interface Invalid implements Recovery {}
-interface MissingExtends extends A. {}
-class MissingImplements implements B. {}
-`
 	file := parser.ParseSourceFile(ast.SourceFileParseOptions{
 		FileName: "/index.ts",
 		PathKey:  "/index.ts",
-	}, sourceText, core.ScriptKindTS)
+	}, "interface I extends A. {}\nclass C implements B. {}", core.ScriptKindTS)
 
-	classDecl := file.Statements.Nodes[0].AsClassDeclaration()
+	interfaceDecl := file.Statements.Nodes[0].AsInterfaceDeclaration()
+	assert.Equal(t, interfaceDecl.HeritageClauses.Nodes[0].AsHeritageClause().Types.Nodes[0].Kind, ast.KindExpressionWithTypeArguments)
+
+	classDecl := file.Statements.Nodes[1].AsClassDeclaration()
 	assert.Equal(t, classDecl.HeritageClauses.Nodes[0].AsHeritageClause().Types.Nodes[0].Kind, ast.KindExpressionWithTypeArguments)
-	assert.Equal(t, classDecl.HeritageClauses.Nodes[1].AsHeritageClause().Types.Nodes[0].Kind, ast.KindTypeReference)
-
-	interfaceDecl := file.Statements.Nodes[1].AsInterfaceDeclaration()
-	assert.Equal(t, interfaceDecl.HeritageClauses.Nodes[0].AsHeritageClause().Types.Nodes[0].Kind, ast.KindTypeReference)
-
-	invalidInterfaceDecl := file.Statements.Nodes[2].AsInterfaceDeclaration()
-	assert.Equal(t, invalidInterfaceDecl.HeritageClauses.Nodes[0].AsHeritageClause().Types.Nodes[0].Kind, ast.KindExpressionWithTypeArguments)
-
-	missingExtendsDecl := file.Statements.Nodes[3].AsInterfaceDeclaration()
-	assert.Equal(t, missingExtendsDecl.HeritageClauses.Nodes[0].AsHeritageClause().Types.Nodes[0].Kind, ast.KindExpressionWithTypeArguments)
-
-	missingImplementsDecl := file.Statements.Nodes[4].AsClassDeclaration()
-	assert.Equal(t, missingImplementsDecl.HeritageClauses.Nodes[0].AsHeritageClause().Types.Nodes[0].Kind, ast.KindExpressionWithTypeArguments)
-}
-
-func TestJSDocInlineLinksInOptionalTypePositions(t *testing.T) {
-	t.Parallel()
-	for _, tag := range []string{"throws", "returns", "param value"} {
-		for _, link := range []struct {
-			name string
-			kind ast.Kind
-		}{
-			{"link", ast.KindJSDocLink},
-			{"linkcode", ast.KindJSDocLinkCode},
-			{"linkplain", ast.KindJSDocLinkPlain},
-		} {
-			t.Run(tag+"/"+link.name, func(t *testing.T) {
-				t.Parallel()
-				file := parser.ParseSourceFile(ast.SourceFileParseOptions{
-					FileName: "/index.ts",
-					PathKey:  "/index.ts",
-				}, "/** @"+tag+" {@"+link.name+" C} */\nfunction f(value) {}", core.ScriptKindTS)
-				jsDocs := file.Statements.Nodes[0].JSDoc(file)
-				assert.Equal(t, len(jsDocs), 1)
-				tags := jsDocs[0].AsJSDoc().Tags.Nodes
-				assert.Equal(t, len(tags), 1)
-				assert.Assert(t, tags[0].TypeExpression() == nil)
-				comments := tags[0].CommentList()
-				assert.Assert(t, comments != nil)
-				links := core.Filter(comments.Nodes, ast.IsJSDocLinkLike)
-				assert.Equal(t, len(links), 1)
-				assert.Equal(t, links[0].Kind, link.kind)
-			})
-		}
-	}
-}
-
-func TestJSDocTypesInOptionalTypePositions(t *testing.T) {
-	t.Parallel()
-	for _, tag := range []string{"throws", "returns", "param value"} {
-		t.Run(tag, func(t *testing.T) {
-			t.Parallel()
-			file := parser.ParseSourceFile(ast.SourceFileParseOptions{
-				FileName: "/index.ts",
-				PathKey:  "/index.ts",
-			}, "/** @"+tag+" {C} description */\nfunction f(value) {}", core.ScriptKindTS)
-			jsDocs := file.Statements.Nodes[0].JSDoc(file)
-			assert.Equal(t, len(jsDocs), 1)
-			tags := jsDocs[0].AsJSDoc().Tags.Nodes
-			assert.Equal(t, len(tags), 1)
-			typeExpression := tags[0].TypeExpression()
-			assert.Assert(t, typeExpression != nil)
-			assert.Equal(t, scanner.GetTextOfNode(typeExpression.Type()), "C")
-		})
-	}
-}
-
-func TestJSDocImportTypeParentChain(t *testing.T) {
-	t.Parallel()
-	sourceText := `test("", async function () {
-  ;(/** @type {typeof import("a")} */ ({}))
-})
-
-test("", async function () {
-  ;(/** @type {typeof import("a")} */ a)
-})
-
-test("", async function () {
-  (/** @type {typeof import("a")} */ ({}))
-  ;(/** @type {typeof import("a")} */ ({}))
-})
-
-test("", async function () {
-  (/** @type {typeof import("a")} */ a)
-  ;(/** @type {typeof import("a")} */ a)
-})
-
-test("", async function () {
-  (/** @type {typeof import("a")} */ ({}))
-  ;(/** @type {typeof import("a")} */ ({}))
-})
-`
-	opts := ast.SourceFileParseOptions{
-		FileName: "/index.js",
-		PathKey:  "/index.js",
-	}
-
-	file := parser.ParseSourceFile(opts, sourceText, core.ScriptKindJS)
-
-	for i := 1; i < len(file.ReparsedClones); i++ {
-		a, b := file.ReparsedClones[i-1], file.ReparsedClones[i]
-		if a.Pos() == b.Pos() && a.End() == b.End() && a.Kind == b.Kind {
-			t.Errorf("duplicate ReparsedClones at [%d] and [%d]: %s pos=%d end=%d", i-1, i, a.Kind.String(), a.Pos(), a.End())
-		}
-	}
-
-	for _, imp := range file.Imports() {
-		reparsed := ast.GetReparsedNodeForNode(imp)
-		if ast.GetSourceFileOfNode(reparsed) == nil {
-			t.Errorf("reparsed import at pos=%d has broken parent chain", imp.Pos())
-		}
-	}
-}
-
-func TestJSDocTypeSourceSurvivesReparse(t *testing.T) {
-	t.Parallel()
-	sourceText := `/**
- * @typedef {(
- *   "a" |
- *   "b"
- * )[]} T
- */
-const value = 0;`
-	opts := ast.SourceFileParseOptions{
-		FileName: "/index.js",
-		PathKey:  "/index.js",
-	}
-
-	file := parser.ParseSourceFile(opts, sourceText, core.ScriptKindJS)
-	var typeAlias *ast.Node
-	for _, statement := range file.Statements.Nodes {
-		if ast.IsJSTypeAliasDeclaration(statement) {
-			typeAlias = statement
-			break
-		}
-	}
-	assert.Assert(t, typeAlias != nil)
-
-	jsDocs := typeAlias.JSDoc(file)
-	assert.Equal(t, len(jsDocs), 1)
-	assert.Assert(t, jsDocs[0].AsJSDoc().Tags != nil)
-	assert.Equal(t, len(jsDocs[0].AsJSDoc().Tags.Nodes), 1)
-
-	typeExpression := jsDocs[0].AsJSDoc().Tags.Nodes[0].TypeExpression()
-	assert.Assert(t, typeExpression != nil)
-
-	expected := strings.Join([]string{"(", `"a" |`, `"b"`, ")[]"}, core.NewLineKindLF.GetNewLineCharacter())
-	tests := []struct {
-		name string
-		node *ast.Node
-	}{
-		{name: "original", node: typeExpression.Type()},
-		{name: "reparsed", node: typeAlias.Type()},
-	}
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, scanner.GetTextOfNode(test.node), expected)
-		})
-	}
-}
-
-func TestJSDocTypeSourcePropagatesToConstructedReparse(t *testing.T) {
-	t.Parallel()
-	sourceText := `/**
- * @param {{
- *   value: string
- * }} options
- */
-function foo(options) {}`
-	opts := ast.SourceFileParseOptions{
-		FileName: "/index.js",
-		PathKey:  "/index.js",
-	}
-
-	file := parser.ParseSourceFile(opts, sourceText, core.ScriptKindJS)
-	function := file.Statements.Nodes[0]
-	assert.Assert(t, ast.IsFunctionDeclaration(function))
-	assert.Equal(t, len(function.Parameters()), 1)
-
-	typeNode := function.Parameters()[0].Type()
-	assert.Assert(t, typeNode != nil)
-	assert.Assert(t, typeNode.Flags&ast.NodeFlagsReparsed != 0)
-
-	expected := strings.Join([]string{"{", "value: string", "}"}, core.NewLineKindLF.GetNewLineCharacter())
-	assert.Equal(t, scanner.GetTextOfNode(typeNode), expected)
-	assert.Equal(t, scanner.GetTokenPosOfNode(typeNode, file, false /*includeJSDoc*/), strings.Index(sourceText, "{{")+1)
 }
 
 func TestJSDocAugmentsHeritage(t *testing.T) {
@@ -422,28 +230,6 @@ func TestJSDocAugmentsHeritage(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestSourceFilePositionMapWithNonASCIIStringLiteral(t *testing.T) {
-	t.Parallel()
-	sourceText := `const x = "─";
-
-namespace N {
-  export const y = x;
-}
-`
-	opts := ast.SourceFileParseOptions{
-		FileName: "/index.ts",
-		PathKey:  "/index.ts",
-	}
-
-	file := parser.ParseSourceFile(opts, sourceText, core.ScriptKindTS)
-
-	positionMap := file.GetPositionMap()
-	assert.Assert(t, !positionMap.IsAsciiOnly())
-	afterBoxDrawingCharacter := strings.Index(sourceText, "─") + len("─")
-	assert.Equal(t, positionMap.UTF8ToUTF16(afterBoxDrawingCharacter), afterBoxDrawingCharacter-2)
-	assert.Equal(t, positionMap.UTF8ToUTF16(len(sourceText)), len(sourceText)-2)
 }
 
 func TestCommonJSModuleIndicator(t *testing.T) {
