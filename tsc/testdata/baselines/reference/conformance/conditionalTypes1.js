@@ -223,6 +223,22 @@ function f23<T extends string[]>(x: T extends (infer U)[] ? U[] : never) {
     let e = x[0];  // string
 }
 
+function inferTuple<T>(x: T extends [infer U, infer V] ? [U, V] : never) {
+    return x;
+}
+
+function inferObject<T>(x: T extends { value: infer U } ? { value: U } : never) {
+    return x;
+}
+
+function inferFunction<T>(x: T extends () => infer U ? () => U : never) {
+    return x;
+}
+
+function inferNested<T>(x: T extends (infer U)[] ? U extends (infer V)[] ? [U[], V[]] : U[] : never) {
+    return x;
+}
+
 // Repros from #21664
 
 type Eq<T, U> = T extends U ? U extends T ? true : false : false;
@@ -362,6 +378,129 @@ type Weird1 = (<U extends boolean>(a: U) => never) extends
 type Weird2 = (<U extends boolean>(a: U) => U) extends 
     (<U extends true>(a: U) => infer T) ? T : never;
 
+// Identical distributive conditional types with locally inferred type parameters
+// should remain mutually assignable.
+function conditionalRelations<T>(
+    x: T extends { value: infer U } ? [T, U] : never,
+    y: T extends { value: infer U } ? [T, U] : never,
+) {
+    x = y;
+    y = x;
+}
+
+// The same should hold when the distributed type parameter is nested in an
+// inline object literal, a function type, or a nested conditional type.
+function conditionalRelations2<T>(
+    x: T extends { value: infer U } ? { t: T, u: U } : never,
+    y: T extends { value: infer U } ? { t: T, u: U } : never,
+) {
+    x = y;
+    y = x;
+}
+
+function conditionalRelations3<T>(
+    x: T extends { value: infer U } ? (t: T) => U : never,
+    y: T extends { value: infer U } ? (t: T) => U : never,
+) {
+    x = y;
+    y = x;
+}
+
+function conditionalRelations4<T>(
+    x: T extends { value: infer U } ? (U extends string ? { t: T, u: U } : { t: T }) : never,
+    y: T extends { value: infer U } ? (U extends string ? { t: T, u: U } : { t: T }) : never,
+) {
+    x = y;
+    y = x;
+}
+
+// The same should hold when one side is an instantiation that doesn't touch the
+// distributed type parameter, including in the extends and false types.
+function conditionalRelations5<T>(x: T extends { value: infer U } ? never : { t: T }) {
+    const make = <V>(v: V): T extends { value: infer U } ? never : { t: T, v: V } => null!;
+    x = make(1);
+}
+
+function conditionalRelations6<T>(x: T extends { self: T } ? { t: T } : never) {
+    const make = <V>(v: V): T extends { self: T } ? { t: T, v: V } : never => null!;
+    x = make(1);
+}
+
+function conditionalRelations7<T>(
+    x: T extends object ? { inner: [T] extends [string] ? { t: T } : never } : never,
+    y: [T] extends [string] ? { t: T } : never,
+) {
+    x.inner = y;
+    y = x.inner;
+}
+
+declare function pickT<V>(v: { t: V }): V;
+function conditionalRelations8<T>(x: T extends object ? { t: T } : never, t: T) {
+    let r = pickT(x);
+    r = t;
+}
+
+interface Box<X> { value: X }
+function conditionalRelations9<T>(
+    x: Box<T extends { value: infer U } ? { t: T, u: U } : never>,
+    y: Box<T extends { value: infer U } ? { t: T, u: U } : never>,
+) {
+    x = y;
+    y = x;
+}
+
+type Cond<T> = T extends { value: infer U } ? { t: T, u: U } : never;
+type Rec<T> = T extends object ? { next: Rec<T>, t: T } : never;
+function conditionalRelations10<T>(x: Cond<T>, y: T extends { value: infer U } ? { t: T, u: U } : never) {
+    x = y;
+    y = x;
+    const make = <V>(v: V): Cond<T> => null!;
+    x = make(1);
+}
+function conditionalRelations11<T>(x: Rec<T>, y: T extends object ? { next: Rec<T>, t: T } : never) {
+    x = y;
+    y = x;
+}
+
+function conditionalRelations12<T, U>(x: T extends string ? T : never, y: T, z: T extends string ? U : never) {
+    x = y;  // Error
+    x = z;  // Error
+    z = x;  // Error
+}
+
+type ElementType =
+    | { type: "text"; text: string }
+    | { type: "image"; src: string };
+interface Page {
+    addElement<T extends ElementType["type"] | (string & {})>(
+        attrs: { type: T } & (T extends ElementType["type"]
+            ? Partial<Omit<Extract<ElementType, { type: T }>, "type">>
+            : Record<string, any>),
+    ): void;
+}
+declare const returned: {
+    addElement<T extends ElementType["type"] | (string & {})>(
+        attrs: { type: T } & (T extends ElementType["type"]
+            ? Partial<Omit<Extract<ElementType, { type: T }>, "type">>
+            : Record<string, any>),
+    ): void;
+};
+const page: Page = returned;
+
+declare let f: <A>(m: A, r: (a: A extends string ? A : 0) => void) => void;
+let g: <A>(m: A, r: (a: A extends string ? A : 0) => void) => void = f;
+
+type SigA = { m<T, U extends T extends 0 ? 1 : 2>(u: U): void };
+type SigB = { m<T, U extends T extends 0 ? 1 : 2>(u: U): void };
+declare const sigs: SigA | SigB;
+sigs.m(2);
+
+function conditionalRelations13<T>() {
+    type C<X> = X extends 0 ? 1 : 2;
+    var a: T extends 0 ? 1 : 2;
+    var a: C<T>;
+}
+
 
 //// [conditionalTypes1.js]
 "use strict";
@@ -434,6 +573,18 @@ function f22(x) {
 function f23(x) {
     let e = x[0]; // string
 }
+function inferTuple(x) {
+    return x;
+}
+function inferObject(x) {
+    return x;
+}
+function inferFunction(x) {
+    return x;
+}
+function inferNested(x) {
+    return x;
+}
 const convert = (value) => value;
 const convert2 = (value) => value;
 function f31() {
@@ -459,6 +610,70 @@ function f50() {
 }
 var a = { o: 1, b: 2, c: [{ a: 1, c: '213' }] };
 assign(a, { o: 2, c: { 0: { a: 2, c: '213123' } } });
+// Identical distributive conditional types with locally inferred type parameters
+// should remain mutually assignable.
+function conditionalRelations(x, y) {
+    x = y;
+    y = x;
+}
+// The same should hold when the distributed type parameter is nested in an
+// inline object literal, a function type, or a nested conditional type.
+function conditionalRelations2(x, y) {
+    x = y;
+    y = x;
+}
+function conditionalRelations3(x, y) {
+    x = y;
+    y = x;
+}
+function conditionalRelations4(x, y) {
+    x = y;
+    y = x;
+}
+// The same should hold when one side is an instantiation that doesn't touch the
+// distributed type parameter, including in the extends and false types.
+function conditionalRelations5(x) {
+    const make = (v) => null;
+    x = make(1);
+}
+function conditionalRelations6(x) {
+    const make = (v) => null;
+    x = make(1);
+}
+function conditionalRelations7(x, y) {
+    x.inner = y;
+    y = x.inner;
+}
+function conditionalRelations8(x, t) {
+    let r = pickT(x);
+    r = t;
+}
+function conditionalRelations9(x, y) {
+    x = y;
+    y = x;
+}
+function conditionalRelations10(x, y) {
+    x = y;
+    y = x;
+    const make = (v) => null;
+    x = make(1);
+}
+function conditionalRelations11(x, y) {
+    x = y;
+    y = x;
+}
+function conditionalRelations12(x, y, z) {
+    x = y; // Error
+    x = z; // Error
+    z = x; // Error
+}
+const page = returned;
+let g = f;
+sigs.m(2);
+function conditionalRelations13() {
+    var a;
+    var a;
+}
 
 
 //// [conditionalTypes1.d.ts]
@@ -630,6 +845,18 @@ type T51 = IsNever<number>;
 type T52 = IsNever<any>;
 declare function f22<T>(x: T extends (infer U)[] ? U[] : never): void;
 declare function f23<T extends string[]>(x: T extends (infer U)[] ? U[] : never): void;
+declare function inferTuple<T>(x: T extends [infer U, infer V] ? [U, V] : never): T extends [infer U, infer V] ? [U, V] : never;
+declare function inferObject<T>(x: T extends {
+    value: infer U;
+} ? {
+    value: U;
+} : never): T extends {
+    value: infer U;
+} ? {
+    value: U;
+} : never;
+declare function inferFunction<T>(x: T extends () => infer U ? () => U : never): T extends () => infer U ? () => U : never;
+declare function inferNested<T>(x: T extends (infer U)[] ? U extends (infer V)[] ? [U[], V[]] : U[] : never): T extends (infer U)[] ? U extends (infer V)[] ? [U[], V[]] : U[] : never;
 type Eq<T, U> = T extends U ? U extends T ? true : false : false;
 type T60 = Eq<true, true>;
 type T61 = Eq<true, false>;
@@ -727,3 +954,129 @@ declare var a: {
 };
 type Weird1 = (<U extends boolean>(a: U) => never) extends (<U extends true>(a: U) => never) ? never : never;
 type Weird2 = (<U extends boolean>(a: U) => U) extends (<U extends true>(a: U) => infer T) ? T : never;
+declare function conditionalRelations<T>(x: T extends {
+    value: infer U;
+} ? [T, U] : never, y: T extends {
+    value: infer U;
+} ? [T, U] : never): void;
+declare function conditionalRelations2<T>(x: T extends {
+    value: infer U;
+} ? {
+    t: T;
+    u: U;
+} : never, y: T extends {
+    value: infer U;
+} ? {
+    t: T;
+    u: U;
+} : never): void;
+declare function conditionalRelations3<T>(x: T extends {
+    value: infer U;
+} ? (t: T) => U : never, y: T extends {
+    value: infer U;
+} ? (t: T) => U : never): void;
+declare function conditionalRelations4<T>(x: T extends {
+    value: infer U;
+} ? (U extends string ? {
+    t: T;
+    u: U;
+} : {
+    t: T;
+}) : never, y: T extends {
+    value: infer U;
+} ? (U extends string ? {
+    t: T;
+    u: U;
+} : {
+    t: T;
+}) : never): void;
+declare function conditionalRelations5<T>(x: T extends {
+    value: infer U;
+} ? never : {
+    t: T;
+}): void;
+declare function conditionalRelations6<T>(x: T extends {
+    self: T;
+} ? {
+    t: T;
+} : never): void;
+declare function conditionalRelations7<T>(x: T extends object ? {
+    inner: [T] extends [string] ? {
+        t: T;
+    } : never;
+} : never, y: [T] extends [string] ? {
+    t: T;
+} : never): void;
+declare function pickT<V>(v: {
+    t: V;
+}): V;
+declare function conditionalRelations8<T>(x: T extends object ? {
+    t: T;
+} : never, t: T): void;
+interface Box<X> {
+    value: X;
+}
+declare function conditionalRelations9<T>(x: Box<T extends {
+    value: infer U;
+} ? {
+    t: T;
+    u: U;
+} : never>, y: Box<T extends {
+    value: infer U;
+} ? {
+    t: T;
+    u: U;
+} : never>): void;
+type Cond<T> = T extends {
+    value: infer U;
+} ? {
+    t: T;
+    u: U;
+} : never;
+type Rec<T> = T extends object ? {
+    next: Rec<T>;
+    t: T;
+} : never;
+declare function conditionalRelations10<T>(x: Cond<T>, y: T extends {
+    value: infer U;
+} ? {
+    t: T;
+    u: U;
+} : never): void;
+declare function conditionalRelations11<T>(x: Rec<T>, y: T extends object ? {
+    next: Rec<T>;
+    t: T;
+} : never): void;
+declare function conditionalRelations12<T, U>(x: T extends string ? T : never, y: T, z: T extends string ? U : never): void;
+type ElementType = {
+    type: "text";
+    text: string;
+} | {
+    type: "image";
+    src: string;
+};
+interface Page {
+    addElement<T extends ElementType["type"] | (string & {})>(attrs: {
+        type: T;
+    } & (T extends ElementType["type"] ? Partial<Omit<Extract<ElementType, {
+        type: T;
+    }>, "type">> : Record<string, any>)): void;
+}
+declare const returned: {
+    addElement<T extends ElementType["type"] | (string & {})>(attrs: {
+        type: T;
+    } & (T extends ElementType["type"] ? Partial<Omit<Extract<ElementType, {
+        type: T;
+    }>, "type">> : Record<string, any>)): void;
+};
+declare const page: Page;
+declare let f: <A>(m: A, r: (a: A extends string ? A : 0) => void) => void;
+declare let g: <A>(m: A, r: (a: A extends string ? A : 0) => void) => void;
+type SigA = {
+    m<T, U extends T extends 0 ? 1 : 2>(u: U): void;
+};
+type SigB = {
+    m<T, U extends T extends 0 ? 1 : 2>(u: U): void;
+};
+declare const sigs: SigA | SigB;
+declare function conditionalRelations13<T>(): void;
