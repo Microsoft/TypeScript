@@ -622,6 +622,28 @@ func TestDecodeSourceFile_PostfixDecrement(t *testing.T) {
 	assert.Equal(t, postfix.Operator, ast.KindMinusMinusToken)
 }
 
+func TestDecodeNodes_JSDocParameterTag(t *testing.T) {
+	t.Parallel()
+	sf := parseSourceFile("/**\n * @param {string} a\n * @param b {number}\n */\nfunction f(a, b) {}")
+	tags := sf.Statements.Nodes[0].JSDoc(sf)[0].AsJSDoc().Tags.Nodes
+	assert.Equal(t, len(tags), 2)
+
+	for i, tag := range tags {
+		buf, _, err := encoder.EncodeNode(tag, sf)
+		assert.NilError(t, err)
+		decoded, err := encoder.DecodeNodes(buf)
+		assert.NilError(t, err)
+
+		original := tag.AsJSDocParameterOrPropertyTag()
+		param := decoded.AsJSDocParameterOrPropertyTag()
+		assert.Equal(t, param.IsNameFirst, i == 1)
+		assert.Equal(t, param.TagName.Text(), "param")
+		assert.Equal(t, param.Name().Text(), original.Name().Text())
+		assert.Equal(t, param.TypeExpression.Kind, ast.KindJSDocTypeExpression)
+		assert.Equal(t, param.TypeExpression.Type().Kind, original.TypeExpression.Type().Kind)
+	}
+}
+
 func BenchmarkDecodeSourceFile(b *testing.B) {
 	filePath := filepath.Join(repo.TestDataPath(), "fixtures/compiler/checker.ts")
 	fileContent, err := os.ReadFile(filePath)
