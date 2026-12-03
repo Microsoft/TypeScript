@@ -1050,8 +1050,8 @@ func (v *View) compareModuleSpecifiersForRanking(a, b *Fix) int {
 	if comparison := tspath.CompareNumberOfDirectorySeparators(a.ModuleSpecifier, b.ModuleSpecifier); comparison != 0 {
 		return comparison
 	}
-	aIsIndexReExport := a.IsReExport && isIndexFileName(a.ModuleFileName)
-	bIsIndexReExport := b.IsReExport && isIndexFileName(b.ModuleFileName)
+	aIsIndexReExport := isPreferredIndexReExport(a)
+	bIsIndexReExport := isPreferredIndexReExport(b)
 	if aIsIndexReExport != bIsIndexReExport {
 		if aIsIndexReExport {
 			return -1
@@ -1059,6 +1059,11 @@ func (v *View) compareModuleSpecifiersForRanking(a, b *Fix) int {
 		return 1
 	}
 	return 0
+}
+
+func isPreferredIndexReExport(fix *Fix) bool {
+	return (fix.ModuleSpecifierKind == modulespecifiers.ResultKindRelative || fix.ModuleSpecifierKind == modulespecifiers.ResultKindPaths) &&
+		fix.IsReExport && isIndexFileName(fix.ModuleFileName)
 }
 
 func (v *View) compareModuleSpecifiersForSorting(a, b *Fix) int {
