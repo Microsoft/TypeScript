@@ -11,77 +11,105 @@ import type {
     APIResponse as ProtocolResponse,
 } from "../proto.ts";
 import {
+    all,
     apiRequest,
+    type APIRequestGenerator,
     cacheGeneratorMethod,
 } from "./generatorSupport.ts";
 
-import { CheckFlags } from "#enums/checkFlags";
-import { CompletionItemKind } from "#enums/completionItemKind";
-import { DiagnosticCategory } from "#enums/diagnosticCategory";
-import { ElementFlags } from "#enums/elementFlags";
-import { EmitOnly } from "#enums/emitOnly";
-import { IndexKind } from "#enums/indexKind";
-import { JsxEmit } from "#enums/jsxEmit";
-import { ModuleKind } from "#enums/moduleKind";
-import { ModuleResolutionKind } from "#enums/moduleResolutionKind";
-import { NewLineKind } from "#enums/newLineKind";
-import { NodeBuilderFlags } from "#enums/nodeBuilderFlags";
-import { ObjectFlags } from "#enums/objectFlags";
-import { ScriptKind } from "#enums/scriptKind";
-import { SignatureFlags } from "#enums/signatureFlags";
-import { SignatureKind } from "#enums/signatureKind";
-import { SymbolFlags } from "#enums/symbolFlags";
-import { SymbolOwnerKind } from "#enums/symbolOwnerKind";
-import { TypeFlags } from "#enums/typeFlags";
-import { TypeFormatFlags } from "#enums/typeFormatFlags";
-import { TypePredicateKind } from "#enums/typePredicateKind";
+import { CheckFlags } from "../../../enums/checkFlags.js";
+import { CompletionItemKind } from "../../../enums/completionItemKind.js";
+import { DiagnosticCategory } from "../../../enums/diagnosticCategory.js";
+import { ElementFlags } from "../../../enums/elementFlags.js";
+import { EmitFlags } from "../../../enums/emitFlags.js";
+import { EmitOnly } from "../../../enums/emitOnly.js";
+import { IndexKind } from "../../../enums/indexKind.js";
+import { JsxEmit } from "../../../enums/jsxEmit.js";
+import { ModuleKind } from "../../../enums/moduleKind.js";
+import { ModuleResolutionKind } from "../../../enums/moduleResolutionKind.js";
+import { NewLineKind } from "../../../enums/newLineKind.js";
+import { NodeBuilderFlags } from "../../../enums/nodeBuilderFlags.js";
+import { ObjectFlags } from "../../../enums/objectFlags.js";
+import { ScriptKind } from "../../../enums/scriptKind.js";
+import { SignatureFlags } from "../../../enums/signatureFlags.js";
+import { SignatureKind } from "../../../enums/signatureKind.js";
+import { SymbolFlags } from "../../../enums/symbolFlags.js";
+import { SymbolFormatFlags } from "../../../enums/symbolFormatFlags.js";
+import { SymbolOwnerKind } from "../../../enums/symbolOwnerKind.js";
+import { TypeFlags } from "../../../enums/typeFlags.js";
+import { TypeFormatFlags } from "../../../enums/typeFormatFlags.js";
+import { TypePredicateKind } from "../../../enums/typePredicateKind.js";
 import {
     type __String,
+    type ArrayLiteralExpression,
     type CallLikeExpression,
+    type ConditionalTypeNode,
     type Declaration,
+    type EntityName,
     type Expression,
     type FileReference,
     type Identifier,
+    type ImportTypeNode,
     type IndexSignatureDeclaration,
     ModifierFlags,
     type NamedTupleMember,
     type Node,
+    type ObjectLiteralExpression,
     type ParameterDeclaration,
-    type Path,
+    type PathKey,
+    type PropertyAccessExpression,
+    type QualifiedName,
+    type RootedDirectoryPath,
+    type RootedFilePath,
     type SourceFile,
     type StringLiteralLikeNode,
+    symbolName,
     type SyntaxKind,
     type TypeNode,
-    unescapeLeadingUnderscores,
+    type TypeParameterDeclaration,
 } from "../../ast/index.ts";
 import { assertNever } from "../../internal/utils.ts";
 import {
     encodeNode,
+    sourceFileResponseToUint8Array,
     uint8ArrayToBase64,
 } from "../node/encoder.ts";
 import {
     decodeNode,
     getNodeId,
-    parseNodeHandle,
+    getNodeRequestHandle,
+    parseNodeHandleFromCompiler,
     readSourceFileLease,
     RemoteNode,
     RemoteSourceFile,
+    sourceFileDescriptor,
 } from "../node/node.ts";
 import { Wtf8Decoder } from "../node/wtf8.ts";
 import type {
-    APIOptions,
     LSPConnectionOptions,
+    SyncAPIOptions as APIOptions,
 } from "../options.ts";
 import {
-    createGetCanonicalFileName,
-    toPath,
+    canonicalize,
+    CaseSensitivity,
+    pathKey,
+    toRootedDirectoryPath,
+    toRootedPath,
 } from "../path.ts";
+import { prepareCompilerOptions } from "../prepareCompilerOptions.generated.ts";
+import {
+    createEmitContext,
+    type EmitContext,
+    encodePrintNode,
+    type PrintNodeOptions,
+} from "../printer.ts";
 import type {
     BuildResponse,
     CleanBuildResponse,
     CompactSymbolReference,
     CompilerOptions,
     CompletionPreferences,
+    ConditionalTypeRootResponse,
     ConfiguredProjectId,
     CreateBuildOrchestratorResponse,
     CreateProgramOptions as ProtocolCreateProgramOptions,
@@ -90,11 +118,11 @@ import type {
     CreateSnapshotResponse,
     CreateSourceFileOptions,
     Diagnostic,
-    DiagnosticResponse,
     DocumentIdentifier,
     DocumentPosition,
     EmitOutputResponse as ProtocolEmitOutputResponse,
     FileNotifications,
+    FormatCodeSettings,
     ImportAdderAction,
     InferredProjectId,
     IntrinsicTypeMethod,
@@ -103,19 +131,22 @@ import type {
     ModuleResolutionSpec,
     PackageId,
     ParsedCommandLine,
+    ProgramStatisticsResponse,
     ProjectId,
     ProjectReference,
     ProjectResponse,
     ProtocolSymbolResponse,
+    RawCompilerOptions,
     ReadConfigFileResponse,
     ReconfigureSnapshotProgramParams as ProtocolReconfigureSnapshotProgramParams,
+    RelationCacheSizes,
     ResolutionMode,
     ResolvedModule,
     ResolvedTypeReferenceDirective,
     ResolveModuleNameResult,
+    ResolveTypeReferenceDirectiveResult,
     SignaturePropertyMethod,
     SignatureResponse,
-    SourceFileDescriptor,
     SourceFileMetadata,
     StaticModuleResolution,
     SymbolPropertyMethod,
@@ -132,7 +163,6 @@ import type {
 } from "../proto.ts";
 import {
     resolveFileName,
-    toCreateSnapshotRequest,
     validateSymbolResponse,
 } from "../proto.ts";
 import {
@@ -142,7 +172,6 @@ import {
 import type {
     RequestTiming,
     TimingAccumulators,
-    TimingCollector,
     TimingInfo,
 } from "../timing.ts";
 import {
@@ -159,6 +188,7 @@ import type {
     CompletionInfo,
     CompletionOptions,
     ConditionalType,
+    ConditionalTypeRoot,
     EmitOutput,
     EmitOutputFile,
     EmitResult,
@@ -188,17 +218,25 @@ import type {
     TupleType,
     TupleTypeReference,
     Type,
+    TypeAlias,
     TypeParameter,
     TypePredicate,
     TypePredicateBase,
     TypeReference,
     UnionOrIntersectionType,
     UnionType,
+    UniqueESSymbolType,
 } from "./types.ts";
 
-export { formatDiagnostics, formatDiagnosticsWithColorAndContext } from "../diagnosticFormatter.ts";
+export type { RootedDirectoryPath, RootedFilePath, RootedPath } from "../../ast/index.ts";
+export { ModuleDetectionKind, NewLineKind, type PluginImport, ScriptTarget } from "../compilerOptions.generated.ts";
+export { flattenDiagnosticMessage, formatDiagnostics, formatDiagnosticsWithColorAndContext } from "../diagnosticFormatter.ts";
+export { sortAndDeduplicateDiagnostics } from "../diagnosticUtils.ts";
+export type { ClientTransportOptions, TransportOptionsBase } from "../options.ts";
 export { documentURIToFileName, fileNameToDocumentURI } from "../path.ts";
-export { CheckFlags, CompletionItemKind, DiagnosticCategory, ElementFlags, EmitOnly, IndexKind, JsxEmit, ModifierFlags, ModuleKind, ModuleResolutionKind, NodeBuilderFlags, ObjectFlags, ScriptKind, SignatureFlags, SignatureKind, SymbolFlags, SymbolOwnerKind, TypeFlags, TypeFormatFlags, TypePredicateKind };
+export type { EmitContext, PrintNodeOptions, SynthesizedComment } from "../printer.ts";
+export type { CompletionEntryLabelDetails, ImportSymbolAction } from "./types.ts";
+export { CheckFlags, CompletionItemKind, DiagnosticCategory, ElementFlags, EmitFlags, EmitOnly, IndexKind, JsxEmit, ModifierFlags, ModuleKind, ModuleResolutionKind, NodeBuilderFlags, ObjectFlags, ScriptKind, SignatureFlags, SignatureKind, SymbolFlags, SymbolFormatFlags, SymbolOwnerKind, TypeFlags, TypeFormatFlags, TypePredicateKind };
 export type {
     APIImportAdderAction as ImportAdderAction,
     APIOptions,
@@ -214,6 +252,7 @@ export type {
     CompletionOptions,
     CompletionPreferences,
     ConditionalType,
+    ConditionalTypeRoot,
     ConfiguredProjectId,
     CreateSourceFileOptions,
     Diagnostic,
@@ -223,6 +262,7 @@ export type {
     EmitOutputFile,
     EmitResult,
     FileNotifications,
+    FormatCodeSettings,
     FormatDiagnosticsHost,
     FreshableType,
     GenericType,
@@ -245,14 +285,18 @@ export type {
     ObjectType,
     PackageId,
     ParsedCommandLine,
+    ProgramStatisticsResponse,
     ProjectId,
     ProjectReference,
+    RawCompilerOptions,
     ReadConfigFileResponse,
+    RelationCacheSizes,
     RequestTiming,
     ResolutionMode,
     ResolvedModule,
     ResolvedTypeReferenceDirective,
     ResolveModuleNameResult,
+    ResolveTypeReferenceDirectiveResult,
     SourceFileMetadata,
     StaticModuleResolution,
     StringLiteralType,
@@ -269,12 +313,14 @@ export type {
     TupleTypeReference,
     Type,
     TypeAcquisition,
+    TypeAlias,
     TypeParameter,
     TypePredicate,
     TypePredicateBase,
     TypeReference,
     UnionOrIntersectionType,
     UnionType,
+    UniqueESSymbolType,
     UserPreferences,
 };
 
@@ -292,8 +338,9 @@ export type InProgressSnapshot = number & { readonly [inProgressSnapshotBrand]: 
 
 export type ResolveModuleNameCallback = (moduleName: string, containingDirectory: string, resolutionMode: ResolutionMode | undefined, options: ResolveModuleNameCallbackOptions) => StaticModuleResolution | undefined;
 
-export type CreateProgramOptions = Omit<ProtocolCreateProgramOptions, "moduleResolver"> & {
+export type CreateProgramOptions = Omit<ProtocolCreateProgramOptions, "moduleResolver" | "projectReferences"> & {
     moduleResolver?: ModuleResolver | undefined;
+    projectReferences?: readonly (Omit<ProjectReference, "path"> & { path: string; })[] | undefined;
 };
 export type CreateSnapshotProgramParams = Omit<ProtocolCreateSnapshotProgramParams, "options"> & { options?: CreateProgramOptions | undefined; };
 export type ReconfigureSnapshotProgramParams = Omit<ProtocolReconfigureSnapshotProgramParams, "options"> & { options?: CreateProgramOptions | undefined; };
@@ -335,7 +382,7 @@ function registerModuleResolutionCallback(client: Client, callback: ResolveModul
 }
 
 export interface TranspileOptions {
-    compilerOptions?: CompilerOptions | undefined;
+    compilerOptions?: RawCompilerOptions | undefined;
     fileName?: string | undefined;
     reportDiagnostics?: boolean | undefined;
 }
@@ -346,8 +393,7 @@ export interface TranspileOutput {
     sourceMapText?: string | undefined;
 }
 
-export { all, type AllAPIRequestGenerator, type AnyAPIRequestGenerator, type APIRequestGenerator, defer, type DeferredAPIRequestGenerator, type ExecutedGeneratorsResults } from "./generatorSupport.ts";
-import { sourceFileResponseToUint8Array } from "../node/encoder.ts";
+export { all, type AllAPIRequest, type AllAPIRequestGenerator, type AnyAPIRequestGenerator, type APIRequestGenerator, type APIRequestGeneratorYield, defer, type DeferredAPIRequest, type DeferredAPIRequestGenerator, type ExecutedGeneratorsResults, type GeneratorReturn } from "./generatorSupport.ts";
 import {
     type AnyAPIRequestGenerator,
     type ExecutedGeneratorsResults,
@@ -359,72 +405,77 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
     readonly client: Client;
     /** @internal */
     readonly sourceFileCache: SourceFileCache<Symbol>;
-    private toPath: ((fileName: string, basePath?: string) => Path) | undefined;
-    private currentDirectory: string | undefined;
+    private toPath: ((fileName: string, basePath?: string) => PathKey) | undefined;
     private readonly decoder = new Wtf8Decoder();
-    private getCanonicalFileNameWorker: ((fileName: string) => string) | undefined;
+    private currentDirectory: RootedDirectoryPath | undefined;
+    private caseSensitivity: CaseSensitivity | undefined;
     private initialized: boolean = false;
     private initializing: void | undefined;
     private activeSnapshots: Map<number, Snapshot> = new Map();
     private activeBuildOrchestrators: Set<BuildOrchestrator> = new Set();
     private activeSourceFileLeases: Map<number, RetainedSourceFile> = new Map();
     readonly printer: Printer;
-    readonly internal: InternalAPI;
+    readonly debug: DebugHandlers;
 
     constructor(options: APIOptions | LSPConnectionOptions = {}) {
         this.client = new Client(options);
         this.sourceFileCache = new SourceFileCache<Symbol>();
-        this.printer = new Printer(this.client);
-        this.internal = new InternalAPI(this.client, this.ensureInitialized);
+        this.printer = Printer.create(this.client);
+        this.debug = DebugHandlers.create(this.client, this.ensureInitialized);
     }
 
     /**
-     * Looks up a remote declaration's binder symbol. Throws for synthesized or configuration ASTs.
+     * Looks up a remote node's binder symbol. Throws for synthesized or configuration ASTs.
      */
     get getSymbol(): {
-        (declaration: Declaration): Symbol;
-        gen(declaration: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]>;
+        (node: Declaration): Symbol;
+        (node: Node): Symbol | undefined;
+        gen(node: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]>;
+        gen(node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
     } {
         const owner = this;
-        return cacheGeneratorMethod(
-            owner,
-            "getSymbol",
-            function (declaration: Declaration): Symbol {
-                const file = getRemoteSourceFile(declaration);
-                if (!file) throw new Error(`Source file not found for declaration`);
-                const record = file.symbolCache as CachedSourceFile<Symbol> | undefined;
-                if (!record) throw new Error(`Cached source file not found for declaration`);
-                const index = parseNodeHandle(getNodeId(declaration)).index;
-                const cached = record.symbolsByDeclarationNodeIndex.get(index);
-                if (cached) return cached;
-                return owner.fetchDeclarationSymbol(record, index);
-            },
-            function* (declaration: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]> {
-                const file = getRemoteSourceFile(declaration);
-                if (!file) throw new Error(`Source file not found for declaration`);
-                const record = file.symbolCache as CachedSourceFile<Symbol> | undefined;
-                if (!record) throw new Error(`Cached source file not found for declaration`);
-                const index = parseNodeHandle(getNodeId(declaration)).index;
-                const cached = record.symbolsByDeclarationNodeIndex.get(index);
-                if (cached) return cached;
-                return yield* owner.fetchDeclarationSymbol.gen(record, index);
-            },
-        );
+        function getSymbol(node: Declaration): Symbol;
+        function getSymbol(node: Node): Symbol | undefined;
+        function getSymbol(node: Node): Symbol | undefined {
+            const file = getRemoteSourceFile(node);
+            if (!file) throw new Error(`Source file not found for declaration`);
+            const record = file.symbolCache as CachedSourceFile<Symbol> | undefined;
+            if (!record) throw new Error(`Cached source file not found for declaration`);
+            const index = parseNodeHandleFromCompiler(getNodeId(node)).index;
+            if (record.symbolsByDeclarationNodeIndex.has(index)) return record.symbolsByDeclarationNodeIndex.get(index);
+            return owner.fetchDeclarationSymbol(record, index);
+        }
+        function gen(node: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]>;
+        function gen(node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+        function* gen(node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
+            const file = getRemoteSourceFile(node);
+            if (!file) throw new Error(`Source file not found for declaration`);
+            const record = file.symbolCache as CachedSourceFile<Symbol> | undefined;
+            if (!record) throw new Error(`Cached source file not found for declaration`);
+            const index = parseNodeHandleFromCompiler(getNodeId(node)).index;
+            if (record.symbolsByDeclarationNodeIndex.has(index)) return record.symbolsByDeclarationNodeIndex.get(index);
+            return yield* owner.fetchDeclarationSymbol.gen(record, index);
+        }
+        return cacheGeneratorMethod(owner, "getSymbol", getSymbol, gen);
     }
 
     private get fetchDeclarationSymbol(): {
-        (record: CachedSourceFile<Symbol>, index: number): Symbol;
-        gen(record: CachedSourceFile<Symbol>, index: number): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]>;
+        (record: CachedSourceFile<Symbol>, index: number): Symbol | undefined;
+        gen(record: CachedSourceFile<Symbol>, index: number): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
     } {
         const owner = this;
         return cacheGeneratorMethod(
             owner,
             "fetchDeclarationSymbol",
-            function (record: CachedSourceFile<Symbol>, index: number): Symbol {
+            function (record: CachedSourceFile<Symbol>, index: number): Symbol | undefined {
                 const data = owner.client.apiRequest("getSymbolOfDeclaration", {
                     file: record.descriptor,
                     index,
                 });
+                if (!data) {
+                    record.symbolsByDeclarationNodeIndex.set(index, undefined);
+                    return undefined;
+                }
                 validateSymbolResponse(data);
                 const reference = data.reference;
                 if (reference.kind !== SymbolOwnerKind.File) {
@@ -435,16 +486,20 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
                     record,
                     reference.file,
                     reference.id,
-                    () => new Symbol(data, { kind: SymbolOwnerKind.File, owner: fileOwner }),
+                    () => Symbol.create(data, { kind: SymbolOwnerKind.File, owner: fileOwner }),
                 );
                 record.symbolsByDeclarationNodeIndex.set(index, symbol);
                 return symbol;
             },
-            function* (record: CachedSourceFile<Symbol>, index: number): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]> {
+            function* (record: CachedSourceFile<Symbol>, index: number): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getSymbolOfDeclaration", {
                     file: record.descriptor,
                     index,
                 });
+                if (!data) {
+                    record.symbolsByDeclarationNodeIndex.set(index, undefined);
+                    return undefined;
+                }
                 validateSymbolResponse(data);
                 const reference = data.reference;
                 if (reference.kind !== SymbolOwnerKind.File) {
@@ -455,7 +510,7 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
                     record,
                     reference.file,
                     reference.id,
-                    () => new Symbol(data, { kind: SymbolOwnerKind.File, owner: fileOwner }),
+                    () => Symbol.create(data, { kind: SymbolOwnerKind.File, owner: fileOwner }),
                 );
                 record.symbolsByDeclarationNodeIndex.set(index, symbol);
                 return symbol;
@@ -521,12 +576,11 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
             "initializeWorker",
             function (): void {
                 try {
-                    const response = owner.client.apiRequest("initialize", null);
-                    const getCanonicalFileName = createGetCanonicalFileName(response.useCaseSensitiveFileNames);
-                    const currentDirectory = response.currentDirectory;
-                    owner.getCanonicalFileNameWorker = getCanonicalFileName;
-                    owner.currentDirectory = currentDirectory;
-                    owner.toPath = (fileName: string, basePath = currentDirectory) => toPath(fileName, basePath, getCanonicalFileName) as Path;
+                    // eslint-disable-next-line no-restricted-syntax -- The initialize request requires null parameters.
+                    const response = owner.client.apiRequest("initialize", /*params*/ null);
+                    owner.currentDirectory = response.currentDirectory;
+                    owner.caseSensitivity = response.caseSensitivity;
+                    owner.toPath = (fileName: string, basePath = response.currentDirectory) => pathKey(toRootedPath(fileName, toRootedDirectoryPath(basePath, response.currentDirectory)), response.caseSensitivity);
                     owner.initialized = true;
                 }
                 catch (error) {
@@ -536,12 +590,11 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
             },
             function* (): Generator<ProtocolRequest, void, ProtocolResponse["result"]> {
                 try {
+                    // eslint-disable-next-line no-restricted-syntax -- The initialize request requires null parameters.
                     const response = yield* apiRequest("initialize", null);
-                    const getCanonicalFileName = createGetCanonicalFileName(response.useCaseSensitiveFileNames);
-                    const currentDirectory = response.currentDirectory;
-                    owner.getCanonicalFileNameWorker = getCanonicalFileName;
-                    owner.currentDirectory = currentDirectory;
-                    owner.toPath = (fileName: string, basePath = currentDirectory) => toPath(fileName, basePath, getCanonicalFileName) as Path;
+                    owner.currentDirectory = response.currentDirectory;
+                    owner.caseSensitivity = response.caseSensitivity;
+                    owner.toPath = (fileName: string, basePath = response.currentDirectory) => pathKey(toRootedPath(fileName, toRootedDirectoryPath(basePath, response.currentDirectory)), response.caseSensitivity);
                     owner.initialized = true;
                 }
                 catch (error) {
@@ -552,7 +605,7 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
         );
     }
 
-    getCurrentDirectory(): string {
+    getCurrentDirectory(): RootedDirectoryPath {
         if (this.currentDirectory === undefined) {
             throw new Error("API has not been initialized");
         }
@@ -560,16 +613,21 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
     }
 
     getCanonicalFileName(fileName: string): string {
-        if (this.getCanonicalFileNameWorker === undefined) {
+        return canonicalize(fileName, this.getCaseSensitivity());
+    }
+
+    private getCaseSensitivity(): CaseSensitivity {
+        if (this.caseSensitivity === undefined) {
             throw new Error("API has not been initialized");
         }
-        return this.getCanonicalFileNameWorker(fileName);
+        return this.caseSensitivity;
     }
 
     getNewLine(): string {
         return "\n";
     }
 
+    /** @internal */
     get createBuildOrchestrator(): {
         (rootNames: readonly string[], buildOrchestratorOptions: BuildOrchestratorOptions): BuildOrchestrator;
         gen(rootNames: readonly string[], buildOrchestratorOptions: BuildOrchestratorOptions): Generator<ProtocolRequest, BuildOrchestrator, ProtocolResponse["result"]>;
@@ -583,10 +641,13 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
                 const orchestratorResponse = owner.client.apiRequest("createBuildOrchestrator", {
                     ...buildOrchestratorOptions,
                     ...buildOrchestratorOptions.overrideCompilerOptions,
+                    cwd: buildOrchestratorOptions.cwd === undefined
+                        ? undefined
+                        : toRootedDirectoryPath(buildOrchestratorOptions.cwd, owner.getCurrentDirectory()),
                     rootNames,
                 });
 
-                const orchestrator = new BuildOrchestrator(owner.client, orchestratorResponse, () => {
+                const orchestrator = BuildOrchestrator.create(owner.client, orchestratorResponse, () => {
                     owner.activeBuildOrchestrators.delete(orchestrator);
                 });
                 owner.activeBuildOrchestrators.add(orchestrator);
@@ -597,14 +658,87 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
                 const orchestratorResponse = yield* apiRequest("createBuildOrchestrator", {
                     ...buildOrchestratorOptions,
                     ...buildOrchestratorOptions.overrideCompilerOptions,
+                    cwd: buildOrchestratorOptions.cwd === undefined
+                        ? undefined
+                        : toRootedDirectoryPath(buildOrchestratorOptions.cwd, owner.getCurrentDirectory()),
                     rootNames,
                 });
 
-                const orchestrator = new BuildOrchestrator(owner.client, orchestratorResponse, () => {
+                const orchestrator = BuildOrchestrator.create(owner.client, orchestratorResponse, () => {
                     owner.activeBuildOrchestrators.delete(orchestrator);
                 });
                 owner.activeBuildOrchestrators.add(orchestrator);
                 return orchestrator;
+            },
+        );
+    }
+
+    /** Gets the compiler's default formatting settings, independent of snapshot preferences. */
+    get getDefaultFormatCodeSettings(): {
+        (): FormatCodeSettings;
+        gen(): Generator<ProtocolRequest, FormatCodeSettings, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getDefaultFormatCodeSettings",
+            function (): FormatCodeSettings {
+                owner.ensureInitialized();
+                // eslint-disable-next-line no-restricted-syntax -- The getDefaultFormatCodeSettings request requires null parameters.
+                return owner.client.apiRequest("getDefaultFormatCodeSettings", /*params*/ null);
+            },
+            function* (): Generator<ProtocolRequest, FormatCodeSettings, ProtocolResponse["result"]> {
+                yield* owner.ensureInitialized.gen();
+                // eslint-disable-next-line no-restricted-syntax -- The getDefaultFormatCodeSettings request requires null parameters.
+                return yield* apiRequest("getDefaultFormatCodeSettings", null);
+            },
+        );
+    }
+
+    /** Returns configured type roots or ancestor node_modules/@types candidates, without checking directory existence. */
+    get getEffectiveTypeRoots(): {
+        (compilerOptions: RawCompilerOptions): readonly RootedDirectoryPath[];
+        gen(compilerOptions: RawCompilerOptions): Generator<ProtocolRequest, readonly RootedDirectoryPath[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getEffectiveTypeRoots",
+            function (compilerOptions: RawCompilerOptions): readonly RootedDirectoryPath[] {
+                owner.ensureInitialized();
+                return owner.client.apiRequest("getEffectiveTypeRoots", {
+                    compilerOptions: prepareCompilerOptions(compilerOptions, owner.getCurrentDirectory()),
+                });
+            },
+            function* (compilerOptions: RawCompilerOptions): Generator<ProtocolRequest, readonly RootedDirectoryPath[], ProtocolResponse["result"]> {
+                yield* owner.ensureInitialized.gen();
+                return yield* apiRequest("getEffectiveTypeRoots", {
+                    compilerOptions: prepareCompilerOptions(compilerOptions, owner.getCurrentDirectory()),
+                });
+            },
+        );
+    }
+
+    /** Returns the native build-info output path, or undefined when the options do not produce one. */
+    get getTsBuildInfoEmitOutputFilePath(): {
+        (compilerOptions: RawCompilerOptions): RootedFilePath | undefined;
+        gen(compilerOptions: RawCompilerOptions): Generator<ProtocolRequest, RootedFilePath | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getTsBuildInfoEmitOutputFilePath",
+            function (compilerOptions: RawCompilerOptions): RootedFilePath | undefined {
+                owner.ensureInitialized();
+                return (owner.client.apiRequest("getTsBuildInfoEmitOutputFilePath", {
+                    compilerOptions: prepareCompilerOptions(compilerOptions, owner.getCurrentDirectory()),
+                })) ?? undefined;
+            },
+            function* (compilerOptions: RawCompilerOptions): Generator<ProtocolRequest, RootedFilePath | undefined, ProtocolResponse["result"]> {
+                yield* owner.ensureInitialized.gen();
+                return (yield* apiRequest("getTsBuildInfoEmitOutputFilePath", {
+                    compilerOptions: prepareCompilerOptions(compilerOptions, owner.getCurrentDirectory()),
+                })) ?? undefined;
             },
         );
     }
@@ -662,6 +796,25 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
             function* (file: DocumentIdentifier): Generator<ProtocolRequest, ReadConfigFileResponse, ProtocolResponse["result"]> {
                 yield* owner.ensureInitialized.gen();
                 return yield* apiRequest("readConfigFile", { file });
+            },
+        );
+    }
+
+    get parseConfigFileTextToJson(): {
+        (fileName: string, jsonText: string): ReadConfigFileResponse;
+        gen(fileName: string, jsonText: string): Generator<ProtocolRequest, ReadConfigFileResponse, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "parseConfigFileTextToJson",
+            function (fileName: string, jsonText: string): ReadConfigFileResponse {
+                owner.ensureInitialized();
+                return owner.client.apiRequest("parseConfigFileTextToJson", { fileName, jsonText });
+            },
+            function* (fileName: string, jsonText: string): Generator<ProtocolRequest, ReadConfigFileResponse, ProtocolResponse["result"]> {
+                yield* owner.ensureInitialized.gen();
+                return yield* apiRequest("parseConfigFileTextToJson", { fileName, jsonText });
             },
         );
     }
@@ -823,7 +976,7 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
 
     private addSourceFileLease(sourceFile: RemoteSourceFile, lease: number): RetainedSourceFile {
         const cached = this.sourceFileCache.setForLease(sourceFile, lease);
-        const retained = new RetainedSourceFile(cached as unknown as SourceFile, lease, () => {
+        const retained = RetainedSourceFile.create(cached as unknown as SourceFile, lease, () => {
             this.activeSourceFileLeases.delete(lease);
             this.sourceFileCache.releaseLease(lease);
         });
@@ -919,10 +1072,10 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
         function createSnapshot(params?: CreateSnapshotParams): Snapshot {
             owner.ensureInitialized();
 
-            const requestParams = toCreateSnapshotRequest(owner.prepareCreateSnapshotParams(params));
+            const requestParams = owner.prepareCreateSnapshotParams(params);
             const data = owner.client.apiRequest("createSnapshot", requestParams);
 
-            const snapshot = new Snapshot(
+            const snapshot = Snapshot.create(
                 data,
                 owner.toPath!,
                 owner,
@@ -931,7 +1084,7 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
                     owner.sourceFileCache.releaseSnapshot(snapshot.id);
                 },
                 owner.createSnapshotUpdater(() => snapshot),
-                undefined,
+                /*baseSnapshot*/ undefined,
             );
             owner.activeSnapshots.set(snapshot.id, snapshot);
 
@@ -942,10 +1095,10 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
         function* gen(params?: CreateSnapshotParams): Generator<ProtocolRequest, Snapshot, ProtocolResponse["result"]> {
             yield* owner.ensureInitialized.gen();
 
-            const requestParams = toCreateSnapshotRequest(owner.prepareCreateSnapshotParams(params));
+            const requestParams = owner.prepareCreateSnapshotParams(params);
             const data = yield* apiRequest("createSnapshot", requestParams);
 
-            const snapshot = new Snapshot(
+            const snapshot = Snapshot.create(
                 data,
                 owner.toPath!,
                 owner,
@@ -954,7 +1107,7 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
                     owner.sourceFileCache.releaseSnapshot(snapshot.id);
                 },
                 owner.createSnapshotUpdater(() => snapshot),
-                undefined,
+                /*baseSnapshot*/ undefined,
             );
             owner.activeSnapshots.set(snapshot.id, snapshot);
 
@@ -979,14 +1132,14 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
 
                 const data = owner.client.apiRequest("updateSnapshot", {
                     snapshot: baseSnapshot.id,
-                    changes: toCreateSnapshotRequest(owner.prepareCreateSnapshotParams(params)),
+                    changes: owner.prepareCreateSnapshotParams(params),
                 });
                 if (data.snapshot === baseSnapshot.id) {
                     owner.client.apiRequest("release", { snapshot: data.snapshot });
                     return baseSnapshot;
                 }
                 owner.sourceFileCache.retainForSnapshot(data.snapshot, baseSnapshot.id, data.changes);
-                const snapshot = new Snapshot(
+                const snapshot = Snapshot.create(
                     data,
                     owner.toPath!,
                     owner,
@@ -1008,14 +1161,14 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
 
                 const data = yield* apiRequest("updateSnapshot", {
                     snapshot: baseSnapshot.id,
-                    changes: toCreateSnapshotRequest(owner.prepareCreateSnapshotParams(params)),
+                    changes: owner.prepareCreateSnapshotParams(params),
                 });
                 if (data.snapshot === baseSnapshot.id) {
                     yield* apiRequest("release", { snapshot: data.snapshot });
                     return baseSnapshot;
                 }
                 owner.sourceFileCache.retainForSnapshot(data.snapshot, baseSnapshot.id, data.changes);
-                const snapshot = new Snapshot(
+                const snapshot = Snapshot.create(
                     data,
                     owner.toPath!,
                     owner,
@@ -1032,15 +1185,26 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
         );
     }
 
-    private prepareCreateSnapshotParams(params: CreateSnapshotParams | undefined): ProtocolCreateSnapshotParams | undefined {
-        if (!params) return undefined;
+    private prepareCreateSnapshotParams(params: CreateSnapshotParams | undefined): ProtocolCreateSnapshotParams {
+        params ??= {};
+        if (params.fileSystem?.kind === "snapshot") {
+            const sourceId = params.fileSystem.snapshot;
+            const source = sourceId === undefined ? undefined : this.activeSnapshots.get(sourceId);
+            if (!source || source.isDisposed()) {
+                throw new Error("Cannot use an inactive snapshot filesystem");
+            }
+        }
         const prepareOptions = (options: CreateProgramOptions | undefined): ProtocolCreateProgramOptions | undefined => {
             if (!options) return undefined;
-            const { moduleResolver, ...rest } = options;
+            const { moduleResolver, projectReferences, ...rest } = options;
             moduleResolver?.ensureNotDisposed();
             return {
                 ...rest,
                 moduleResolver: moduleResolver?.id,
+                projectReferences: projectReferences?.map(reference => ({
+                    ...reference,
+                    path: toRootedPath(reference.path, this.getCurrentDirectory()),
+                })),
             };
         };
         return {
@@ -1090,8 +1254,8 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
         function getCurrentLanguageServerSnapshot(...args: FromLSP extends true ? [changes?: LanguageServerSnapshotChanges, baseSnapshot?: Snapshot] : [changes: never, baseSnapshot?: never]): Snapshot {
             owner.ensureInitialized();
 
-            const changes = args[0] as LanguageServerSnapshotChanges | undefined;
-            const baseSnapshot = args[1] as Snapshot | undefined;
+            const changes = args[0];
+            const baseSnapshot = args[1];
             if (baseSnapshot && (owner.activeSnapshots.get(baseSnapshot.id) !== baseSnapshot || baseSnapshot.isDisposed())) {
                 throw new Error("Cannot use an inactive snapshot as a response base");
             }
@@ -1102,7 +1266,7 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
             if (baseSnapshot) {
                 owner.sourceFileCache.retainForSnapshot(data.snapshot, baseSnapshot.id, data.changes);
             }
-            const snapshot = new Snapshot(
+            const snapshot = Snapshot.create(
                 data,
                 owner.toPath!,
                 owner,
@@ -1124,8 +1288,8 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
         function* gen(...args: FromLSP extends true ? [changes?: LanguageServerSnapshotChanges, baseSnapshot?: Snapshot] : [changes: never, baseSnapshot?: never]): Generator<ProtocolRequest, Snapshot, ProtocolResponse["result"]> {
             yield* owner.ensureInitialized.gen();
 
-            const changes = args[0] as LanguageServerSnapshotChanges | undefined;
-            const baseSnapshot = args[1] as Snapshot | undefined;
+            const changes = args[0];
+            const baseSnapshot = args[1];
             if (baseSnapshot && (owner.activeSnapshots.get(baseSnapshot.id) !== baseSnapshot || baseSnapshot.isDisposed())) {
                 throw new Error("Cannot use an inactive snapshot as a response base");
             }
@@ -1136,7 +1300,7 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
             if (baseSnapshot) {
                 owner.sourceFileCache.retainForSnapshot(data.snapshot, baseSnapshot.id, data.changes);
             }
-            const snapshot = new Snapshot(
+            const snapshot = Snapshot.create(
                 data,
                 owner.toPath!,
                 owner,
@@ -1211,43 +1375,43 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
     }
 
     get createModuleResolver(): {
-        (compilerOptions: CompilerOptions, options?: ModuleResolverOptions): ModuleResolver;
-        gen(compilerOptions: CompilerOptions, options?: ModuleResolverOptions): Generator<ProtocolRequest, ModuleResolver, ProtocolResponse["result"]>;
+        (compilerOptions: RawCompilerOptions, options?: ModuleResolverOptions): ModuleResolver;
+        gen(compilerOptions: RawCompilerOptions, options?: ModuleResolverOptions): Generator<ProtocolRequest, ModuleResolver, ProtocolResponse["result"]>;
     } {
         const owner = this;
         return cacheGeneratorMethod(
             owner,
             "createModuleResolver",
-            function (compilerOptions: CompilerOptions, options?: ModuleResolverOptions): ModuleResolver {
+            function (compilerOptions: RawCompilerOptions, options?: ModuleResolverOptions): ModuleResolver {
                 owner.ensureInitialized();
                 const callback = options?.resolveModuleName
                     ? registerModuleResolutionCallback(owner.client, options.resolveModuleName, id => owner.activeSnapshots.get(id))
                     : undefined;
                 try {
                     const id = owner.client.apiRequest("createModuleResolver", {
-                        compilerOptions,
+                        compilerOptions: prepareCompilerOptions(compilerOptions, owner.getCurrentDirectory()),
                         moduleResolutions: options?.moduleResolutions,
                         resolveModuleNameCallback: callback?.name,
                     });
-                    return new ModuleResolver(id, owner.client, callback?.dispose);
+                    return ModuleResolver.create(id, owner.client, callback?.dispose);
                 }
                 catch (error) {
                     callback?.dispose();
                     throw error;
                 }
             },
-            function* (compilerOptions: CompilerOptions, options?: ModuleResolverOptions): Generator<ProtocolRequest, ModuleResolver, ProtocolResponse["result"]> {
+            function* (compilerOptions: RawCompilerOptions, options?: ModuleResolverOptions): Generator<ProtocolRequest, ModuleResolver, ProtocolResponse["result"]> {
                 yield* owner.ensureInitialized.gen();
                 const callback = options?.resolveModuleName
                     ? registerModuleResolutionCallback(owner.client, options.resolveModuleName, id => owner.activeSnapshots.get(id))
                     : undefined;
                 try {
                     const id = yield* apiRequest("createModuleResolver", {
-                        compilerOptions,
+                        compilerOptions: prepareCompilerOptions(compilerOptions, owner.getCurrentDirectory()),
                         moduleResolutions: options?.moduleResolutions,
                         resolveModuleNameCallback: callback?.name,
                     });
-                    return new ModuleResolver(id, owner.client, callback?.dispose);
+                    return ModuleResolver.create(id, owner.client, callback?.dispose);
                 }
                 catch (error) {
                     callback?.dispose();
@@ -1322,8 +1486,8 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
      *
      * Fetching the snapshot issues a lightweight request to the server to
      * retrieve its timing collection. Collection must be enabled via the
-     * `collectTiming` option; when it is not, the returned snapshot has
-     * `enabled: false` and zeroed totals.
+     * `collectTiming` option or `TS_API_TIMING_DIR` environment variable; when
+     * it is not, the returned snapshot has `enabled: false` and zeroed totals.
      */
     get getTimingInfo(): {
         (): TimingInfo;
@@ -1362,20 +1526,20 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
 
     /** Creates a program from current filesystem state. */
     get createProgram(): {
-        (rootFiles: readonly DocumentIdentifier[], compilerOptions: CompilerOptions, createProgramOptions?: CreateProgramOptions): Program;
-        gen(rootFiles: readonly DocumentIdentifier[], compilerOptions: CompilerOptions, createProgramOptions?: CreateProgramOptions): Generator<ProtocolRequest, Program, ProtocolResponse["result"]>;
+        (rootFiles: readonly DocumentIdentifier[], compilerOptions: RawCompilerOptions, createProgramOptions?: CreateProgramOptions): Program;
+        gen(rootFiles: readonly DocumentIdentifier[], compilerOptions: RawCompilerOptions, createProgramOptions?: CreateProgramOptions): Generator<ProtocolRequest, Program, ProtocolResponse["result"]>;
     } {
         const owner = this;
         return cacheGeneratorMethod(
             owner,
             "createProgram",
-            function (rootFiles: readonly DocumentIdentifier[], compilerOptions: CompilerOptions, createProgramOptions?: CreateProgramOptions): Program {
+            function (rootFiles: readonly DocumentIdentifier[], compilerOptions: RawCompilerOptions, createProgramOptions?: CreateProgramOptions): Program {
                 owner.ensureInitialized();
 
                 const snapshot = owner.createSnapshot({
                     createPrograms: [{ rootFiles, compilerOptions, options: createProgramOptions }],
                 });
-                const program = snapshot.operation.createdPrograms![0];
+                const program = snapshot.operation.createdPrograms[0];
                 if (!program) {
                     snapshot.dispose();
                     throw new Error("createProgram did not return a project");
@@ -1383,13 +1547,13 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
                 program.setOwnedSnapshot(snapshot);
                 return program;
             },
-            function* (rootFiles: readonly DocumentIdentifier[], compilerOptions: CompilerOptions, createProgramOptions?: CreateProgramOptions): Generator<ProtocolRequest, Program, ProtocolResponse["result"]> {
+            function* (rootFiles: readonly DocumentIdentifier[], compilerOptions: RawCompilerOptions, createProgramOptions?: CreateProgramOptions): Generator<ProtocolRequest, Program, ProtocolResponse["result"]> {
                 yield* owner.ensureInitialized.gen();
 
                 const snapshot = yield* owner.createSnapshot.gen({
                     createPrograms: [{ rootFiles, compilerOptions, options: createProgramOptions }],
                 });
-                const program = snapshot.operation.createdPrograms![0];
+                const program = snapshot.operation.createdPrograms[0];
                 if (!program) {
                     yield* snapshot.dispose.gen();
                     throw new Error("createProgram did not return a project");
@@ -1403,19 +1567,13 @@ export class API<FromLSP extends boolean = false> implements FormatDiagnosticsHo
 
 type EnsureInitialized = (() => void) & { gen(): Generator<ProtocolRequest, void, ProtocolResponse["result"]>; };
 
-function sourceFileDescriptor(sourceFile: RemoteSourceFile): SourceFileDescriptor {
-    return {
-        fileName: sourceFile.fileName,
-        path: sourceFile.path,
-        contentHash: sourceFile.contentHash,
-        parseOptionsKey: sourceFile.parseOptionsKey,
-        scriptKind: sourceFile.scriptKind,
-        nodeId: sourceFile.nodeId,
-    };
+/** Returns whether a node is backed by a remote compiler response. */
+export function isRemoteNode(node: Node): boolean {
+    return node instanceof RemoteNode;
 }
 
 function getRemoteSourceFile(node: Node): RemoteSourceFile | undefined {
-    if (!(node instanceof RemoteNode)) return undefined;
+    if (!isRemoteNode(node)) return undefined;
     const file = node.getSourceFile();
     return file instanceof RemoteSourceFile && file.api ? file : undefined;
 }
@@ -1427,21 +1585,27 @@ function getNodeAPI(node: Node): API<boolean> | undefined {
     return api;
 }
 
-/** Looks up a remote declaration's binder symbol through its API. Throws for non-remote declarations. */
-export function getSymbol(declaration: Declaration): Symbol {
-    const api = getNodeAPI(declaration);
+/** Looks up a remote node's binder symbol through its API. Throws for non-remote nodes. */
+export function getSymbol(node: Declaration): Symbol;
+export function getSymbol(node: Node): Symbol | undefined;
+export function getSymbol(node: Node): Symbol | undefined {
+    const api = getNodeAPI(node);
     if (!api) throw new Error("Source file not found for declaration");
-    return api.getSymbol(declaration);
+    return api.getSymbol(node);
 }
 
 export declare namespace getSymbol {
-    function gen(declaration: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]>;
+    function gen(node: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]>;
+    function gen(node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
 }
-getSymbol.gen = function* (declaration: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]> {
-    const api = getNodeAPI(declaration);
+function getSymbolGenerator(node: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]>;
+function getSymbolGenerator(node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+function* getSymbolGenerator(node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
+    const api = getNodeAPI(node);
     if (!api) throw new Error("Source file not found for declaration");
-    return yield* api.getSymbol.gen(declaration);
-};
+    return yield* api.getSymbol.gen(node);
+}
+getSymbol.gen = getSymbolGenerator;
 
 /** An independently retained source file and its disposable remote-lifetime lease. */
 export class RetainedSourceFile {
@@ -1451,7 +1615,12 @@ export class RetainedSourceFile {
     private disposed = false;
     private disposePromise: void | undefined;
 
-    constructor(sourceFile: SourceFile, lease: number, onDispose: () => void) {
+    /** @internal */
+    static create(sourceFile: SourceFile, lease: number, onDispose: () => void): RetainedSourceFile {
+        return new RetainedSourceFile(sourceFile, lease, onDispose);
+    }
+
+    private constructor(sourceFile: SourceFile, lease: number, onDispose: () => void) {
         this.sourceFile = sourceFile;
         this.lease = lease;
         this.onDispose = onDispose;
@@ -1514,12 +1683,16 @@ export class RetainedSourceFile {
     }
 }
 
-export class InternalAPI {
+export class DebugHandlers {
     private client: Client;
     private ensureInitialized: EnsureInitialized;
 
     /** @internal */
-    constructor(client: Client, ensureInitialized: EnsureInitialized) {
+    static create(client: Client, ensureInitialized: EnsureInitialized): DebugHandlers {
+        return new DebugHandlers(client, ensureInitialized);
+    }
+
+    private constructor(client: Client, ensureInitialized: EnsureInitialized) {
         this.client = client;
         this.ensureInitialized = ensureInitialized;
     }
@@ -1544,20 +1717,22 @@ export class InternalAPI {
     }
 
     get stopCPUProfile(): {
-        (): string;
-        gen(): Generator<ProtocolRequest, string, ProtocolResponse["result"]>;
+        (): RootedFilePath;
+        gen(): Generator<ProtocolRequest, RootedFilePath, ProtocolResponse["result"]>;
     } {
         const owner = this;
         return cacheGeneratorMethod(
             owner,
             "stopCPUProfile",
-            function (): string {
+            function (): RootedFilePath {
                 owner.ensureInitialized();
-                const result = owner.client.apiRequest("stopCPUProfile", null);
+                // eslint-disable-next-line no-restricted-syntax -- The stopCPUProfile request requires null parameters.
+                const result = owner.client.apiRequest("stopCPUProfile", /*params*/ null);
                 return result.file;
             },
-            function* (): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
+            function* (): Generator<ProtocolRequest, RootedFilePath, ProtocolResponse["result"]> {
                 yield* owner.ensureInitialized.gen();
+                // eslint-disable-next-line no-restricted-syntax -- The stopCPUProfile request requires null parameters.
                 const result = yield* apiRequest("stopCPUProfile", null);
                 return result.file;
             },
@@ -1565,19 +1740,19 @@ export class InternalAPI {
     }
 
     get saveHeapProfile(): {
-        (dir: string): string;
-        gen(dir: string): Generator<ProtocolRequest, string, ProtocolResponse["result"]>;
+        (dir: string): RootedFilePath;
+        gen(dir: string): Generator<ProtocolRequest, RootedFilePath, ProtocolResponse["result"]>;
     } {
         const owner = this;
         return cacheGeneratorMethod(
             owner,
             "saveHeapProfile",
-            function (dir: string): string {
+            function (dir: string): RootedFilePath {
                 owner.ensureInitialized();
                 const result = owner.client.apiRequest("saveHeapProfile", { dir });
                 return result.file;
             },
-            function* (dir: string): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
+            function* (dir: string): Generator<ProtocolRequest, RootedFilePath, ProtocolResponse["result"]> {
                 yield* owner.ensureInitialized.gen();
                 const result = yield* apiRequest("saveHeapProfile", { dir });
                 return result.file;
@@ -1598,7 +1773,7 @@ export interface SnapshotOpenedFileOperation {
 }
 
 /** Replaces every element of a tuple while preserving its length and index structure. */
-type MapTupleTo<Tuple extends readonly unknown[], Result> = {
+export type MapTupleTo<Tuple extends readonly unknown[], Result> = {
     readonly [Index in keyof Tuple]: Result;
 };
 
@@ -1607,7 +1782,7 @@ type MapTupleTo<Tuple extends readonly unknown[], Result> = {
  * `Elements`. The mapped intersection supplies nested completions and excess-property
  * checks without widening an inferred tuple to an array.
  */
-type ContextualizeTuple<
+export type ContextualizeTuple<
     Tuple extends readonly unknown[] | undefined,
     Elements extends readonly unknown[] | undefined,
 > =
@@ -1617,7 +1792,7 @@ type ContextualizeTuple<
     };
 
 /** Substitutes the operation arrays with contextually typed, tuple-preserving versions. */
-type SnapshotOperationParams<
+export type SnapshotOperationParams<
     Params extends { createPrograms?: readonly unknown[] | undefined; openFiles?: readonly unknown[] | undefined; },
     CreatePrograms extends Params["createPrograms"],
     OpenFiles extends Params["openFiles"],
@@ -1630,7 +1805,7 @@ type SnapshotOperationParams<
  * Refines a snapshot's operation results to required tuples when the corresponding
  * operation arrays were supplied, preserving their lengths for indexed access.
  */
-type SnapshotForOperationResults<
+export type SnapshotForOperationResults<
     CreatePrograms extends readonly unknown[] | undefined,
     OpenFiles extends readonly unknown[] | undefined,
 > = Snapshot & {
@@ -1650,7 +1825,7 @@ export class Snapshot {
     readonly id: number;
     readonly operation: SnapshotOperation;
     private projectMap: Map<ProjectId, Project>;
-    private toPath: (fileName: string, basePath?: string) => Path;
+    private toPath: (fileName: string, basePath?: string) => PathKey;
     private readonly api: API<boolean>;
     private disposed: boolean = false;
     private disposePromise: void | undefined;
@@ -1658,13 +1833,17 @@ export class Snapshot {
     private snapshotRegistry: SnapshotObjectRegistry;
     private projectDataMap: Map<ProjectId, ProjectResponse>;
     private updateSnapshot: SnapshotUpdater;
-    readonly internal: SnapshotInternalAPI;
 
     private get client(): Client {
         return this.api.client;
     }
 
-    constructor(data: CreateSnapshotResponse, toPath: (fileName: string, basePath?: string) => Path, api: API<boolean>, onDispose: () => void, updateSnapshot: SnapshotUpdater, baseSnapshot?: Snapshot) {
+    /** @internal */
+    static create(data: CreateSnapshotResponse, toPath: (fileName: string, basePath?: string) => PathKey, api: API<boolean>, onDispose: () => void, updateSnapshot: SnapshotUpdater, baseSnapshot?: Snapshot): Snapshot {
+        return new Snapshot(data, toPath, api, onDispose, updateSnapshot, baseSnapshot);
+    }
+
+    private constructor(data: CreateSnapshotResponse, toPath: (fileName: string, basePath?: string) => PathKey, api: API<boolean>, onDispose: () => void, updateSnapshot: SnapshotUpdater, baseSnapshot?: Snapshot) {
         this.id = data.snapshot;
         this.api = api;
         this.toPath = toPath;
@@ -1682,7 +1861,7 @@ export class Snapshot {
         this.snapshotRegistry = new SnapshotObjectRegistry(this.id);
 
         for (const projData of this.projectDataMap.values()) {
-            const project = new Project(projData, this.id, toPath, api, this.snapshotRegistry);
+            const project = Project.create(projData, this.id, toPath, api, this.snapshotRegistry);
             this.projectMap.set(projData.id, project);
         }
 
@@ -1690,8 +1869,6 @@ export class Snapshot {
             createdPrograms: data.operation.createdPrograms?.map(projectId => this.requireProject(projectId).program),
             openedFiles: data.operation.openedFiles?.map(result => ({ project: this.requireProject(result.project) })),
         };
-
-        this.internal = new SnapshotInternalAPI(this.id, api.client);
     }
 
     getProjects(): readonly Project[] {
@@ -1701,7 +1878,8 @@ export class Snapshot {
 
     getConfiguredProject(configFileName: string): Project<ConfiguredProjectId> | undefined {
         this.ensureNotDisposed();
-        return this.projectMap.get(this.toPath(configFileName) as ConfiguredProjectId) as Project<ConfiguredProjectId> | undefined;
+        const id = this.toPath(configFileName) as ConfiguredProjectId;
+        return this.projectMap.get(id) as Project<ConfiguredProjectId> | undefined;
     }
 
     getProject<Id extends ProjectId>(projectId: Id): Project<Id> | undefined {
@@ -1713,6 +1891,12 @@ export class Snapshot {
         return this.getProject(projectId)?.program;
     }
 
+    /**
+     * Creates a snapshot using this snapshot's projects and incremental state.
+     * Use `createFileSystemFromSnapshot(source)` from the filesystem API as `fileSystem`
+     * to overlay another snapshot's retained request entries without replaying
+     * intermediate updates. Changes and program reuse are relative to this snapshot.
+     */
     get update(): {
         <const CreatePrograms extends CreateSnapshotParams["createPrograms"] = undefined, const OpenFiles extends CreateSnapshotParams["openFiles"] = undefined>(params: SnapshotOperationParams<CreateSnapshotParams, CreatePrograms, OpenFiles>): SnapshotForOperationResults<CreatePrograms, OpenFiles>;
         (params: CreateSnapshotParams): Snapshot;
@@ -1771,7 +1955,7 @@ export class Snapshot {
     }
 
     [globalThis.Symbol.dispose](): void {
-        void this.dispose();
+        this.dispose();
     }
     get dispose(): {
         (): void;
@@ -1856,7 +2040,12 @@ export class ModuleResolver {
     private readonly disposeCallback: (() => void) | undefined;
     private disposed = false;
 
-    constructor(id: number, client: Client, disposeCallback: (() => void) | undefined) {
+    /** @internal */
+    static create(id: number, client: Client, disposeCallback: (() => void) | undefined): ModuleResolver {
+        return new ModuleResolver(id, client, disposeCallback);
+    }
+
+    private constructor(id: number, client: Client, disposeCallback: (() => void) | undefined) {
         this.id = id;
         this.client = client;
         this.disposeCallback = disposeCallback;
@@ -1901,6 +2090,46 @@ export class ModuleResolver {
         );
     }
 
+    /** Resolves a type directive using this resolver's options and the selected snapshot or live filesystem. */
+    get resolveTypeReferenceDirective(): {
+        (typeReferenceDirectiveName: string, containingFile: DocumentIdentifier, resolutionMode?: ResolutionMode, options?: { snapshot?: Snapshot | InProgressSnapshot | undefined; }): ResolveTypeReferenceDirectiveResult;
+        gen(typeReferenceDirectiveName: string, containingFile: DocumentIdentifier, resolutionMode?: ResolutionMode, options?: { snapshot?: Snapshot | InProgressSnapshot | undefined; }): Generator<ProtocolRequest, ResolveTypeReferenceDirectiveResult, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "resolveTypeReferenceDirective",
+            function (typeReferenceDirectiveName: string, containingFile: DocumentIdentifier, resolutionMode?: ResolutionMode, options?: { snapshot?: Snapshot | InProgressSnapshot | undefined; }): ResolveTypeReferenceDirectiveResult {
+                owner.ensureNotDisposed();
+                if (options?.snapshot instanceof Snapshot && options.snapshot.isDisposed()) {
+                    throw new Error("Snapshot is disposed");
+                }
+                return owner.client.apiRequest("resolveTypeReferenceDirective", {
+                    snapshot: options?.snapshot instanceof Snapshot ? options.snapshot.id : undefined,
+                    inProgressSnapshot: typeof options?.snapshot === "number" ? -options.snapshot : undefined,
+                    resolver: owner.id,
+                    typeReferenceDirectiveName,
+                    containingFile,
+                    resolutionMode,
+                });
+            },
+            function* (typeReferenceDirectiveName: string, containingFile: DocumentIdentifier, resolutionMode?: ResolutionMode, options?: { snapshot?: Snapshot | InProgressSnapshot | undefined; }): Generator<ProtocolRequest, ResolveTypeReferenceDirectiveResult, ProtocolResponse["result"]> {
+                owner.ensureNotDisposed();
+                if (options?.snapshot instanceof Snapshot && options.snapshot.isDisposed()) {
+                    throw new Error("Snapshot is disposed");
+                }
+                return yield* apiRequest("resolveTypeReferenceDirective", {
+                    snapshot: options?.snapshot instanceof Snapshot ? options.snapshot.id : undefined,
+                    inProgressSnapshot: typeof options?.snapshot === "number" ? -options.snapshot : undefined,
+                    resolver: owner.id,
+                    typeReferenceDirectiveName,
+                    containingFile,
+                    resolutionMode,
+                });
+            },
+        );
+    }
+
     [globalThis.Symbol.dispose](): void {
         return this.dispose();
     }
@@ -1936,15 +2165,17 @@ export class ModuleResolver {
 
 class SnapshotObjectRegistry {
     private readonly symbols: Map<number, Symbol> = new Map();
-    private readonly projectRegistries: Map<ProjectId, ProjectObjectRegistry> = new Map();
+    private readonly nodeHandles: Map<string, NodeHandle> = new Map();
+    private readonly projectRegistries: Map<number, ProjectObjectRegistry> = new Map();
     private readonly snapshotId: number;
+    private disposed = false;
 
     constructor(snapshotId: number) {
         this.snapshotId = snapshotId;
     }
 
     addProjectRegistry(registry: ProjectObjectRegistry): void {
-        this.projectRegistries.set(registry.project.id, registry);
+        this.projectRegistries.set(registry.project.handle, registry);
     }
 
     getOrCreateSymbol(data: SymbolResponse): Symbol {
@@ -1957,7 +2188,7 @@ class SnapshotObjectRegistry {
             }
             const registry = this.projectRegistries.get(reference.project);
             if (!registry) throw new Error(`Symbol ${reference.id} references unknown project '${reference.project}'`);
-            symbol = new Symbol(data, { kind: SymbolOwnerKind.Snapshot, registry });
+            symbol = Symbol.create(data, { kind: SymbolOwnerKind.Snapshot, registry });
             this.symbols.set(reference.id, symbol);
         }
         return symbol;
@@ -1967,8 +2198,19 @@ class SnapshotObjectRegistry {
         return this.symbols.get(id);
     }
 
+    getOrCreateNodeHandle<T extends Node>(handle: string, project: Project): NodeHandle<T> {
+        let node = this.nodeHandles.get(handle);
+        if (!node) {
+            node = NodeHandle.create<T>(handle, project);
+            if (!this.disposed) this.nodeHandles.set(handle, node);
+        }
+        return node as NodeHandle<T>;
+    }
+
     clear(): void {
+        this.disposed = true;
         this.symbols.clear();
+        this.nodeHandles.clear();
     }
 }
 
@@ -1977,6 +2219,7 @@ class ProjectObjectRegistry {
     readonly project: Project;
     private snapshotRegistry: SnapshotObjectRegistry;
     private types: Map<number, TypeObject> = new Map();
+    private conditionalRoots = new Map<string, ConditionalTypeRoot>();
     private signatures: Map<number, Signature> = new Map();
     private disposed = false;
 
@@ -2004,7 +2247,7 @@ class ProjectObjectRegistry {
         }
         const record = this.sourceFileCache.getOrCreateRecord(reference.file, this.snapshotId, this.project.id);
         return this.sourceFileCache.getOrCreateSymbol(record, reference.file, reference.id, () =>
-            new Symbol(data, {
+            Symbol.create(data, {
                 kind: SymbolOwnerKind.File,
                 owner: { record, api: this.project.api },
             }));
@@ -2038,13 +2281,13 @@ class ProjectObjectRegistry {
     }
 
     createNodeHandle<T extends Node>(handle: string): NodeHandle<T> {
-        return new NodeHandle<T>(handle, this.project);
+        return this.snapshotRegistry.getOrCreateNodeHandle<T>(handle, this.project);
     }
 
     getOrCreateSignature(data: SignatureResponse): Signature {
         let sig = this.signatures.get(data.id);
         if (!sig) {
-            sig = new Signature(data, this.project, this);
+            sig = Signature.create(data, this.project, this);
             this.signatures.set(data.id, sig);
         }
         return sig;
@@ -2057,11 +2300,57 @@ class ProjectObjectRegistry {
     clear(): void {
         this.disposed = true;
         this.types.clear();
+        this.conditionalRoots.clear();
         this.signatures.clear();
     }
 
     private ensureNotDisposed(): void {
         if (this.disposed) throw new Error("Project object registry is disposed");
+    }
+
+    get fetchConditionalRoot(): {
+        (type: Type, node: string): ConditionalTypeRoot;
+        gen(type: Type, node: string): Generator<ProtocolRequest, ConditionalTypeRoot, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "fetchConditionalRoot",
+            function (type: Type, node: string): ConditionalTypeRoot {
+                owner.ensureNotDisposed();
+                const cached = owner.conditionalRoots.get(node);
+                if (cached) return cached;
+                const data = owner.client.apiRequest("getRootOfConditionalType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    objectId: type.id,
+                });
+                owner.ensureNotDisposed();
+                let root = owner.conditionalRoots.get(node);
+                if (!root) {
+                    root = new ConditionalTypeRootObject(data, node, owner);
+                    owner.conditionalRoots.set(node, root);
+                }
+                return root;
+            },
+            function* (type: Type, node: string): Generator<ProtocolRequest, ConditionalTypeRoot, ProtocolResponse["result"]> {
+                owner.ensureNotDisposed();
+                const cached = owner.conditionalRoots.get(node);
+                if (cached) return cached;
+                const data = yield* apiRequest("getRootOfConditionalType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    objectId: type.id,
+                });
+                owner.ensureNotDisposed();
+                let root = owner.conditionalRoots.get(node);
+                if (!root) {
+                    root = new ConditionalTypeRootObject(data, node, owner);
+                    owner.conditionalRoots.set(node, root);
+                }
+                return root;
+            },
+        );
     }
 
     get fetchOptionalType(): {
@@ -2081,7 +2370,7 @@ class ProjectObjectRegistry {
 
                 const data = owner.client.apiRequest(method, {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     objectId: source.id,
                 });
                 if (!data) return undefined;
@@ -2096,7 +2385,7 @@ class ProjectObjectRegistry {
 
                 const data = yield* apiRequest(method, {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     objectId: source.id,
                 });
                 if (!data) return undefined;
@@ -2142,7 +2431,7 @@ class ProjectObjectRegistry {
                     ? owner.client.apiRequest(method, { symbol: source.reference })
                     : owner.client.apiRequest(method, {
                         snapshot: owner.snapshotId,
-                        project: owner.project.id,
+                        project: owner.project.handle,
                         objectId: source.id,
                     });
                 if (!data) throw new Error(`${method} returned null symbol for ${source.constructor.name} ${source.id}`);
@@ -2156,7 +2445,7 @@ class ProjectObjectRegistry {
                     ? yield* apiRequest(method, { symbol: source.reference })
                     : yield* apiRequest(method, {
                         snapshot: owner.snapshotId,
-                        project: owner.project.id,
+                        project: owner.project.handle,
                         objectId: source.id,
                     });
                 if (!data) throw new Error(`${method} returned null symbol for ${source.constructor.name} ${source.id}`);
@@ -2180,7 +2469,7 @@ class ProjectObjectRegistry {
 
                 const data = owner.client.apiRequest(method, {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     objectId: source.id,
                 });
                 if (!data) throw new Error(`${method} returned null signature for ${source.constructor.name} ${source.id}`);
@@ -2193,7 +2482,7 @@ class ProjectObjectRegistry {
 
                 const data = yield* apiRequest(method, {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     objectId: source.id,
                 });
                 if (!data) throw new Error(`${method} returned null signature for ${source.constructor.name} ${source.id}`);
@@ -2226,10 +2515,10 @@ class ProjectObjectRegistry {
                 }
                 const typesData = owner.client.apiRequest(method, {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     objectId: source.id,
                 });
-                if (typesData == null) return [];
+                if (typesData == undefined) return [];
                 else return typesData.map(data => owner.getOrCreateType(data));
             },
             function* (source: Symbol | Signature | Type, method: TypesPropertyMethod, handles?: readonly number[]): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]> {
@@ -2248,10 +2537,10 @@ class ProjectObjectRegistry {
                 }
                 const typesData = yield* apiRequest(method, {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     objectId: source.id,
                 });
-                if (typesData == null) return [];
+                if (typesData == undefined) return [];
                 else return typesData.map(data => owner.getOrCreateType(data));
             },
         );
@@ -2309,7 +2598,7 @@ class ProjectObjectRegistry {
                     ? owner.client.apiRequest(method, { symbol: source.reference })
                     : owner.client.apiRequest(method, {
                         snapshot: owner.snapshotId,
-                        project: owner.project.id,
+                        project: owner.project.handle,
                         objectId: source.id,
                     });
                 return data?.map(symbol => owner.getOrCreateSymbol(symbol)) ?? [];
@@ -2319,7 +2608,7 @@ class ProjectObjectRegistry {
                     ? yield* apiRequest(method, { symbol: source.reference })
                     : yield* apiRequest(method, {
                         snapshot: owner.snapshotId,
-                        project: owner.project.id,
+                        project: owner.project.handle,
                         objectId: source.id,
                     });
                 return data?.map(symbol => owner.getOrCreateSymbol(symbol)) ?? [];
@@ -2340,19 +2629,19 @@ class ProjectObjectRegistry {
             function (source: Type): readonly Type[] {
                 const typesData = owner.client.apiRequest("getBaseTypes", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: source.id,
                 });
-                if (typesData == null) return [];
+                if (typesData == undefined) return [];
                 return typesData.map(data => owner.getOrCreateType(data));
             },
             function* (source: Type): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]> {
                 const typesData = yield* apiRequest("getBaseTypes", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: source.id,
                 });
-                if (typesData == null) return [];
+                if (typesData == undefined) return [];
                 return typesData.map(data => owner.getOrCreateType(data));
             },
         );
@@ -2369,7 +2658,7 @@ class ProjectObjectRegistry {
             function (source: Type): readonly Symbol[] {
                 const data = owner.client.apiRequest("getPropertiesOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: source.id,
                 });
                 return data ? data.map(symbol => owner.getOrCreateSymbol(symbol)) : [];
@@ -2377,7 +2666,7 @@ class ProjectObjectRegistry {
             function* (source: Type): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getPropertiesOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: source.id,
                 });
                 return data ? data.map(symbol => owner.getOrCreateSymbol(symbol)) : [];
@@ -2396,7 +2685,7 @@ class ProjectObjectRegistry {
             function (source: Type): readonly Symbol[] {
                 const data = owner.client.apiRequest("getApparentPropertiesOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     objectId: source.id,
                 });
                 return data ? data.map(symbol => owner.getOrCreateSymbol(symbol)) : [];
@@ -2404,7 +2693,7 @@ class ProjectObjectRegistry {
             function* (source: Type): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getApparentPropertiesOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     objectId: source.id,
                 });
                 return data ? data.map(symbol => owner.getOrCreateSymbol(symbol)) : [];
@@ -2423,7 +2712,7 @@ class ProjectObjectRegistry {
             function (source: Type, name: string): Symbol | undefined {
                 const data = owner.client.apiRequest("getPropertyOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: source.id,
                     name,
                 });
@@ -2432,7 +2721,7 @@ class ProjectObjectRegistry {
             function* (source: Type, name: string): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getPropertyOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: source.id,
                     name,
                 });
@@ -2452,7 +2741,7 @@ class ProjectObjectRegistry {
             function (source: Type, kind: SignatureKind): readonly Signature[] {
                 const data = owner.client.apiRequest("getSignaturesOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: source.id,
                     kind,
                 });
@@ -2461,7 +2750,7 @@ class ProjectObjectRegistry {
             function* (source: Type, kind: SignatureKind): Generator<ProtocolRequest, readonly Signature[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getSignaturesOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: source.id,
                     kind,
                 });
@@ -2481,7 +2770,7 @@ class ProjectObjectRegistry {
             function (source: Type): readonly IndexInfo[] {
                 const data = owner.client.apiRequest("getIndexInfosOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: source.id,
                 });
                 if (!data) return [];
@@ -2489,13 +2778,13 @@ class ProjectObjectRegistry {
                     keyType: owner.getOrCreateType(info.keyType),
                     valueType: owner.getOrCreateType(info.valueType),
                     isReadonly: info.isReadonly ?? false,
-                    declaration: info.declaration ? new NodeHandle<IndexSignatureDeclaration>(info.declaration, owner.project) : undefined,
+                    declaration: info.declaration ? owner.createNodeHandle<IndexSignatureDeclaration>(info.declaration) : undefined,
                 }));
             },
             function* (source: Type): Generator<ProtocolRequest, readonly IndexInfo[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getIndexInfosOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: source.id,
                 });
                 if (!data) return [];
@@ -2503,7 +2792,7 @@ class ProjectObjectRegistry {
                     keyType: owner.getOrCreateType(info.keyType),
                     valueType: owner.getOrCreateType(info.valueType),
                     isReadonly: info.isReadonly ?? false,
-                    declaration: info.declaration ? new NodeHandle<IndexSignatureDeclaration>(info.declaration, owner.project) : undefined,
+                    declaration: info.declaration ? owner.createNodeHandle<IndexSignatureDeclaration>(info.declaration) : undefined,
                 }));
             },
         );
@@ -2520,7 +2809,7 @@ class ProjectObjectRegistry {
             function (source: Signature, pos: number): Type {
                 const data = owner.client.apiRequest("getTypeParameterAtPosition", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     signature: source.id,
                     index: pos,
                 });
@@ -2529,7 +2818,7 @@ class ProjectObjectRegistry {
             function* (source: Signature, pos: number): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getTypeParameterAtPosition", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     signature: source.id,
                     index: pos,
                 });
@@ -2543,22 +2832,28 @@ export class Project<Id extends ProjectId = ProjectId> {
     /** @internal */
     readonly api: API<boolean>;
     readonly id: Id;
-    readonly configFileName: string;
-    readonly currentDirectory: string;
+    /**
+     * Server identity for this project's lifetime across snapshots.
+     * @internal
+     */
+    readonly handle: number;
+    readonly configFileName: RootedFilePath | undefined;
+    readonly currentDirectory: RootedDirectoryPath;
     readonly dirty: boolean;
     readonly parsedCommandLine: ParsedCommandLine;
-    /** @deprecated Use `parsedCommandLine.options`. */
-    readonly compilerOptions: CompilerOptions;
-    /** @deprecated Use `parsedCommandLine.fileNames`. */
-    readonly rootFiles: readonly string[];
 
     readonly program: Program<Id>;
     readonly checker: Checker;
     readonly languageService: LanguageService;
-    private snapshotId: number;
 
-    constructor(data: ProjectResponse, snapshotId: number, toPath: (fileName: string, basePath?: string) => Path, api: API<boolean>, snapshotRegistry: SnapshotObjectRegistry) {
+    /** @internal */
+    static create<Id extends ProjectId>(data: ProjectResponse, snapshotId: number, toPath: (fileName: string, basePath?: string) => PathKey, api: API<boolean>, snapshotRegistry: SnapshotObjectRegistry): Project<Id> {
+        return new Project<Id>(data, snapshotId, toPath, api, snapshotRegistry);
+    }
+
+    private constructor(data: ProjectResponse, snapshotId: number, toPath: (fileName: string, basePath?: string) => PathKey, api: API<boolean>, snapshotRegistry: SnapshotObjectRegistry) {
         this.id = data.id as Id;
+        this.handle = data.handle;
         this.api = api;
         this.configFileName = data.configFileName;
         this.currentDirectory = data.currentDirectory;
@@ -2567,49 +2862,10 @@ export class Project<Id extends ProjectId = ProjectId> {
             throw new Error(`Project '${data.configFileName}' has no parsed command line`);
         }
         this.parsedCommandLine = data.parsedCommandLine;
-        this.compilerOptions = this.parsedCommandLine.options;
-        this.rootFiles = this.parsedCommandLine.fileNames;
-        this.snapshotId = snapshotId;
-        this.program = new Program(snapshotId, this, toPath);
+        this.program = Program.create(snapshotId, this, toPath);
         const objectRegistry = new ProjectObjectRegistry(snapshotId, this, snapshotRegistry);
-        this.checker = new Checker(snapshotId, this, objectRegistry);
-        this.languageService = new LanguageService(snapshotId, this, objectRegistry);
-    }
-
-    /** @deprecated Use `languageService.getImportAdderEdits`. */
-    get getImportAdderEdits(): {
-        (file: DocumentIdentifier, actions: readonly APIImportAdderAction[]): readonly TextEdit[];
-        gen(file: DocumentIdentifier, actions: readonly APIImportAdderAction[]): Generator<ProtocolRequest, readonly TextEdit[], ProtocolResponse["result"]>;
-    } {
-        const owner = this;
-        return cacheGeneratorMethod(
-            owner,
-            "getImportAdderEdits",
-            function (file: DocumentIdentifier, actions: readonly APIImportAdderAction[]): readonly TextEdit[] {
-                return owner.languageService.getImportAdderEdits(file, actions);
-            },
-            function* (file: DocumentIdentifier, actions: readonly APIImportAdderAction[]): Generator<ProtocolRequest, readonly TextEdit[], ProtocolResponse["result"]> {
-                return yield* owner.languageService.getImportAdderEdits.gen(file, actions);
-            },
-        );
-    }
-
-    /** @deprecated Use `languageService.getImportEditsForSymbols`. */
-    get getImportEditsForSymbols(): {
-        (file: DocumentIdentifier, symbols: readonly Symbol[], options?: GetImportEditsForSymbolsOptions): readonly TextEdit[];
-        gen(file: DocumentIdentifier, symbols: readonly Symbol[], options?: GetImportEditsForSymbolsOptions): Generator<ProtocolRequest, readonly TextEdit[], ProtocolResponse["result"]>;
-    } {
-        const owner = this;
-        return cacheGeneratorMethod(
-            owner,
-            "getImportEditsForSymbols",
-            function (file: DocumentIdentifier, symbols: readonly Symbol[], options: GetImportEditsForSymbolsOptions = {}): readonly TextEdit[] {
-                return owner.languageService.getImportEditsForSymbols(file, symbols, options);
-            },
-            function* (file: DocumentIdentifier, symbols: readonly Symbol[], options: GetImportEditsForSymbolsOptions = {}): Generator<ProtocolRequest, readonly TextEdit[], ProtocolResponse["result"]> {
-                return yield* owner.languageService.getImportEditsForSymbols.gen(file, symbols, options);
-            },
-        );
+        this.checker = Checker.create(snapshotId, this, objectRegistry);
+        this.languageService = LanguageService.create(snapshotId, this, objectRegistry);
     }
 
     dispose(): void {
@@ -2626,7 +2882,12 @@ export class LanguageService {
         return this.project.api.client;
     }
 
-    constructor(snapshotId: number, project: Project, objectRegistry: ProjectObjectRegistry) {
+    /** @internal */
+    static create(snapshotId: number, project: Project, objectRegistry: ProjectObjectRegistry): LanguageService {
+        return new LanguageService(snapshotId, project, objectRegistry);
+    }
+
+    private constructor(snapshotId: number, project: Project, objectRegistry: ProjectObjectRegistry) {
         this.snapshotId = snapshotId;
         this.project = project;
         this.objectRegistry = objectRegistry;
@@ -2659,7 +2920,7 @@ export class LanguageService {
 
                 const data = owner.client.apiRequest("getImportAdderEdits", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     actions: requestActions,
                 });
@@ -2684,7 +2945,7 @@ export class LanguageService {
 
                 const data = yield* apiRequest("getImportAdderEdits", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     actions: requestActions,
                 });
@@ -2751,27 +3012,27 @@ export class LanguageService {
             function (node: Node, position: number): ReferencedSymbolEntry[] {
                 const data = owner.client.apiRequest("getReferencedSymbolsForNode", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    node: getNodeId(node),
+                    project: owner.project.handle,
+                    node: getNodeRequestHandle(node),
                     position,
                 });
                 return (data ?? []).map(entry => ({
-                    definition: new NodeHandle(entry.definition, owner.project),
+                    definition: owner.objectRegistry.createNodeHandle(entry.definition),
                     symbol: entry.symbol ? owner.objectRegistry.getOrCreateSymbol(entry.symbol) : undefined,
-                    references: (entry.references ?? []).map(h => new NodeHandle(h, owner.project)),
+                    references: (entry.references ?? []).map(h => owner.objectRegistry.createNodeHandle(h)),
                 }));
             },
             function* (node: Node, position: number): Generator<ProtocolRequest, ReferencedSymbolEntry[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getReferencedSymbolsForNode", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    node: getNodeId(node),
+                    project: owner.project.handle,
+                    node: getNodeRequestHandle(node),
                     position,
                 });
                 return (data ?? []).map(entry => ({
-                    definition: new NodeHandle(entry.definition, owner.project),
+                    definition: owner.objectRegistry.createNodeHandle(entry.definition),
                     symbol: entry.symbol ? owner.objectRegistry.getOrCreateSymbol(entry.symbol) : undefined,
-                    references: (entry.references ?? []).map(h => new NodeHandle(h, owner.project)),
+                    references: (entry.references ?? []).map(h => owner.objectRegistry.createNodeHandle(h)),
                 }));
             },
         );
@@ -2788,23 +3049,23 @@ export class LanguageService {
             function (signatureDecl: Node): SignatureUsage[] {
                 const data = owner.client.apiRequest("getSignatureUsages", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    signatureDecl: getNodeId(signatureDecl),
+                    project: owner.project.handle,
+                    signatureDecl: getNodeRequestHandle(signatureDecl),
                 });
                 return (data ?? []).map(entry => ({
-                    name: new NodeHandle(entry.name, owner.project),
-                    call: entry.call ? new NodeHandle(entry.call, owner.project) : undefined,
+                    name: owner.objectRegistry.createNodeHandle(entry.name),
+                    call: entry.call ? owner.objectRegistry.createNodeHandle(entry.call) : undefined,
                 }));
             },
             function* (signatureDecl: Node): Generator<ProtocolRequest, SignatureUsage[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getSignatureUsages", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    signatureDecl: getNodeId(signatureDecl),
+                    project: owner.project.handle,
+                    signatureDecl: getNodeRequestHandle(signatureDecl),
                 });
                 return (data ?? []).map(entry => ({
-                    name: new NodeHandle(entry.name, owner.project),
-                    call: entry.call ? new NodeHandle(entry.call, owner.project) : undefined,
+                    name: owner.objectRegistry.createNodeHandle(entry.name),
+                    call: entry.call ? owner.objectRegistry.createNodeHandle(entry.call) : undefined,
                 }));
             },
         );
@@ -2821,7 +3082,7 @@ export class LanguageService {
             function (document: string, position: number, options?: CompletionOptions): CompletionInfo | undefined {
                 const data = owner.client.apiRequest("getCompletionsAtPosition", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file: document,
                     position,
                     triggerCharacter: options?.triggerCharacter,
@@ -2839,7 +3100,7 @@ export class LanguageService {
             function* (document: string, position: number, options?: CompletionOptions): Generator<ProtocolRequest, CompletionInfo | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getCompletionsAtPosition", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file: document,
                     position,
                     triggerCharacter: options?.triggerCharacter,
@@ -2856,6 +3117,48 @@ export class LanguageService {
             },
         );
     }
+
+    /**
+     * Format a synthesized node with the correct indentation for insertion at a
+     * specific position in an existing source file.
+     *
+     * @param node The synthesized AST node to format.
+     * @param file The target file where the node will be inserted.
+     * @param position The UTF-16 code-unit offset in the target file for insertion.
+     * @returns The formatted text of the node, indented for the insertion position.
+     */
+    get formatNodeForInsertion(): {
+        (node: Node, file: DocumentIdentifier, position: number): string;
+        gen(node: Node, file: DocumentIdentifier, position: number): Generator<ProtocolRequest, string, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "formatNodeForInsertion",
+            function (node: Node, file: DocumentIdentifier, position: number): string {
+                const encoded = encodeNode(node);
+                const base64 = uint8ArrayToBase64(encoded);
+                return owner.client.apiRequest("formatNodeForInsertion", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    file,
+                    position,
+                    data: base64,
+                });
+            },
+            function* (node: Node, file: DocumentIdentifier, position: number): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
+                const encoded = encodeNode(node);
+                const base64 = uint8ArrayToBase64(encoded);
+                return yield* apiRequest("formatNodeForInsertion", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    file,
+                    position,
+                    data: base64,
+                });
+            },
+        );
+    }
 }
 
 export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnosticsHost {
@@ -2863,9 +3166,9 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     readonly snapshotId: number;
     readonly id: Id;
     private readonly project: Project<Id>;
-    private readonly toPath: (fileName: string, basePath?: string) => Path;
+    private readonly toPath: (fileName: string, basePath?: string) => PathKey;
     private readonly decoder = new Wtf8Decoder();
-    private readonly sourceFileMetadataCache = new Map<Path, SourceFileMetadata | undefined>();
+    private readonly sourceFileMetadataCache = new Map<PathKey, SourceFileMetadata | undefined>();
     private ownedSnapshot: Snapshot | undefined;
     private disposePromise: void | undefined;
 
@@ -2877,14 +3180,19 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
         return this.project.api.sourceFileCache;
     }
 
-    constructor(snapshotId: number, project: Project<Id>, toPath: (fileName: string, basePath?: string) => Path) {
+    /** @internal */
+    static create<Id extends ProjectId>(snapshotId: number, project: Project<Id>, toPath: (fileName: string, basePath?: string) => PathKey): Program<Id> {
+        return new Program<Id>(snapshotId, project, toPath);
+    }
+
+    private constructor(snapshotId: number, project: Project<Id>, toPath: (fileName: string, basePath?: string) => PathKey) {
         this.snapshotId = snapshotId;
         this.id = project.id;
         this.project = project;
         this.toPath = toPath;
     }
 
-    getCurrentDirectory(): string {
+    getCurrentDirectory(): RootedDirectoryPath {
         return this.project.currentDirectory;
     }
 
@@ -2893,7 +3201,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     }
 
     getNewLine(): string {
-        return this.project.compilerOptions.newLine === NewLineKind.CRLF ? "\r\n" : "\n";
+        return this.project.parsedCommandLine.options.newLine === NewLineKind.CRLF ? "\r\n" : "\n";
     }
 
     /** @internal */
@@ -2902,7 +3210,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     }
 
     [globalThis.Symbol.dispose](): void {
-        void this.dispose();
+        this.dispose();
     }
 
     get dispose(): {
@@ -2944,7 +3252,38 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     }
 
     getCompilerOptions(): CompilerOptions {
-        return this.project.compilerOptions;
+        return this.project.parsedCommandLine.options;
+    }
+
+    getRootFileNames(): readonly RootedFilePath[] {
+        return this.project.parsedCommandLine.fileNames;
+    }
+
+    getProjectReferences(): readonly ProjectReference[] | undefined {
+        return this.project.parsedCommandLine.projectReferences;
+    }
+
+    get getStatistics(): {
+        (): ProgramStatisticsResponse;
+        gen(): Generator<ProtocolRequest, ProgramStatisticsResponse, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getStatistics",
+            function (): ProgramStatisticsResponse {
+                return owner.client.apiRequest("getProgramStatistics", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                });
+            },
+            function* (): Generator<ProtocolRequest, ProgramStatisticsResponse, ProtocolResponse["result"]> {
+                return yield* apiRequest("getProgramStatistics", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                });
+            },
+        );
     }
 
     get getSourceFile(): {
@@ -2957,8 +3296,50 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             "getSourceFile",
             function (file: DocumentIdentifier): SourceFile | undefined {
                 const fileName = resolveFileName(file);
-                const path = owner.toPath(fileName, owner.project.currentDirectory);
+                const path = owner.pathKeyForFileName(fileName);
+                return owner.getSourceFileWorker(file, path);
+            },
+            function* (file: DocumentIdentifier): Generator<ProtocolRequest, SourceFile | undefined, ProtocolResponse["result"]> {
+                const fileName = resolveFileName(file);
+                const path = owner.pathKeyForFileName(fileName);
+                return yield* owner.getSourceFileWorker.gen(file, path);
+            },
+        );
+    }
 
+    /**
+     * Returns the source file for an already-canonical path.
+     */
+    get getSourceFileByPath(): {
+        (path: PathKey): SourceFile | undefined;
+        gen(path: PathKey): Generator<ProtocolRequest, SourceFile | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getSourceFileByPath",
+            function (path: PathKey): SourceFile | undefined {
+                // The wire format is a string, but the cache key remains the supplied
+                // PathKey and is never treated as a RootedPath.
+                return owner.getSourceFileWorker(path, path);
+            },
+            function* (path: PathKey): Generator<ProtocolRequest, SourceFile | undefined, ProtocolResponse["result"]> {
+                // The wire format is a string, but the cache key remains the supplied
+                // PathKey and is never treated as a RootedPath.
+                return yield* owner.getSourceFileWorker.gen(path, path);
+            },
+        );
+    }
+
+    private get getSourceFileWorker(): {
+        (file: DocumentIdentifier, path: PathKey): SourceFile | undefined;
+        gen(file: DocumentIdentifier, path: PathKey): Generator<ProtocolRequest, SourceFile | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getSourceFileWorker",
+            function (file: DocumentIdentifier, path: PathKey): SourceFile | undefined {
                 // Check if we already have a retained cache entry for this (snapshot, project) pair
                 const retained = owner.sourceFileCache.getRetained(path, owner.snapshotId, owner.project.id);
                 if (retained) {
@@ -2968,7 +3349,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                 // Fetch from server
                 const binaryData = owner.client.apiRequestBinary("getSourceFile", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                 });
                 if (!binaryData) {
@@ -2979,10 +3360,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                 const decoded = new RemoteSourceFile(binaryData, owner.decoder, owner.client.getTimingCollector(), owner.project.api);
                 return owner.sourceFileCache.set(decoded, owner.snapshotId, owner.project.id) as unknown as SourceFile;
             },
-            function* (file: DocumentIdentifier): Generator<ProtocolRequest, SourceFile | undefined, ProtocolResponse["result"]> {
-                const fileName = resolveFileName(file);
-                const path = owner.toPath(fileName, owner.project.currentDirectory);
-
+            function* (file: DocumentIdentifier, path: PathKey): Generator<ProtocolRequest, SourceFile | undefined, ProtocolResponse["result"]> {
                 // Check if we already have a retained cache entry for this (snapshot, project) pair
                 const retained = owner.sourceFileCache.getRetained(path, owner.snapshotId, owner.project.id);
                 if (retained) {
@@ -2993,7 +3371,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                 const binaryData = sourceFileResponseToUint8Array(
                     yield* apiRequest("getSourceFile", {
                         snapshot: owner.snapshotId,
-                        project: owner.project.id,
+                        project: owner.project.handle,
                         file,
                     }),
                 );
@@ -3019,7 +3397,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (file: DocumentIdentifier, moduleName: string, mode: ModuleKind): ResolvedModule | undefined {
                 const result = owner.client.apiRequest("getResolvedModule", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     moduleName,
                     mode,
@@ -3029,7 +3407,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function* (file: DocumentIdentifier, moduleName: string, mode: ModuleKind): Generator<ProtocolRequest, ResolvedModule | undefined, ProtocolResponse["result"]> {
                 const result = yield* apiRequest("getResolvedModule", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     moduleName,
                     mode,
@@ -3050,17 +3428,17 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (file: DocumentIdentifier, usage: StringLiteralLikeNode): ModuleKind {
                 return owner.client.apiRequest("getModeForUsageLocation", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
-                    usage: getNodeId(usage),
+                    usage: getNodeRequestHandle(usage),
                 });
             },
             function* (file: DocumentIdentifier, usage: StringLiteralLikeNode): Generator<ProtocolRequest, ModuleKind, ProtocolResponse["result"]> {
                 return yield* apiRequest("getModeForUsageLocation", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
-                    usage: getNodeId(usage),
+                    usage: getNodeRequestHandle(usage),
                 });
             },
         );
@@ -3077,7 +3455,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (file: DocumentIdentifier, index: number): ModuleKind {
                 return owner.client.apiRequest("getModeForResolutionAtIndex", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     index,
                 });
@@ -3085,7 +3463,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function* (file: DocumentIdentifier, index: number): Generator<ProtocolRequest, ModuleKind, ProtocolResponse["result"]> {
                 return yield* apiRequest("getModeForResolutionAtIndex", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     index,
                 });
@@ -3104,8 +3482,8 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (moduleSpecifier: StringLiteralLikeNode, sourceFile?: DocumentIdentifier): ResolvedModule | undefined {
                 const result = owner.client.apiRequest("getResolvedModuleFromModuleSpecifier", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    moduleSpecifier: getNodeId(moduleSpecifier),
+                    project: owner.project.handle,
+                    moduleSpecifier: getNodeRequestHandle(moduleSpecifier),
                     sourceFile,
                 });
                 return result ?? undefined;
@@ -3113,8 +3491,8 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function* (moduleSpecifier: StringLiteralLikeNode, sourceFile?: DocumentIdentifier): Generator<ProtocolRequest, ResolvedModule | undefined, ProtocolResponse["result"]> {
                 const result = yield* apiRequest("getResolvedModuleFromModuleSpecifier", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    moduleSpecifier: getNodeId(moduleSpecifier),
+                    project: owner.project.handle,
+                    moduleSpecifier: getNodeRequestHandle(moduleSpecifier),
                     sourceFile,
                 });
                 return result ?? undefined;
@@ -3133,7 +3511,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (file: DocumentIdentifier, typeDirectiveName: string, mode: ModuleKind): ResolvedTypeReferenceDirective | undefined {
                 const result = owner.client.apiRequest("getResolvedTypeReferenceDirective", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     typeDirectiveName,
                     mode,
@@ -3143,7 +3521,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function* (file: DocumentIdentifier, typeDirectiveName: string, mode: ModuleKind): Generator<ProtocolRequest, ResolvedTypeReferenceDirective | undefined, ProtocolResponse["result"]> {
                 const result = yield* apiRequest("getResolvedTypeReferenceDirective", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     typeDirectiveName,
                     mode,
@@ -3164,7 +3542,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (typeReferenceDirective: FileReference, sourceFile: DocumentIdentifier): ResolvedTypeReferenceDirective | undefined {
                 const result = owner.client.apiRequest("getResolvedTypeReferenceDirectiveFromTypeReferenceDirective", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     sourceFile,
                     typeDirectiveName: typeReferenceDirective.fileName,
                     resolutionMode: typeReferenceDirective.resolutionMode,
@@ -3174,7 +3552,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function* (typeReferenceDirective: FileReference, sourceFile: DocumentIdentifier): Generator<ProtocolRequest, ResolvedTypeReferenceDirective | undefined, ProtocolResponse["result"]> {
                 const result = yield* apiRequest("getResolvedTypeReferenceDirectiveFromTypeReferenceDirective", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     sourceFile,
                     typeDirectiveName: typeReferenceDirective.fileName,
                     resolutionMode: typeReferenceDirective.resolutionMode,
@@ -3185,24 +3563,24 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     }
 
     get getSourceFileNames(): {
-        (): readonly string[];
-        gen(): Generator<ProtocolRequest, readonly string[], ProtocolResponse["result"]>;
+        (): readonly RootedFilePath[];
+        gen(): Generator<ProtocolRequest, readonly RootedFilePath[], ProtocolResponse["result"]>;
     } {
         const owner = this;
         return cacheGeneratorMethod(
             owner,
             "getSourceFileNames",
-            function (): readonly string[] {
+            function (): readonly RootedFilePath[] {
                 const data = owner.client.apiRequest("getSourceFileNames", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return data ?? [];
             },
-            function* (): Generator<ProtocolRequest, readonly string[], ProtocolResponse["result"]> {
+            function* (): Generator<ProtocolRequest, readonly RootedFilePath[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getSourceFileNames", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return data ?? [];
             },
@@ -3223,10 +3601,10 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             owner,
             "getSourceFileMetadata",
             function (file: DocumentIdentifier): SourceFileMetadata | undefined {
-                return owner.getSourceFileMetadataByPath(owner.toPath(resolveFileName(file), owner.project.currentDirectory));
+                return owner.getSourceFileMetadataByPath(owner.pathKeyForFileName(resolveFileName(file)));
             },
             function* (file: DocumentIdentifier): Generator<ProtocolRequest, SourceFileMetadata | undefined, ProtocolResponse["result"]> {
-                return yield* owner.getSourceFileMetadataByPath.gen(owner.toPath(resolveFileName(file), owner.project.currentDirectory));
+                return yield* owner.getSourceFileMetadataByPath.gen(owner.pathKeyForFileName(resolveFileName(file)));
             },
         );
     }
@@ -3238,14 +3616,14 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
      * this `Program` instance.
      */
     get getSourceFileMetadataByPath(): {
-        (path: Path): SourceFileMetadata | undefined;
-        gen(path: Path): Generator<ProtocolRequest, SourceFileMetadata | undefined, ProtocolResponse["result"]>;
+        (path: PathKey): SourceFileMetadata | undefined;
+        gen(path: PathKey): Generator<ProtocolRequest, SourceFileMetadata | undefined, ProtocolResponse["result"]>;
     } {
         const owner = this;
         return cacheGeneratorMethod(
             owner,
             "getSourceFileMetadataByPath",
-            function (path: Path): SourceFileMetadata | undefined {
+            function (path: PathKey): SourceFileMetadata | undefined {
                 let metadata = owner.sourceFileMetadataCache.get(path);
                 if (metadata === undefined) {
                     metadata = owner.fetchSourceFileMetadata(path);
@@ -3253,7 +3631,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                 }
                 return metadata;
             },
-            function* (path: Path): Generator<ProtocolRequest, SourceFileMetadata | undefined, ProtocolResponse["result"]> {
+            function* (path: PathKey): Generator<ProtocolRequest, SourceFileMetadata | undefined, ProtocolResponse["result"]> {
                 let metadata = owner.sourceFileMetadataCache.get(path);
                 if (metadata === undefined) {
                     metadata = yield* owner.fetchSourceFileMetadata.gen(path);
@@ -3265,30 +3643,38 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
     }
 
     private get fetchSourceFileMetadata(): {
-        (path: Path): SourceFileMetadata | undefined;
-        gen(path: Path): Generator<ProtocolRequest, SourceFileMetadata | undefined, ProtocolResponse["result"]>;
+        (path: PathKey): SourceFileMetadata | undefined;
+        gen(path: PathKey): Generator<ProtocolRequest, SourceFileMetadata | undefined, ProtocolResponse["result"]>;
     } {
         const owner = this;
         return cacheGeneratorMethod(
             owner,
             "fetchSourceFileMetadata",
-            function (path: Path): SourceFileMetadata | undefined {
+            function (path: PathKey): SourceFileMetadata | undefined {
+                // PathKey is serialized as a string; the server deliberately treats all
+                // client-provided path text as untrusted input.
                 const data = owner.client.apiRequest("getSourceFileMetadata", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file: path,
                 });
                 return data ?? undefined;
             },
-            function* (path: Path): Generator<ProtocolRequest, SourceFileMetadata | undefined, ProtocolResponse["result"]> {
+            function* (path: PathKey): Generator<ProtocolRequest, SourceFileMetadata | undefined, ProtocolResponse["result"]> {
+                // PathKey is serialized as a string; the server deliberately treats all
+                // client-provided path text as untrusted input.
                 const data = yield* apiRequest("getSourceFileMetadata", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file: path,
                 });
                 return data ?? undefined;
             },
         );
+    }
+
+    private pathKeyForFileName(fileName: string): PathKey {
+        return this.toPath(fileName, this.project.currentDirectory);
     }
 
     /**
@@ -3344,24 +3730,24 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
      * Includes the root config file and any extended config files.
      */
     get getConfigFileNames(): {
-        (): readonly string[];
-        gen(): Generator<ProtocolRequest, readonly string[], ProtocolResponse["result"]>;
+        (): readonly RootedFilePath[];
+        gen(): Generator<ProtocolRequest, readonly RootedFilePath[], ProtocolResponse["result"]>;
     } {
         const owner = this;
         return cacheGeneratorMethod(
             owner,
             "getConfigFileNames",
-            function (): readonly string[] {
+            function (): readonly RootedFilePath[] {
                 const data = owner.client.apiRequest("getConfigFileNames", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return data ?? [];
             },
-            function* (): Generator<ProtocolRequest, readonly string[], ProtocolResponse["result"]> {
+            function* (): Generator<ProtocolRequest, readonly RootedFilePath[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getConfigFileNames", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return data ?? [];
             },
@@ -3383,20 +3769,20 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (file: DocumentIdentifier): SourceFile | undefined {
                 const binaryData = owner.client.apiRequestBinary("getConfigSourceFile", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                 });
                 if (!binaryData) {
                     return undefined;
                 }
 
-                return new RemoteSourceFile(binaryData, owner.decoder, undefined, owner.project.api) as unknown as SourceFile;
+                return new RemoteSourceFile(binaryData, owner.decoder, /*timing*/ undefined, owner.project.api) as unknown as SourceFile;
             },
             function* (file: DocumentIdentifier): Generator<ProtocolRequest, SourceFile | undefined, ProtocolResponse["result"]> {
                 const binaryData = sourceFileResponseToUint8Array(
                     yield* apiRequest("getConfigSourceFile", {
                         snapshot: owner.snapshotId,
-                        project: owner.project.id,
+                        project: owner.project.handle,
                         file,
                     }),
                 );
@@ -3404,7 +3790,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                     return undefined;
                 }
 
-                return new RemoteSourceFile(binaryData, owner.decoder, undefined, owner.project.api) as unknown as SourceFile;
+                return new RemoteSourceFile(binaryData, owner.decoder, /*timing*/ undefined, owner.project.api) as unknown as SourceFile;
             },
         );
     }
@@ -3427,7 +3813,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                     : [file];
                 const data = owner.client.apiRequest("getSyntacticDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return data ?? [];
@@ -3438,7 +3824,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                     : [file];
                 const data = yield* apiRequest("getSyntacticDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return data ?? [];
@@ -3464,7 +3850,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                     : [file];
                 const data = owner.client.apiRequest("getBindDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return data ?? [];
@@ -3475,7 +3861,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                     : [file];
                 const data = yield* apiRequest("getBindDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return data ?? [];
@@ -3501,7 +3887,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                     : [file];
                 const data = owner.client.apiRequest("getSemanticDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return data ?? [];
@@ -3512,7 +3898,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                     : [file];
                 const data = yield* apiRequest("getSemanticDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return data ?? [];
@@ -3538,7 +3924,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                     : [file];
                 const data = owner.client.apiRequest("getSuggestionDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return data ?? [];
@@ -3549,7 +3935,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                     : [file];
                 const data = yield* apiRequest("getSuggestionDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return data ?? [];
@@ -3575,7 +3961,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                     : [file];
                 const data = owner.client.apiRequest("getDeclarationDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return data ?? [];
@@ -3586,7 +3972,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
                     : [file];
                 const data = yield* apiRequest("getDeclarationDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return data ?? [];
@@ -3608,14 +3994,14 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (): readonly Diagnostic[] {
                 const data = owner.client.apiRequest("getProgramDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return data ?? [];
             },
             function* (): Generator<ProtocolRequest, readonly Diagnostic[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getProgramDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return data ?? [];
             },
@@ -3636,14 +4022,14 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (): readonly Diagnostic[] {
                 const data = owner.client.apiRequest("getGlobalDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return data ?? [];
             },
             function* (): Generator<ProtocolRequest, readonly Diagnostic[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getGlobalDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return data ?? [];
             },
@@ -3664,14 +4050,14 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (): readonly Diagnostic[] {
                 const data = owner.client.apiRequest("getConfigFileParsingDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return data ?? [];
             },
             function* (): Generator<ProtocolRequest, readonly Diagnostic[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getConfigFileParsingDiagnostics", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return data ?? [];
             },
@@ -3694,7 +4080,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (emitOnly?: EmitOnly): EmitResult {
                 const response = owner.client.apiRequest("emit", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     emitOnly,
                 });
                 const fileSystem = response.emittedFilesContents.length
@@ -3713,7 +4099,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function* (emitOnly?: EmitOnly): Generator<ProtocolRequest, EmitResult, ProtocolResponse["result"]> {
                 const response = yield* apiRequest("emit", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     emitOnly,
                 });
                 const fileSystem = response.emittedFilesContents.length
@@ -3746,7 +4132,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (emitOnly?: EmitOnly): EmitOutput {
                 const response = owner.client.apiRequest("emitToString", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     emitOnly,
                 });
                 return toEmitOutput(response);
@@ -3754,7 +4140,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function* (emitOnly?: EmitOnly): Generator<ProtocolRequest, EmitOutput, ProtocolResponse["result"]> {
                 const response = yield* apiRequest("emitToString", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     emitOnly,
                 });
                 return toEmitOutput(response);
@@ -3776,7 +4162,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (files: readonly DocumentIdentifier[]): EmitOutput {
                 const response = owner.client.apiRequest("getJavaScriptEmit", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return toEmitOutput(response);
@@ -3784,7 +4170,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function* (files: readonly DocumentIdentifier[]): Generator<ProtocolRequest, EmitOutput, ProtocolResponse["result"]> {
                 const response = yield* apiRequest("getJavaScriptEmit", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return toEmitOutput(response);
@@ -3806,7 +4192,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function (files: readonly DocumentIdentifier[]): EmitOutput {
                 const response = owner.client.apiRequest("getDeclarationEmit", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return toEmitOutput(response);
@@ -3814,7 +4200,7 @@ export class Program<Id extends ProjectId = ProjectId> implements FormatDiagnost
             function* (files: readonly DocumentIdentifier[]): Generator<ProtocolRequest, EmitOutput, ProtocolResponse["result"]> {
                 const response = yield* apiRequest("getDeclarationEmit", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files,
                 });
                 return toEmitOutput(response);
@@ -3854,7 +4240,12 @@ export class BuildOrchestrator {
     private disposePromise: void | undefined;
     private onDispose: () => void;
 
-    constructor(
+    /** @internal */
+    static create(client: Client, orchestratorResponse: CreateBuildOrchestratorResponse, onDispose: () => void): BuildOrchestrator {
+        return new BuildOrchestrator(client, orchestratorResponse, onDispose);
+    }
+
+    private constructor(
         client: Client,
         orchestratorResponse: CreateBuildOrchestratorResponse,
         onDispose: () => void,
@@ -3865,7 +4256,7 @@ export class BuildOrchestrator {
     }
 
     [globalThis.Symbol.dispose](): void {
-        void this.dispose();
+        this.dispose();
     }
     get dispose(): {
         (): void;
@@ -4036,7 +4427,7 @@ export class BuildOrchestrator {
 }
 
 function toEmitOutput(response: ProtocolEmitOutputResponse): EmitOutput {
-    const outputFiles = new Map<string, EmitOutputFile>();
+    const outputFiles = new Map<RootedFilePath, EmitOutputFile>();
     for (const { fileName, ...outputFile } of response.outputFiles) {
         outputFiles.set(fileName, outputFile);
     }
@@ -4047,7 +4438,183 @@ function toEmitOutput(response: ProtocolEmitOutputResponse): EmitOutput {
     };
 }
 
+// JSON cannot represent NaN/Infinity/-Infinity (they serialize as null), so encode
+// them as sentinel strings here; the server decodes them back via
+// numberLiteralValueFromJSON, mirroring literalValueToJSON's response-direction encoding.
+function encodeNumberLiteralValue(value: number): number | string {
+    if (value === Infinity) return "+Infinity";
+    if (value === -Infinity) return "-Infinity";
+    if (Number.isNaN(value)) return "NaN";
+    return value;
+}
+
+function isNodeLocation(location: Node | DocumentPosition): location is Node {
+    return !!(location as Node).kind;
+}
+
 export class Checker {
+    /** Get the original symbols underlying a synthetic, instantiated, or mapped property. */
+    get getRootSymbols(): {
+        (symbol: Symbol): readonly Symbol[];
+        gen(symbol: Symbol): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getRootSymbols",
+            function (symbol: Symbol): readonly Symbol[] {
+                const data = owner.client.apiRequest("getRootSymbols", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                });
+                return data ? data.map(symbol => owner.objectRegistry.getOrCreateSymbol(symbol)) : [];
+            },
+            function* (symbol: Symbol): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getRootSymbols", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                });
+                return data ? data.map(symbol => owner.objectRegistry.getOrCreateSymbol(symbol)) : [];
+            },
+        );
+    }
+
+    /** Get inferred or explicit signature type arguments; empty when the signature has no instantiation. */
+    get getTypeArgumentsForResolvedSignature(): {
+        (signature: Signature): readonly Type[];
+        gen(signature: Signature): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getTypeArgumentsForResolvedSignature",
+            function (signature: Signature): readonly Type[] {
+                return signature.getTypeArguments();
+            },
+            function* (signature: Signature): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]> {
+                return yield* signature.getTypeArguments.gen();
+            },
+        );
+    }
+
+    /** Get the source type of an object/array assignment pattern, including nested patterns and for-of initializers. */
+    get getTypeOfAssignmentPattern(): {
+        (node: ObjectLiteralExpression | ArrayLiteralExpression): Type | undefined;
+        gen(node: ObjectLiteralExpression | ArrayLiteralExpression): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getTypeOfAssignmentPattern",
+            function (node: ObjectLiteralExpression | ArrayLiteralExpression): Type | undefined {
+                const data = owner.client.apiRequest("getTypeOfAssignmentPattern", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+                return data ? owner.objectRegistry.getOrCreateType(data) : undefined;
+            },
+            function* (node: ObjectLiteralExpression | ArrayLiteralExpression): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getTypeOfAssignmentPattern", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+                return data ? owner.objectRegistry.getOrCreateType(data) : undefined;
+            },
+        );
+    }
+
+    /** Get the distinct constructor parameter and instance property symbols of a parameter property. */
+    get getSymbolsOfParameterPropertyDeclaration(): {
+        (node: ParameterDeclaration): { parameter: Symbol; property: Symbol; };
+        gen(node: ParameterDeclaration): Generator<ProtocolRequest, { parameter: Symbol; property: Symbol; }, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getSymbolsOfParameterPropertyDeclaration",
+            function (node: ParameterDeclaration): { parameter: Symbol; property: Symbol; } {
+                const data = owner.client.apiRequest("getSymbolsOfParameterPropertyDeclaration", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+                return {
+                    parameter: owner.objectRegistry.getOrCreateSymbol(data.parameter),
+                    property: owner.objectRegistry.getOrCreateSymbol(data.property),
+                };
+            },
+            function* (node: ParameterDeclaration): Generator<ProtocolRequest, { parameter: Symbol; property: Symbol; }, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getSymbolsOfParameterPropertyDeclaration", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+                return {
+                    parameter: owner.objectRegistry.getOrCreateSymbol(data.parameter),
+                    property: owner.objectRegistry.getOrCreateSymbol(data.property),
+                };
+            },
+        );
+    }
+
+    /** Whether the named property exists and is accessible at this access location. */
+    get isValidPropertyAccess(): {
+        (node: PropertyAccessExpression | QualifiedName | ImportTypeNode, propertyName: string): boolean;
+        gen(node: PropertyAccessExpression | QualifiedName | ImportTypeNode, propertyName: string): Generator<ProtocolRequest, boolean, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "isValidPropertyAccess",
+            function (node: PropertyAccessExpression | QualifiedName | ImportTypeNode, propertyName: string): boolean {
+                return owner.client.apiRequest("isValidPropertyAccess", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                    propertyName,
+                });
+            },
+            function* (node: PropertyAccessExpression | QualifiedName | ImportTypeNode, propertyName: string): Generator<ProtocolRequest, boolean, ProtocolResponse["result"]> {
+                return yield* apiRequest("isValidPropertyAccess", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                    propertyName,
+                });
+            },
+        );
+    }
+
+    /** Whether a parameter may be omitted, including defaults and untyped IIFE parameters. */
+    get isOptionalParameter(): {
+        (node: ParameterDeclaration): boolean;
+        gen(node: ParameterDeclaration): Generator<ProtocolRequest, boolean, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "isOptionalParameter",
+            function (node: ParameterDeclaration): boolean {
+                return owner.client.apiRequest("isOptionalParameter", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+            },
+            function* (node: ParameterDeclaration): Generator<ProtocolRequest, boolean, ProtocolResponse["result"]> {
+                return yield* apiRequest("isOptionalParameter", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+            },
+        );
+    }
+
     private snapshotId: number;
     private project: Project;
     private objectRegistry: ProjectObjectRegistry;
@@ -4058,7 +4625,12 @@ export class Checker {
         return this.project.api.client;
     }
 
-    constructor(snapshotId: number, project: Project, objectRegistry: ProjectObjectRegistry) {
+    /** @internal */
+    static create(snapshotId: number, project: Project, objectRegistry: ProjectObjectRegistry): Checker {
+        return new Checker(snapshotId, project, objectRegistry);
+    }
+
+    private constructor(snapshotId: number, project: Project, objectRegistry: ProjectObjectRegistry) {
         this.snapshotId = snapshotId;
         this.project = project;
         this.objectRegistry = objectRegistry;
@@ -4066,6 +4638,123 @@ export class Checker {
 
     dispose(): void {
         this.objectRegistry.clear();
+    }
+
+    /** Get the merged symbol, or the original symbol if it has not been merged. */
+    get getMergedSymbol(): {
+        (symbol: Symbol): Symbol;
+        gen(symbol: Symbol): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getMergedSymbol",
+            function (symbol: Symbol): Symbol {
+                const data = owner.client.apiRequest("getMergedSymbol", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                });
+                return owner.objectRegistry.getOrCreateSymbol(data);
+            },
+            function* (symbol: Symbol): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getMergedSymbol", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                });
+                return owner.objectRegistry.getOrCreateSymbol(data);
+            },
+        );
+    }
+
+    /**
+     * Get a node's merged symbol. For a declaration, prefer
+     * {@link Checker.getSymbolOfDeclaration} for a non-nullable result.
+     */
+    get getSymbolOfNode(): {
+        (node: Node): Symbol | undefined;
+        gen(node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getSymbolOfNode",
+            function (node: Node): Symbol | undefined {
+                const data = owner.client.apiRequest("getSymbolOfNode", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+                return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
+            },
+            function* (node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getSymbolOfNode", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+                return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
+            },
+        );
+    }
+
+    /** Get a declaration's merged symbol. */
+    get getSymbolOfDeclaration(): {
+        (node: Declaration): Symbol;
+        gen(node: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getSymbolOfDeclaration",
+            function (node: Declaration): Symbol {
+                const data = owner.client.apiRequest("getSymbolOfDeclarationForChecker", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+                // Declarations normally have symbols, but preserve unexpected null results at runtime.
+                return (data && owner.objectRegistry.getOrCreateSymbol(data))!;
+            },
+            function* (node: Declaration): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getSymbolOfDeclarationForChecker", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+                // Declarations normally have symbols, but preserve unexpected null results at runtime.
+                return (data && owner.objectRegistry.getOrCreateSymbol(data))!;
+            },
+        );
+    }
+
+    /** Get a symbol's merged parent, if any. */
+    get getParentOfSymbol(): {
+        (symbol: Symbol): Symbol | undefined;
+        gen(symbol: Symbol): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getParentOfSymbol",
+            function (symbol: Symbol): Symbol | undefined {
+                const data = owner.client.apiRequest("getParentOfSymbolForChecker", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                });
+                return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
+            },
+            function* (symbol: Symbol): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getParentOfSymbolForChecker", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                });
+                return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
+            },
+        );
     }
 
     get getSymbolAtLocation(): {
@@ -4081,15 +4770,15 @@ export class Checker {
             if (Array.isArray(nodeOrNodes)) {
                 const data = owner.client.apiRequest("getSymbolsAtLocations", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    locations: nodeOrNodes.map(node => getNodeId(node)),
+                    project: owner.project.handle,
+                    locations: nodeOrNodes.map(node => getNodeRequestHandle(node)),
                 });
                 return data.map(d => d ? owner.objectRegistry.getOrCreateSymbol(d) : undefined);
             }
             const data = owner.client.apiRequest("getSymbolAtLocation", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
-                location: getNodeId(nodeOrNodes as Node),
+                project: owner.project.handle,
+                location: getNodeRequestHandle(nodeOrNodes as Node),
             });
             return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
         }
@@ -4099,15 +4788,15 @@ export class Checker {
             if (Array.isArray(nodeOrNodes)) {
                 const data = yield* apiRequest("getSymbolsAtLocations", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    locations: nodeOrNodes.map(node => getNodeId(node)),
+                    project: owner.project.handle,
+                    locations: nodeOrNodes.map(node => getNodeRequestHandle(node)),
                 });
                 return data.map(d => d ? owner.objectRegistry.getOrCreateSymbol(d) : undefined);
             }
             const data = yield* apiRequest("getSymbolAtLocation", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
-                location: getNodeId(nodeOrNodes as Node),
+                project: owner.project.handle,
+                location: getNodeRequestHandle(nodeOrNodes as Node),
             });
             return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
         }
@@ -4127,7 +4816,7 @@ export class Checker {
             if (typeof positionOrPositions === "number") {
                 const data = owner.client.apiRequest("getSymbolAtPosition", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     position: positionOrPositions,
                 });
@@ -4135,7 +4824,7 @@ export class Checker {
             }
             const data = owner.client.apiRequest("getSymbolsAtPositions", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
+                project: owner.project.handle,
                 file,
                 positions: positionOrPositions,
             });
@@ -4147,7 +4836,7 @@ export class Checker {
             if (typeof positionOrPositions === "number") {
                 const data = yield* apiRequest("getSymbolAtPosition", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     position: positionOrPositions,
                 });
@@ -4155,7 +4844,7 @@ export class Checker {
             }
             const data = yield* apiRequest("getSymbolsAtPositions", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
+                project: owner.project.handle,
                 file,
                 positions: positionOrPositions,
             });
@@ -4177,14 +4866,14 @@ export class Checker {
             if (Array.isArray(fileOrFiles)) {
                 const data = owner.client.apiRequest("getSymbolsOfSourceFiles", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files: fileOrFiles,
                 });
                 return data.map(d => d ? owner.objectRegistry.getOrCreateSymbol(d) : undefined);
             }
             const data = owner.client.apiRequest("getSymbolOfSourceFile", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
+                project: owner.project.handle,
                 file: fileOrFiles as DocumentIdentifier,
             });
             return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
@@ -4195,14 +4884,14 @@ export class Checker {
             if (Array.isArray(fileOrFiles)) {
                 const data = yield* apiRequest("getSymbolsOfSourceFiles", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     files: fileOrFiles,
                 });
                 return data.map(d => d ? owner.objectRegistry.getOrCreateSymbol(d) : undefined);
             }
             const data = yield* apiRequest("getSymbolOfSourceFile", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
+                project: owner.project.handle,
                 file: fileOrFiles as DocumentIdentifier,
             });
             return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
@@ -4228,14 +4917,14 @@ export class Checker {
             if (Array.isArray(symbolOrSymbols)) {
                 const data = owner.client.apiRequest("getTypesOfSymbols", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbols: symbolOrSymbols.map(symbol => symbol.reference),
                 });
                 return data.map(d => owner.objectRegistry.getOrCreateType(d));
             }
             const data = owner.client.apiRequest("getTypeOfSymbol", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
+                project: owner.project.handle,
                 symbol: (symbolOrSymbols as Symbol).reference,
             });
             return owner.objectRegistry.getOrCreateType(data);
@@ -4246,14 +4935,14 @@ export class Checker {
             if (Array.isArray(symbolOrSymbols)) {
                 const data = yield* apiRequest("getTypesOfSymbols", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbols: symbolOrSymbols.map(symbol => symbol.reference),
                 });
                 return data.map(d => owner.objectRegistry.getOrCreateType(d));
             }
             const data = yield* apiRequest("getTypeOfSymbol", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
+                project: owner.project.handle,
                 symbol: (symbolOrSymbols as Symbol).reference,
             });
             return owner.objectRegistry.getOrCreateType(data);
@@ -4277,7 +4966,7 @@ export class Checker {
             function (symbol: Symbol): Type {
                 const data = owner.client.apiRequest("getDeclaredTypeOfSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
@@ -4285,7 +4974,7 @@ export class Checker {
             function* (symbol: Symbol): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getDeclaredTypeOfSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
@@ -4310,7 +4999,7 @@ export class Checker {
             function (symbol: Symbol): Type {
                 const data = owner.client.apiRequest("getNonMissingTypeOfSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
@@ -4318,7 +5007,7 @@ export class Checker {
             function* (symbol: Symbol): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getNonMissingTypeOfSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
@@ -4337,74 +5026,20 @@ export class Checker {
             function (file: DocumentIdentifier, symbol: Symbol): NodeHandle[] {
                 const data = owner.client.apiRequest("getReferencesToSymbolInFile", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     symbol: symbol.reference,
                 });
-                return (data ?? []).map(h => new NodeHandle(h, owner.project));
+                return (data ?? []).map(h => owner.objectRegistry.createNodeHandle(h));
             },
             function* (file: DocumentIdentifier, symbol: Symbol): Generator<ProtocolRequest, NodeHandle[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getReferencesToSymbolInFile", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     symbol: symbol.reference,
                 });
-                return (data ?? []).map(h => new NodeHandle(h, owner.project));
-            },
-        );
-    }
-
-    /** @deprecated Use `project.languageService.getReferencedSymbolsForNode`. */
-    get getReferencedSymbolsForNode(): {
-        (node: Node, position: number): ReferencedSymbolEntry[];
-        gen(node: Node, position: number): Generator<ProtocolRequest, ReferencedSymbolEntry[], ProtocolResponse["result"]>;
-    } {
-        const owner = this;
-        return cacheGeneratorMethod(
-            owner,
-            "getReferencedSymbolsForNode",
-            function (node: Node, position: number): ReferencedSymbolEntry[] {
-                return owner.project.languageService.getReferencedSymbolsForNode(node, position);
-            },
-            function* (node: Node, position: number): Generator<ProtocolRequest, ReferencedSymbolEntry[], ProtocolResponse["result"]> {
-                return yield* owner.project.languageService.getReferencedSymbolsForNode.gen(node, position);
-            },
-        );
-    }
-
-    /** @deprecated Use `project.languageService.getSignatureUsage`. */
-    get getSignatureUsage(): {
-        (signatureDecl: Node): SignatureUsage[];
-        gen(signatureDecl: Node): Generator<ProtocolRequest, SignatureUsage[], ProtocolResponse["result"]>;
-    } {
-        const owner = this;
-        return cacheGeneratorMethod(
-            owner,
-            "getSignatureUsage",
-            function (signatureDecl: Node): SignatureUsage[] {
-                return owner.project.languageService.getSignatureUsage(signatureDecl);
-            },
-            function* (signatureDecl: Node): Generator<ProtocolRequest, SignatureUsage[], ProtocolResponse["result"]> {
-                return yield* owner.project.languageService.getSignatureUsage.gen(signatureDecl);
-            },
-        );
-    }
-
-    /** @deprecated Use `project.languageService.getCompletionsAtPosition`. */
-    get getCompletionsAtPosition(): {
-        (document: string, position: number, options?: CompletionOptions): CompletionInfo | undefined;
-        gen(document: string, position: number, options?: CompletionOptions): Generator<ProtocolRequest, CompletionInfo | undefined, ProtocolResponse["result"]>;
-    } {
-        const owner = this;
-        return cacheGeneratorMethod(
-            owner,
-            "getCompletionsAtPosition",
-            function (document: string, position: number, options?: CompletionOptions): CompletionInfo | undefined {
-                return owner.project.languageService.getCompletionsAtPosition(document, position, options);
-            },
-            function* (document: string, position: number, options?: CompletionOptions): Generator<ProtocolRequest, CompletionInfo | undefined, ProtocolResponse["result"]> {
-                return yield* owner.project.languageService.getCompletionsAtPosition.gen(document, position, options);
+                return (data ?? []).map(h => owner.objectRegistry.createNodeHandle(h));
             },
         );
     }
@@ -4427,15 +5062,15 @@ export class Checker {
             if (Array.isArray(nodeOrNodes)) {
                 const data = owner.client.apiRequest("getTypeAtLocations", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    locations: nodeOrNodes.map(node => getNodeId(node)),
+                    project: owner.project.handle,
+                    locations: nodeOrNodes.map(node => getNodeRequestHandle(node)),
                 });
                 return data.map(d => owner.objectRegistry.getOrCreateType(d));
             }
             const data = owner.client.apiRequest("getTypeAtLocation", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
-                location: getNodeId(nodeOrNodes as Node),
+                project: owner.project.handle,
+                location: getNodeRequestHandle(nodeOrNodes as Node),
             });
             return owner.objectRegistry.getOrCreateType(data);
         }
@@ -4445,15 +5080,15 @@ export class Checker {
             if (Array.isArray(nodeOrNodes)) {
                 const data = yield* apiRequest("getTypeAtLocations", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    locations: nodeOrNodes.map(node => getNodeId(node)),
+                    project: owner.project.handle,
+                    locations: nodeOrNodes.map(node => getNodeRequestHandle(node)),
                 });
                 return data.map(d => owner.objectRegistry.getOrCreateType(d));
             }
             const data = yield* apiRequest("getTypeAtLocation", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
-                location: getNodeId(nodeOrNodes as Node),
+                project: owner.project.handle,
+                location: getNodeRequestHandle(nodeOrNodes as Node),
             });
             return owner.objectRegistry.getOrCreateType(data);
         }
@@ -4493,16 +5128,16 @@ export class Checker {
             function (node: Node): Signature {
                 const data = owner.client.apiRequest("getResolvedSignature", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return owner.objectRegistry.getOrCreateSignature(data);
             },
             function* (node: Node): Generator<ProtocolRequest, Signature, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getResolvedSignature", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return owner.objectRegistry.getOrCreateSignature(data);
             },
@@ -4522,7 +5157,7 @@ export class Checker {
             if (typeof positionOrPositions === "number") {
                 const data = owner.client.apiRequest("getTypeAtPosition", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     position: positionOrPositions,
                 });
@@ -4530,7 +5165,7 @@ export class Checker {
             }
             const data = owner.client.apiRequest("getTypesAtPositions", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
+                project: owner.project.handle,
                 file,
                 positions: positionOrPositions,
             });
@@ -4542,7 +5177,7 @@ export class Checker {
             if (typeof positionOrPositions === "number") {
                 const data = yield* apiRequest("getTypeAtPosition", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     file,
                     position: positionOrPositions,
                 });
@@ -4550,7 +5185,7 @@ export class Checker {
             }
             const data = yield* apiRequest("getTypesAtPositions", {
                 snapshot: owner.snapshotId,
-                project: owner.project.id,
+                project: owner.project.handle,
                 file,
                 positions: positionOrPositions,
             });
@@ -4569,30 +5204,30 @@ export class Checker {
             "resolveName",
             function (name: string, meaning: SymbolFlags, location?: Node | DocumentPosition, excludeGlobals?: boolean): Symbol | undefined {
                 // Distinguish Node (has `kind`) from DocumentPosition (has `document` and `position`)
-                const isNode = location && "kind" in location;
+                const isNode = location && isNodeLocation(location);
                 const data = owner.client.apiRequest("resolveName", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     name,
                     meaning,
-                    location: isNode ? getNodeId(location as Node) : undefined,
-                    file: !isNode && location ? (location as DocumentPosition).document : undefined,
-                    position: !isNode && location ? (location as DocumentPosition).position : undefined,
+                    location: isNode ? getNodeRequestHandle(location) : undefined,
+                    file: !isNode && location ? location.document : undefined,
+                    position: !isNode && location ? location.position : undefined,
                     excludeGlobals,
                 });
                 return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
             },
             function* (name: string, meaning: SymbolFlags, location?: Node | DocumentPosition, excludeGlobals?: boolean): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
                 // Distinguish Node (has `kind`) from DocumentPosition (has `document` and `position`)
-                const isNode = location && "kind" in location;
+                const isNode = location && isNodeLocation(location);
                 const data = yield* apiRequest("resolveName", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     name,
                     meaning,
-                    location: isNode ? getNodeId(location as Node) : undefined,
-                    file: !isNode && location ? (location as DocumentPosition).document : undefined,
-                    position: !isNode && location ? (location as DocumentPosition).position : undefined,
+                    location: isNode ? getNodeRequestHandle(location) : undefined,
+                    file: !isNode && location ? location.document : undefined,
+                    position: !isNode && location ? location.position : undefined,
                     excludeGlobals,
                 });
                 return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
@@ -4613,27 +5248,27 @@ export class Checker {
             "getSymbolsInScope",
             function (location: Node | DocumentPosition, meaning: SymbolFlags): readonly Symbol[] {
                 // Distinguish Node (has `kind`) from DocumentPosition (has `document` and `position`)
-                const isNode = "kind" in location;
+                const isNode = isNodeLocation(location);
                 const data = owner.client.apiRequest("getSymbolsInScope", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     meaning,
-                    location: isNode ? getNodeId(location as Node) : undefined,
-                    file: isNode ? undefined : (location as DocumentPosition).document,
-                    position: isNode ? undefined : (location as DocumentPosition).position,
+                    location: isNode ? getNodeRequestHandle(location) : undefined,
+                    file: isNode ? undefined : location.document,
+                    position: isNode ? undefined : location.position,
                 });
                 return data ? data.map(d => owner.objectRegistry.getOrCreateSymbol(d)) : [];
             },
             function* (location: Node | DocumentPosition, meaning: SymbolFlags): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]> {
                 // Distinguish Node (has `kind`) from DocumentPosition (has `document` and `position`)
-                const isNode = "kind" in location;
+                const isNode = isNodeLocation(location);
                 const data = yield* apiRequest("getSymbolsInScope", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     meaning,
-                    location: isNode ? getNodeId(location as Node) : undefined,
-                    file: isNode ? undefined : (location as DocumentPosition).document,
-                    position: isNode ? undefined : (location as DocumentPosition).position,
+                    location: isNode ? getNodeRequestHandle(location) : undefined,
+                    file: isNode ? undefined : location.document,
+                    position: isNode ? undefined : location.position,
                 });
                 return data ? data.map(d => owner.objectRegistry.getOrCreateSymbol(d)) : [];
             },
@@ -4672,16 +5307,16 @@ export class Checker {
             function (node: Expression): Type | undefined {
                 const data = owner.client.apiRequest("getContextualType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return data ? owner.objectRegistry.getOrCreateType(data) : undefined;
             },
             function* (node: Expression): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getContextualType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return data ? owner.objectRegistry.getOrCreateType(data) : undefined;
             },
@@ -4699,8 +5334,8 @@ export class Checker {
             function (node: CallLikeExpression, argIndex: number): Type | undefined {
                 const data = owner.client.apiRequest("getContextualTypeForArgument", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                     index: argIndex,
                 });
                 return data ? owner.objectRegistry.getOrCreateType(data) : undefined;
@@ -4708,8 +5343,8 @@ export class Checker {
             function* (node: CallLikeExpression, argIndex: number): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getContextualTypeForArgument", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                     index: argIndex,
                 });
                 return data ? owner.objectRegistry.getOrCreateType(data) : undefined;
@@ -4728,7 +5363,7 @@ export class Checker {
             function (type: Type): Type | undefined {
                 const data = owner.client.apiRequest("getAwaitedType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
                 return data ? owner.objectRegistry.getOrCreateType(data) : undefined;
@@ -4736,7 +5371,7 @@ export class Checker {
             function* (type: Type): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getAwaitedType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
                 return data ? owner.objectRegistry.getOrCreateType(data) : undefined;
@@ -4756,7 +5391,7 @@ export class Checker {
             function (type: Type): Type {
                 const data = owner.client.apiRequest("getBaseTypeOfLiteralType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
@@ -4764,7 +5399,7 @@ export class Checker {
             function* (type: Type): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getBaseTypeOfLiteralType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
@@ -4791,6 +5426,39 @@ export class Checker {
     }
 
     /**
+     * Add `undefined` and/or `null` to a type, as indicated by `flags` (a combination of
+     * {@link TypeFlags.Undefined} and {@link TypeFlags.Null}). Always returns a type.
+     */
+    get getNullableType(): {
+        (type: Type, flags: TypeFlags): Type;
+        gen(type: Type, flags: TypeFlags): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getNullableType",
+            function (type: Type, flags: TypeFlags): Type {
+                const data = owner.client.apiRequest("getNullableType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    type: type.id,
+                    flags,
+                });
+                return owner.objectRegistry.getOrCreateType(data);
+            },
+            function* (type: Type, flags: TypeFlags): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getNullableType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    type: type.id,
+                    flags,
+                });
+                return owner.objectRegistry.getOrCreateType(data);
+            },
+        );
+    }
+
+    /**
      * Get the type for a type node. Always returns a type; for type nodes whose
      * type cannot be determined the checker yields the error type (use
      * {@link Type.isErrorType} to detect it).
@@ -4806,16 +5474,16 @@ export class Checker {
             function (node: TypeNode): Type {
                 const data = owner.client.apiRequest("getTypeFromTypeNode", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return owner.objectRegistry.getOrCreateType(data);
             },
             function* (node: TypeNode): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getTypeFromTypeNode", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return owner.objectRegistry.getOrCreateType(data);
             },
@@ -4834,7 +5502,7 @@ export class Checker {
             function (type: Type): Type {
                 const data = owner.client.apiRequest("getWidenedType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
@@ -4842,7 +5510,7 @@ export class Checker {
             function* (type: Type): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getWidenedType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
@@ -4865,7 +5533,7 @@ export class Checker {
             function (signature: Signature, index: number): Type {
                 const data = owner.client.apiRequest("getParameterType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     signature: signature.id,
                     index,
                 });
@@ -4874,7 +5542,7 @@ export class Checker {
             function* (signature: Signature, index: number): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getParameterType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     signature: signature.id,
                     index,
                 });
@@ -4894,14 +5562,14 @@ export class Checker {
             function (type: Type): boolean {
                 return owner.client.apiRequest("isArrayLikeType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
             },
             function* (type: Type): Generator<ProtocolRequest, boolean, ProtocolResponse["result"]> {
                 return yield* apiRequest("isArrayLikeType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
             },
@@ -4919,7 +5587,7 @@ export class Checker {
             function (source: Type, target: Type): boolean {
                 return owner.client.apiRequest("isTypeAssignableTo", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     source: source.id,
                     target: target.id,
                 });
@@ -4927,7 +5595,7 @@ export class Checker {
             function* (source: Type, target: Type): Generator<ProtocolRequest, boolean, ProtocolResponse["result"]> {
                 return yield* apiRequest("isTypeAssignableTo", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     source: source.id,
                     target: target.id,
                 });
@@ -4946,16 +5614,16 @@ export class Checker {
             function (node: Node): Symbol | undefined {
                 const data = owner.client.apiRequest("getShorthandAssignmentValueSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
             },
             function* (node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getShorthandAssignmentValueSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
             },
@@ -4978,18 +5646,18 @@ export class Checker {
             function (symbol: Symbol, location: Node): Type {
                 const data = owner.client.apiRequest("getTypeOfSymbolAtLocation", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
-                    location: getNodeId(location),
+                    location: getNodeRequestHandle(location),
                 });
                 return owner.objectRegistry.getOrCreateType(data);
             },
             function* (symbol: Symbol, location: Node): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getTypeOfSymbolAtLocation", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
-                    location: getNodeId(location),
+                    location: getNodeRequestHandle(location),
                 });
                 return owner.objectRegistry.getOrCreateType(data);
             },
@@ -5007,14 +5675,14 @@ export class Checker {
             function (method: IntrinsicTypeMethod): Type {
                 const data = owner.client.apiRequest(method, {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
             },
             function* (method: IntrinsicTypeMethod): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
                 const data = yield* apiRequest(method, {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
             },
@@ -5213,6 +5881,192 @@ export class Checker {
             },
         );
     }
+    get getFalseType(): {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getFalseType",
+            function (): Type {
+                return owner.getIntrinsicType("getFalseType");
+            },
+            function* (): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
+                return yield* owner.getIntrinsicType.gen("getFalseType");
+            },
+        );
+    }
+    get getTrueType(): {
+        (): Type;
+        gen(): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getTrueType",
+            function (): Type {
+                return owner.getIntrinsicType("getTrueType");
+            },
+            function* (): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
+                return yield* owner.getIntrinsicType.gen("getTrueType");
+            },
+        );
+    }
+
+    /** Get (or create) the singleton type for a string literal value. Always returns a type. */
+    get getStringLiteralType(): {
+        (value: string): Type;
+        gen(value: string): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getStringLiteralType",
+            function (value: string): Type {
+                const data = owner.client.apiRequest("getStringLiteralType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    value,
+                });
+                return owner.objectRegistry.getOrCreateType(data);
+            },
+            function* (value: string): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getStringLiteralType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    value,
+                });
+                return owner.objectRegistry.getOrCreateType(data);
+            },
+        );
+    }
+
+    /** Get (or create) the singleton type for a numeric literal value. Always returns a type. */
+    get getNumberLiteralType(): {
+        (value: number): Type;
+        gen(value: number): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getNumberLiteralType",
+            function (value: number): Type {
+                const data = owner.client.apiRequest("getNumberLiteralType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    value: encodeNumberLiteralValue(value),
+                });
+                return owner.objectRegistry.getOrCreateType(data);
+            },
+            function* (value: number): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getNumberLiteralType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    value: encodeNumberLiteralValue(value),
+                });
+                return owner.objectRegistry.getOrCreateType(data);
+            },
+        );
+    }
+
+    /** Get (or create) the singleton type for a bigint literal value. Always returns a type. */
+    get getBigIntLiteralType(): {
+        (value: bigint): Type;
+        gen(value: bigint): Generator<ProtocolRequest, Type, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getBigIntLiteralType",
+            function (value: bigint): Type {
+                const negative = value < 0n;
+                const absValue = negative ? -value : value;
+                const base10Value = absValue === 0n ? "" : absValue.toString();
+                const data = owner.client.apiRequest("getBigIntLiteralType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    negative,
+                    base10Value,
+                });
+                return owner.objectRegistry.getOrCreateType(data);
+            },
+            function* (value: bigint): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
+                const negative = value < 0n;
+                const absValue = negative ? -value : value;
+                const base10Value = absValue === 0n ? "" : absValue.toString();
+                const data = yield* apiRequest("getBigIntLiteralType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    negative,
+                    base10Value,
+                });
+                return owner.objectRegistry.getOrCreateType(data);
+            },
+        );
+    }
+
+    get getJsxIntrinsicTagNamesAt(): {
+        (location: Node): readonly Symbol[];
+        gen(location: Node): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getJsxIntrinsicTagNamesAt",
+            function (location: Node): readonly Symbol[] {
+                const data = owner.client.apiRequest("getJsxIntrinsicTagNamesAt", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(location),
+                });
+                return data ? data.map(d => owner.objectRegistry.getOrCreateSymbol(d)) : [];
+            },
+            function* (location: Node): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getJsxIntrinsicTagNamesAt", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(location),
+                });
+                return data ? data.map(d => owner.objectRegistry.getOrCreateSymbol(d)) : [];
+            },
+        );
+    }
+
+    /**
+     * Look up a private identifier (e.g. `"#foo"`, including the leading `#`) lexically in scope
+     * at `location`, and if found, return the corresponding property of `type`.
+     */
+    get getPrivateIdentifierPropertyOfType(): {
+        (type: Type, name: string, location: Node): Symbol | undefined;
+        gen(type: Type, name: string, location: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getPrivateIdentifierPropertyOfType",
+            function (type: Type, name: string, location: Node): Symbol | undefined {
+                const data = owner.client.apiRequest("getPrivateIdentifierPropertyOfType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    type: type.id,
+                    name,
+                    location: getNodeRequestHandle(location),
+                });
+                return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
+            },
+            function* (type: Type, name: string, location: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getPrivateIdentifierPropertyOfType", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    type: type.id,
+                    name,
+                    location: getNodeRequestHandle(location),
+                });
+                return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
+            },
+        );
+    }
 
     get typeToTypeNode(): {
         (type: Type, enclosingDeclaration?: Node, flags?: number): TypeNode | undefined;
@@ -5225,9 +6079,9 @@ export class Checker {
             function (type: Type, enclosingDeclaration?: Node, flags?: number): TypeNode | undefined {
                 const binaryData = owner.client.apiRequestBinary("typeToTypeNode", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
-                    location: enclosingDeclaration ? getNodeId(enclosingDeclaration) : undefined,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
                     flags,
                 });
                 if (!binaryData) return undefined;
@@ -5237,9 +6091,9 @@ export class Checker {
                 const binaryData = sourceFileResponseToUint8Array(
                     yield* apiRequest("typeToTypeNode", {
                         snapshot: owner.snapshotId,
-                        project: owner.project.id,
+                        project: owner.project.handle,
                         type: type.id,
-                        location: enclosingDeclaration ? getNodeId(enclosingDeclaration) : undefined,
+                        location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
                         flags,
                     }),
                 );
@@ -5260,28 +6114,343 @@ export class Checker {
             function (signature: Signature, kind: SyntaxKind, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Node | undefined {
                 const binaryData = owner.client.apiRequestBinary("signatureToSignatureDeclaration", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     signature: signature.id,
                     kind,
-                    location: enclosingDeclaration ? getNodeId(enclosingDeclaration) : undefined,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
                     flags,
                 });
                 if (!binaryData) return undefined;
-                return decodeNode(binaryData) as Node;
+                return decodeNode(binaryData);
             },
             function* (signature: Signature, kind: SyntaxKind, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, Node | undefined, ProtocolResponse["result"]> {
                 const binaryData = sourceFileResponseToUint8Array(
                     yield* apiRequest("signatureToSignatureDeclaration", {
                         snapshot: owner.snapshotId,
-                        project: owner.project.id,
+                        project: owner.project.handle,
                         signature: signature.id,
                         kind,
-                        location: enclosingDeclaration ? getNodeId(enclosingDeclaration) : undefined,
+                        location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
                         flags,
                     }),
                 );
                 if (!binaryData) return undefined;
-                return decodeNode(binaryData) as Node;
+                return decodeNode(binaryData);
+            },
+        );
+    }
+
+    get symbolToEntityName(): {
+        (symbol: Symbol, meaning: SymbolFlags, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): EntityName | undefined;
+        gen(symbol: Symbol, meaning: SymbolFlags, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, EntityName | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "symbolToEntityName",
+            function (symbol: Symbol, meaning: SymbolFlags, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): EntityName | undefined {
+                const binaryData = owner.client.apiRequestBinary("symbolToEntityName", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                    meaning,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    flags,
+                });
+                if (!binaryData) return undefined;
+                return decodeNode(binaryData) as EntityName;
+            },
+            function* (symbol: Symbol, meaning: SymbolFlags, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, EntityName | undefined, ProtocolResponse["result"]> {
+                const binaryData = sourceFileResponseToUint8Array(
+                    yield* apiRequest("symbolToEntityName", {
+                        snapshot: owner.snapshotId,
+                        project: owner.project.handle,
+                        symbol: symbol.reference,
+                        meaning,
+                        location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                        flags,
+                    }),
+                );
+                if (!binaryData) return undefined;
+                return decodeNode(binaryData) as EntityName;
+            },
+        );
+    }
+
+    get symbolToExpression(): {
+        (symbol: Symbol, meaning: SymbolFlags, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Expression | undefined;
+        gen(symbol: Symbol, meaning: SymbolFlags, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, Expression | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "symbolToExpression",
+            function (symbol: Symbol, meaning: SymbolFlags, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Expression | undefined {
+                const binaryData = owner.client.apiRequestBinary("symbolToExpression", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                    meaning,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    flags,
+                });
+                if (!binaryData) return undefined;
+                return decodeNode(binaryData) as Expression;
+            },
+            function* (symbol: Symbol, meaning: SymbolFlags, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, Expression | undefined, ProtocolResponse["result"]> {
+                const binaryData = sourceFileResponseToUint8Array(
+                    yield* apiRequest("symbolToExpression", {
+                        snapshot: owner.snapshotId,
+                        project: owner.project.handle,
+                        symbol: symbol.reference,
+                        meaning,
+                        location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                        flags,
+                    }),
+                );
+                if (!binaryData) return undefined;
+                return decodeNode(binaryData) as Expression;
+            },
+        );
+    }
+
+    get symbolToParameterDeclaration(): {
+        (symbol: Symbol, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): ParameterDeclaration | undefined;
+        gen(symbol: Symbol, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, ParameterDeclaration | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "symbolToParameterDeclaration",
+            function (symbol: Symbol, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): ParameterDeclaration | undefined {
+                const binaryData = owner.client.apiRequestBinary("symbolToParameterDeclaration", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    flags,
+                });
+                if (!binaryData) return undefined;
+                return decodeNode(binaryData) as ParameterDeclaration;
+            },
+            function* (symbol: Symbol, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, ParameterDeclaration | undefined, ProtocolResponse["result"]> {
+                const binaryData = sourceFileResponseToUint8Array(
+                    yield* apiRequest("symbolToParameterDeclaration", {
+                        snapshot: owner.snapshotId,
+                        project: owner.project.handle,
+                        symbol: symbol.reference,
+                        location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                        flags,
+                    }),
+                );
+                if (!binaryData) return undefined;
+                return decodeNode(binaryData) as ParameterDeclaration;
+            },
+        );
+    }
+
+    get symbolToTypeParameterDeclarations(): {
+        (symbol: Symbol, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): readonly TypeParameterDeclaration[] | undefined;
+        gen(symbol: Symbol, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, readonly TypeParameterDeclaration[] | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "symbolToTypeParameterDeclarations",
+            function (symbol: Symbol, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): readonly TypeParameterDeclaration[] | undefined {
+                const data = owner.client.apiRequest("symbolToTypeParameterDeclarations", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    flags,
+                });
+                return data?.length ? data.map(node => decodeNode(sourceFileResponseToUint8Array(node)!) as TypeParameterDeclaration) : undefined;
+            },
+            function* (symbol: Symbol, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, readonly TypeParameterDeclaration[] | undefined, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("symbolToTypeParameterDeclarations", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    flags,
+                });
+                return data?.length ? data.map(node => decodeNode(sourceFileResponseToUint8Array(node)!) as TypeParameterDeclaration) : undefined;
+            },
+        );
+    }
+
+    get typeParameterToDeclaration(): {
+        (parameter: TypeParameter, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): TypeParameterDeclaration | undefined;
+        gen(parameter: TypeParameter, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, TypeParameterDeclaration | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "typeParameterToDeclaration",
+            function (parameter: TypeParameter, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): TypeParameterDeclaration | undefined {
+                const binaryData = owner.client.apiRequestBinary("typeParameterToDeclaration", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    type: parameter.id,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    flags,
+                });
+                if (!binaryData) return undefined;
+                return decodeNode(binaryData) as TypeParameterDeclaration;
+            },
+            function* (parameter: TypeParameter, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, TypeParameterDeclaration | undefined, ProtocolResponse["result"]> {
+                const binaryData = sourceFileResponseToUint8Array(
+                    yield* apiRequest("typeParameterToDeclaration", {
+                        snapshot: owner.snapshotId,
+                        project: owner.project.handle,
+                        type: parameter.id,
+                        location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                        flags,
+                    }),
+                );
+                if (!binaryData) return undefined;
+                return decodeNode(binaryData) as TypeParameterDeclaration;
+            },
+        );
+    }
+
+    get indexInfoToIndexSignatureDeclaration(): {
+        (info: IndexInfo, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): IndexSignatureDeclaration | undefined;
+        gen(info: IndexInfo, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, IndexSignatureDeclaration | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "indexInfoToIndexSignatureDeclaration",
+            function (info: IndexInfo, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): IndexSignatureDeclaration | undefined {
+                const declaration = info.declaration ? info.declaration.resolve(owner.project) : undefined;
+                const binaryData = owner.client.apiRequestBinary("indexInfoToIndexSignatureDeclaration", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    keyType: info.keyType.id,
+                    valueType: info.valueType.id,
+                    isReadonly: info.isReadonly,
+                    declaration: declaration ? getNodeRequestHandle(declaration) : undefined,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    flags,
+                });
+                if (!binaryData) return undefined;
+                return decodeNode(binaryData) as IndexSignatureDeclaration;
+            },
+            function* (info: IndexInfo, enclosingDeclaration?: Node, flags?: NodeBuilderFlags): Generator<ProtocolRequest, IndexSignatureDeclaration | undefined, ProtocolResponse["result"]> {
+                const declaration = info.declaration ? (yield* info.declaration.resolve.gen(owner.project)) : undefined;
+                const binaryData = sourceFileResponseToUint8Array(
+                    yield* apiRequest("indexInfoToIndexSignatureDeclaration", {
+                        snapshot: owner.snapshotId,
+                        project: owner.project.handle,
+                        keyType: info.keyType.id,
+                        valueType: info.valueType.id,
+                        isReadonly: info.isReadonly,
+                        declaration: declaration ? getNodeRequestHandle(declaration) : undefined,
+                        location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                        flags,
+                    }),
+                );
+                if (!binaryData) return undefined;
+                return decodeNode(binaryData) as IndexSignatureDeclaration;
+            },
+        );
+    }
+
+    get typePredicateToString(): {
+        (predicate: TypePredicate, enclosingDeclaration?: Node, flags?: TypeFormatFlags): string;
+        gen(predicate: TypePredicate, enclosingDeclaration?: Node, flags?: TypeFormatFlags): Generator<ProtocolRequest, string, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "typePredicateToString",
+            function (predicate: TypePredicate, enclosingDeclaration?: Node, flags?: TypeFormatFlags): string {
+                return owner.client.apiRequest("typePredicateToString", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    kind: predicate.kind,
+                    parameterName: predicate.parameterName,
+                    parameterIndex: predicate.parameterIndex,
+                    type: predicate.type?.id,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    flags,
+                });
+            },
+            function* (predicate: TypePredicate, enclosingDeclaration?: Node, flags?: TypeFormatFlags): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
+                return yield* apiRequest("typePredicateToString", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    kind: predicate.kind,
+                    parameterName: predicate.parameterName,
+                    parameterIndex: predicate.parameterIndex,
+                    type: predicate.type?.id,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    flags,
+                });
+            },
+        );
+    }
+
+    /** Formats a call or construct signature, using the signature's own kind. */
+    get signatureToString(): {
+        (signature: Signature, enclosingDeclaration?: Node, flags?: TypeFormatFlags): string;
+        gen(signature: Signature, enclosingDeclaration?: Node, flags?: TypeFormatFlags): Generator<ProtocolRequest, string, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "signatureToString",
+            function (signature: Signature, enclosingDeclaration?: Node, flags?: TypeFormatFlags): string {
+                return owner.client.apiRequest("signatureToString", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    signature: signature.id,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    flags,
+                });
+            },
+            function* (signature: Signature, enclosingDeclaration?: Node, flags?: TypeFormatFlags): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
+                return yield* apiRequest("signatureToString", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    signature: signature.id,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    flags,
+                });
+            },
+        );
+    }
+
+    /** Formats a symbol, optionally qualifying its name relative to an enclosing declaration. */
+    get symbolToString(): {
+        (symbol: Symbol, enclosingDeclaration?: Node, meaning?: SymbolFlags, flags?: SymbolFormatFlags): string;
+        gen(symbol: Symbol, enclosingDeclaration?: Node, meaning?: SymbolFlags, flags?: SymbolFormatFlags): Generator<ProtocolRequest, string, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "symbolToString",
+            function (symbol: Symbol, enclosingDeclaration?: Node, meaning?: SymbolFlags, flags?: SymbolFormatFlags): string {
+                return owner.client.apiRequest("symbolToString", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    meaning,
+                    flags,
+                });
+            },
+            function* (symbol: Symbol, enclosingDeclaration?: Node, meaning?: SymbolFlags, flags?: SymbolFormatFlags): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
+                return yield* apiRequest("symbolToString", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    symbol: symbol.reference,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
+                    meaning,
+                    flags,
+                });
             },
         );
     }
@@ -5297,9 +6466,9 @@ export class Checker {
             function (type: Type, enclosingDeclaration?: Node, flags?: TypeFormatFlags): string {
                 const result = owner.client.apiRequest("typeToString", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
-                    location: enclosingDeclaration ? getNodeId(enclosingDeclaration) : undefined,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
                     flags,
                 });
                 if (typeof result !== "string") throw new TypeError("typeToString returned a non-string result");
@@ -5308,9 +6477,9 @@ export class Checker {
             function* (type: Type, enclosingDeclaration?: Node, flags?: TypeFormatFlags): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
                 const result = yield* apiRequest("typeToString", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
-                    location: enclosingDeclaration ? getNodeId(enclosingDeclaration) : undefined,
+                    location: enclosingDeclaration ? getNodeRequestHandle(enclosingDeclaration) : undefined,
                     flags,
                 });
                 if (typeof result !== "string") throw new TypeError("typeToString returned a non-string result");
@@ -5330,15 +6499,15 @@ export class Checker {
             function (node: Node): boolean {
                 return owner.client.apiRequest("isContextSensitive", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
             },
             function* (node: Node): Generator<ProtocolRequest, boolean, ProtocolResponse["result"]> {
                 return yield* apiRequest("isContextSensitive", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
             },
         );
@@ -5355,14 +6524,14 @@ export class Checker {
             function (type: Type): boolean {
                 return owner.client.apiRequest("isArrayType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
             },
             function* (type: Type): Generator<ProtocolRequest, boolean, ProtocolResponse["result"]> {
                 return yield* apiRequest("isArrayType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
             },
@@ -5423,16 +6592,103 @@ export class Checker {
             function (symbol: Symbol): boolean {
                 return owner.client.apiRequest("isReadonlySymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
             },
             function* (symbol: Symbol): Generator<ProtocolRequest, boolean, ProtocolResponse["result"]> {
                 return yield* apiRequest("isReadonlySymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
+            },
+        );
+    }
+
+    /**
+     * Returns `true` if the function-like declaration is the implementation
+     * signature of a set of overloads (i.e. it has a body and is not a
+     * get/set accessor).
+     */
+    get isImplementationOfOverload(): {
+        (node: Node): boolean;
+        gen(node: Node): Generator<ProtocolRequest, boolean, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "isImplementationOfOverload",
+            function (node: Node): boolean {
+                return owner.client.apiRequest("isImplementationOfOverload", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+            },
+            function* (node: Node): Generator<ProtocolRequest, boolean, ProtocolResponse["result"]> {
+                return yield* apiRequest("isImplementationOfOverload", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
+                });
+            },
+        );
+    }
+
+    /**
+     * Get the property symbol corresponding to an identifier in a destructuring
+     * assignment or `for..of` statement, e.g. `a` in `({ property1: a } = obj)`.
+     */
+    get getPropertySymbolOfDestructuringAssignment(): {
+        (location: Identifier): Symbol | undefined;
+        gen(location: Identifier): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getPropertySymbolOfDestructuringAssignment",
+            function (location: Identifier): Symbol | undefined {
+                const data = owner.client.apiRequest("getPropertySymbolOfDestructuringAssignment", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(location),
+                });
+                return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
+            },
+            function* (location: Identifier): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getPropertySymbolOfDestructuringAssignment", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(location),
+                });
+                return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
+            },
+        );
+    }
+
+    /** Get all ambient modules declared in the program (e.g. `declare module "foo" { ... }`). */
+    get getAmbientModules(): {
+        (): readonly Symbol[];
+        gen(): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getAmbientModules",
+            function (): readonly Symbol[] {
+                const data = owner.client.apiRequest("getAmbientModules", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                });
+                return data ? data.map(d => owner.objectRegistry.getOrCreateSymbol(d)) : [];
+            },
+            function* (): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]> {
+                const data = yield* apiRequest("getAmbientModules", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                });
+                return data ? data.map(d => owner.objectRegistry.getOrCreateSymbol(d)) : [];
             },
         );
     }
@@ -5470,7 +6726,7 @@ export class Checker {
             function (signature: Signature): Type {
                 const data = owner.client.apiRequest("getRestTypeOfSignature", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     signature: signature.id,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
@@ -5478,7 +6734,7 @@ export class Checker {
             function* (signature: Signature): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getRestTypeOfSignature", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     signature: signature.id,
                 });
                 return owner.objectRegistry.getOrCreateType(data);
@@ -5497,7 +6753,7 @@ export class Checker {
             function (signature: Signature): TypePredicate | undefined {
                 const data = owner.client.apiRequest("getTypePredicateOfSignature", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     signature: signature.id,
                 });
                 if (!data) return undefined;
@@ -5511,7 +6767,7 @@ export class Checker {
             function* (signature: Signature): Generator<ProtocolRequest, TypePredicate | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getTypePredicateOfSignature", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     signature: signature.id,
                 });
                 if (!data) return undefined;
@@ -5627,7 +6883,7 @@ export class Checker {
             function (type: Type, kind: IndexKind): IndexInfo | undefined {
                 const data = owner.client.apiRequest("getIndexInfoOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                     kind,
                 });
@@ -5635,13 +6891,13 @@ export class Checker {
                     keyType: owner.objectRegistry.getOrCreateType(data.keyType),
                     valueType: owner.objectRegistry.getOrCreateType(data.valueType),
                     isReadonly: data.isReadonly ?? false,
-                    declaration: data.declaration ? new NodeHandle<IndexSignatureDeclaration>(data.declaration, owner.project) : undefined,
+                    declaration: data.declaration ? owner.objectRegistry.createNodeHandle<IndexSignatureDeclaration>(data.declaration) : undefined,
                 } : undefined;
             },
             function* (type: Type, kind: IndexKind): Generator<ProtocolRequest, IndexInfo | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getIndexInfoOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                     kind,
                 });
@@ -5649,7 +6905,7 @@ export class Checker {
                     keyType: owner.objectRegistry.getOrCreateType(data.keyType),
                     valueType: owner.objectRegistry.getOrCreateType(data.valueType),
                     isReadonly: data.isReadonly ?? false,
-                    declaration: data.declaration ? new NodeHandle<IndexSignatureDeclaration>(data.declaration, owner.project) : undefined,
+                    declaration: data.declaration ? owner.objectRegistry.createNodeHandle<IndexSignatureDeclaration>(data.declaration) : undefined,
                 } : undefined;
             },
         );
@@ -5683,7 +6939,7 @@ export class Checker {
             function (type: Type, propertyName: string): Type | undefined {
                 const data = owner.client.apiRequest("getTypeOfPropertyOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                     name: propertyName,
                 });
@@ -5692,7 +6948,7 @@ export class Checker {
             function* (type: Type, propertyName: string): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getTypeOfPropertyOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                     name: propertyName,
                 });
@@ -5750,7 +7006,7 @@ export class Checker {
             function (type: Type): Type | undefined {
                 const data = owner.client.apiRequest("getBaseConstraintOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
                 return data ? owner.objectRegistry.getOrCreateType(data) : undefined;
@@ -5758,7 +7014,7 @@ export class Checker {
             function* (type: Type): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getBaseConstraintOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
                 return data ? owner.objectRegistry.getOrCreateType(data) : undefined;
@@ -5777,7 +7033,7 @@ export class Checker {
             function (type: Type, name: string): Symbol | undefined {
                 const data = owner.client.apiRequest("getPropertyOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                     name,
                 });
@@ -5786,7 +7042,7 @@ export class Checker {
             function* (type: Type, name: string): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getPropertyOfType", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                     name,
                 });
@@ -5806,8 +7062,8 @@ export class Checker {
             function (node: Node): string | number | undefined {
                 const data = owner.client.apiRequest("getConstantValue", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 if (!data || (typeof data.value !== "string" && typeof data.value !== "number")) {
                     return undefined;
@@ -5826,8 +7082,8 @@ export class Checker {
             function* (node: Node): Generator<ProtocolRequest, string | number | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getConstantValue", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 if (!data || (typeof data.value !== "string" && typeof data.value !== "number")) {
                     return undefined;
@@ -5858,16 +7114,16 @@ export class Checker {
             function (node: Node): Signature {
                 const data = owner.client.apiRequest("getSignatureFromDeclaration", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return owner.objectRegistry.getOrCreateSignature(data);
             },
             function* (node: Node): Generator<ProtocolRequest, Signature, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getSignatureFromDeclaration", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return owner.objectRegistry.getOrCreateSignature(data);
             },
@@ -5885,16 +7141,16 @@ export class Checker {
             function (node: Node): Symbol | undefined {
                 const data = owner.client.apiRequest("getExportSpecifierLocalTargetSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
             },
             function* (node: Node): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getExportSpecifierLocalTargetSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
-                    location: getNodeId(node),
+                    project: owner.project.handle,
+                    location: getNodeRequestHandle(node),
                 });
                 return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
             },
@@ -5917,7 +7173,7 @@ export class Checker {
             function (symbol: Symbol): Symbol {
                 const data = owner.client.apiRequest("getAliasedSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return owner.objectRegistry.getOrCreateSymbol(data);
@@ -5925,7 +7181,7 @@ export class Checker {
             function* (symbol: Symbol): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getAliasedSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return owner.objectRegistry.getOrCreateSymbol(data);
@@ -5948,14 +7204,14 @@ export class Checker {
             function (symbol: Symbol): string {
                 return owner.client.apiRequest("getFullyQualifiedName", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
             },
             function* (symbol: Symbol): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
                 return yield* apiRequest("getFullyQualifiedName", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
             },
@@ -5973,7 +7229,7 @@ export class Checker {
             function (symbol: Symbol): Symbol | undefined {
                 const data = owner.client.apiRequest("getImmediateAliasedSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
@@ -5981,7 +7237,7 @@ export class Checker {
             function* (symbol: Symbol): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getImmediateAliasedSymbol", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return data ? owner.objectRegistry.getOrCreateSymbol(data) : undefined;
@@ -6004,7 +7260,7 @@ export class Checker {
                 if (symbol.checkFlags & CheckFlags.Instantiated) {
                     const data = owner.client.apiRequest("getTargetSymbol", {
                         snapshot: owner.snapshotId,
-                        project: owner.project.id,
+                        project: owner.project.handle,
                         symbol: symbol.reference,
                     });
                     return owner.objectRegistry.getOrCreateSymbol(data);
@@ -6015,7 +7271,7 @@ export class Checker {
                 if (symbol.checkFlags & CheckFlags.Instantiated) {
                     const data = yield* apiRequest("getTargetSymbol", {
                         snapshot: owner.snapshotId,
-                        project: owner.project.id,
+                        project: owner.project.handle,
                         symbol: symbol.reference,
                     });
                     return owner.objectRegistry.getOrCreateSymbol(data);
@@ -6036,7 +7292,7 @@ export class Checker {
             function (symbol: Symbol): Symbol {
                 const data = owner.client.apiRequest("getExportSymbolOfSymbolForChecker", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return owner.objectRegistry.getOrCreateSymbol(data);
@@ -6044,7 +7300,7 @@ export class Checker {
             function* (symbol: Symbol): Generator<ProtocolRequest, Symbol, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getExportSymbolOfSymbolForChecker", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return owner.objectRegistry.getOrCreateSymbol(data);
@@ -6069,13 +7325,13 @@ export class Checker {
             function (): { unknown: number; undefined: number; arguments: number; } {
                 return owner.wellKnownSymbols ??= owner.client.apiRequest("getWellKnownSymbols", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
             },
             function* (): Generator<ProtocolRequest, { unknown: number; undefined: number; arguments: number; }, ProtocolResponse["result"]> {
                 return owner.wellKnownSymbols ??= yield* apiRequest("getWellKnownSymbols", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
             },
         );
@@ -6158,13 +7414,13 @@ export class Checker {
             function (): { unknown: number; } {
                 return owner.wellKnownSignatures ??= owner.client.apiRequest("getWellKnownSignatures", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
             },
             function* (): Generator<ProtocolRequest, { unknown: number; }, ProtocolResponse["result"]> {
                 return owner.wellKnownSignatures ??= yield* apiRequest("getWellKnownSignatures", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                 });
             },
         );
@@ -6203,7 +7459,7 @@ export class Checker {
             function (symbol: Symbol): readonly Symbol[] {
                 const data = owner.client.apiRequest("getExportsOfModule", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return data ? data.map(d => owner.objectRegistry.getOrCreateSymbol(d)) : [];
@@ -6211,7 +7467,7 @@ export class Checker {
             function* (symbol: Symbol): Generator<ProtocolRequest, readonly Symbol[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getExportsOfModule", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return data ? data.map(d => owner.objectRegistry.getOrCreateSymbol(d)) : [];
@@ -6230,7 +7486,7 @@ export class Checker {
             function (symbol: Symbol, name: string): Symbol | undefined {
                 const data = owner.client.apiRequest("getMemberInModuleExports", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                     name,
                 });
@@ -6239,7 +7495,7 @@ export class Checker {
             function* (symbol: Symbol, name: string): Generator<ProtocolRequest, Symbol | undefined, ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getMemberInModuleExports", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                     name,
                 });
@@ -6259,7 +7515,7 @@ export class Checker {
             function (symbol: Symbol): readonly JSDocTagInfo[] {
                 const data = owner.client.apiRequest("getJsDocTags", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return data ?? [];
@@ -6267,7 +7523,7 @@ export class Checker {
             function* (symbol: Symbol): Generator<ProtocolRequest, readonly JSDocTagInfo[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getJsDocTags", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
                 return data ?? [];
@@ -6286,14 +7542,14 @@ export class Checker {
             function (symbol: Symbol): string {
                 return owner.client.apiRequest("getDocumentationComment", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
             },
             function* (symbol: Symbol): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
                 return yield* apiRequest("getDocumentationComment", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     symbol: symbol.reference,
                 });
             },
@@ -6314,7 +7570,7 @@ export class Checker {
             function (type: TypeReference): readonly Type[] {
                 const data = owner.client.apiRequest("getTypeArguments", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
                 return data ? data.map(d => owner.objectRegistry.getOrCreateType(d)) : [];
@@ -6322,7 +7578,7 @@ export class Checker {
             function* (type: TypeReference): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]> {
                 const data = yield* apiRequest("getTypeArguments", {
                     snapshot: owner.snapshotId,
-                    project: owner.project.id,
+                    project: owner.project.handle,
                     type: type.id,
                 });
                 return data ? data.map(d => owner.objectRegistry.getOrCreateType(d)) : [];
@@ -6331,16 +7587,15 @@ export class Checker {
     }
 }
 
-export interface PrintNodeOptions {
-    preserveSourceNewlines?: boolean | undefined;
-    neverAsciiEscape?: boolean | undefined;
-    terminateUnterminatedLiterals?: boolean | undefined;
-}
-
 export class Printer {
     private client: Client;
 
-    constructor(client: Client) {
+    /** @internal */
+    static create(client: Client): Printer {
+        return new Printer(client);
+    }
+
+    private constructor(client: Client) {
         this.client = client;
     }
 
@@ -6353,20 +7608,16 @@ export class Printer {
             owner,
             "printNode",
             function (node: Node, options: PrintNodeOptions = {}): string {
-                const encoded = encodeNode(node);
-                const base64 = uint8ArrayToBase64(encoded);
                 return owner.client.apiRequest("printNode", {
-                    data: base64,
+                    ...encodePrintNode(node, options.emitContext),
                     preserveSourceNewlines: options.preserveSourceNewlines,
                     neverAsciiEscape: options.neverAsciiEscape,
                     terminateUnterminatedLiterals: options.terminateUnterminatedLiterals,
                 });
             },
             function* (node: Node, options: PrintNodeOptions = {}): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
-                const encoded = encodeNode(node);
-                const base64 = uint8ArrayToBase64(encoded);
                 return yield* apiRequest("printNode", {
-                    data: base64,
+                    ...encodePrintNode(node, options.emitContext),
                     preserveSourceNewlines: options.preserveSourceNewlines,
                     neverAsciiEscape: options.neverAsciiEscape,
                     terminateUnterminatedLiterals: options.terminateUnterminatedLiterals,
@@ -6384,100 +7635,22 @@ export class Printer {
             owner,
             "printFile",
             function (sourceFile: SourceFile, options: PrintNodeOptions = {}): string {
-                const encoded = encodeNode(sourceFile);
-                const base64 = uint8ArrayToBase64(encoded);
-                return owner.client.apiRequest("printNode", {
-                    data: base64,
-                    preserveSourceNewlines: options.preserveSourceNewlines,
-                    neverAsciiEscape: options.neverAsciiEscape,
-                    terminateUnterminatedLiterals: options.terminateUnterminatedLiterals,
-                });
+                return owner.printNode(sourceFile, options);
             },
             function* (sourceFile: SourceFile, options: PrintNodeOptions = {}): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
-                const encoded = encodeNode(sourceFile);
-                const base64 = uint8ArrayToBase64(encoded);
-                return yield* apiRequest("printNode", {
-                    data: base64,
-                    preserveSourceNewlines: options.preserveSourceNewlines,
-                    neverAsciiEscape: options.neverAsciiEscape,
-                    terminateUnterminatedLiterals: options.terminateUnterminatedLiterals,
-                });
+                return yield* owner.printNode.gen(sourceFile, options);
             },
         );
     }
-}
 
-export class SnapshotInternalAPI {
-    private snapshotId: number;
-    private client: Client;
-
-    constructor(snapshotId: number, client: Client) {
-        this.snapshotId = snapshotId;
-        this.client = client;
-    }
-
-    /**
-     * Format a synthesized node with the correct indentation for insertion at a
-     * specific position in an existing source file.
-     *
-     * @param node The synthesized AST node to format.
-     * @param file The target file where the node will be inserted.
-     * @param position The UTF-16 code-unit offset in the target file for insertion.
-     * @returns The formatted text of the node, indented for the insertion position.
-     */
-    get formatNodeForInsertion(): {
-        (node: Node, file: DocumentIdentifier, position: number): string;
-        gen(node: Node, file: DocumentIdentifier, position: number): Generator<ProtocolRequest, string, ProtocolResponse["result"]>;
-    } {
-        const owner = this;
-        return cacheGeneratorMethod(
-            owner,
-            "formatNodeForInsertion",
-            function (node: Node, file: DocumentIdentifier, position: number): string {
-                const data = owner.client.apiRequest("getDefaultProjectForFile", {
-                    snapshot: owner.snapshotId,
-                    file,
-                });
-                if (!data) {
-                    throw new Error(`No project found for file: ${typeof file === "string" ? file : file.uri}`);
-                }
-
-                const encoded = encodeNode(node);
-                const base64 = uint8ArrayToBase64(encoded);
-                return owner.client.apiRequest("formatNodeForInsertion", {
-                    snapshot: owner.snapshotId,
-                    project: data.id,
-                    file,
-                    position,
-                    data: base64,
-                });
-            },
-            function* (node: Node, file: DocumentIdentifier, position: number): Generator<ProtocolRequest, string, ProtocolResponse["result"]> {
-                const data = yield* apiRequest("getDefaultProjectForFile", {
-                    snapshot: owner.snapshotId,
-                    file,
-                });
-                if (!data) {
-                    throw new Error(`No project found for file: ${typeof file === "string" ? file : file.uri}`);
-                }
-
-                const encoded = encodeNode(node);
-                const base64 = uint8ArrayToBase64(encoded);
-                return yield* apiRequest("formatNodeForInsertion", {
-                    snapshot: owner.snapshotId,
-                    project: data.id,
-                    file,
-                    position,
-                    data: base64,
-                });
-            },
-        );
+    createEmitContext(): EmitContext {
+        return createEmitContext();
     }
 }
 
 export class NodeHandle<out T extends Node = Node> {
     /**
-     * The project this handle was produced in, used as the default for {@link resolve}.
+     * The project where this handle was first materialized, used as the default for {@link resolve}.
      * Node handles are only meaningful within a project's program, so the producing project
      * is remembered so callers don't have to pass it explicitly.
      */
@@ -6486,12 +7659,21 @@ export class NodeHandle<out T extends Node = Node> {
     private readonly fileOwner: SourceFileOwner | undefined;
     readonly index: number;
     readonly kind: SyntaxKind;
-    readonly path: Path;
+    /** Identity of the exact parsed source file, shared across programs that reuse that AST. */
+    readonly sourceFileId: string;
+    /** Retrieval metadata; never used to substitute a different source-file AST. */
+    readonly path: PathKey;
 
-    constructor(handle: string, canonicalProject: Project | undefined, fileOwner?: SourceFileOwner) {
-        const parsed = parseNodeHandle(handle);
+    /** @internal */
+    static create<T extends Node = Node>(handle: string, canonicalProject: Project | undefined, fileOwner?: SourceFileOwner): NodeHandle<T> {
+        return new NodeHandle<T>(handle, canonicalProject, fileOwner);
+    }
+
+    private constructor(handle: string, canonicalProject: Project | undefined, fileOwner?: SourceFileOwner) {
+        const parsed = parseNodeHandleFromCompiler(handle);
         this.index = parsed.index;
         this.kind = parsed.kind;
+        this.sourceFileId = parsed.sourceFileId;
         this.path = parsed.path;
         this.canonicalProject = canonicalProject;
         this.fileOwner = fileOwner;
@@ -6501,7 +7683,8 @@ export class NodeHandle<out T extends Node = Node> {
      * Resolve this handle to the actual AST node by fetching the source file from a project
      * and looking up the node by index. If no project is passed, the project that produced
      * the handle is used. Declarations of file-owned symbols identify an exact source file and
-     * resolve through it, independently of any project.
+     * resolve through it, independently of any project. A different AST at the
+     * same path is never substituted.
      */
     get resolve(): {
         (project?: Project | undefined): T | undefined;
@@ -6514,28 +7697,39 @@ export class NodeHandle<out T extends Node = Node> {
             function (project: Project | undefined = owner.canonicalProject): T | undefined {
                 if (owner.fileOwner) {
                     const sourceFile = owner.fileOwner.record.file ?? owner.fetchOwnerFile(owner.fileOwner);
-                    return sourceFile.getOrCreateNodeAtIndex(owner.index) as T | undefined;
+                    return owner.resolveInFile(sourceFile);
                 }
-                if (!project) throw new Error(`Node handle for '${owner.path}' has no project context`);
-                const sourceFile = project.program.getSourceFile(owner.path);
+                if (!project) throw new Error(`Node handle for source file '${owner.sourceFileId}' has no project context`);
+                const sourceFile = project.program.getSourceFileByPath(owner.path);
                 if (!sourceFile) {
-                    return undefined;
+                    throw new Error("Node handle source file is not part of the requested program");
                 }
-                return (sourceFile as unknown as RemoteSourceFile).getOrCreateNodeAtIndex(owner.index) as T | undefined;
+                return owner.resolveInFile(sourceFile as unknown as RemoteSourceFile);
             },
             function* (project: Project | undefined = owner.canonicalProject): Generator<ProtocolRequest, T | undefined, ProtocolResponse["result"]> {
                 if (owner.fileOwner) {
                     const sourceFile = owner.fileOwner.record.file ?? (yield* owner.fetchOwnerFile.gen(owner.fileOwner));
-                    return sourceFile.getOrCreateNodeAtIndex(owner.index) as T | undefined;
+                    return owner.resolveInFile(sourceFile);
                 }
-                if (!project) throw new Error(`Node handle for '${owner.path}' has no project context`);
-                const sourceFile = yield* project.program.getSourceFile.gen(owner.path);
+                if (!project) throw new Error(`Node handle for source file '${owner.sourceFileId}' has no project context`);
+                const sourceFile = yield* project.program.getSourceFileByPath.gen(owner.path);
                 if (!sourceFile) {
-                    return undefined;
+                    throw new Error("Node handle source file is not part of the requested program");
                 }
-                return (sourceFile as unknown as RemoteSourceFile).getOrCreateNodeAtIndex(owner.index) as T | undefined;
+                return owner.resolveInFile(sourceFile as unknown as RemoteSourceFile);
             },
         );
+    }
+
+    private resolveInFile(sourceFile: RemoteSourceFile): T | undefined {
+        if (sourceFile.nodeId !== this.sourceFileId) {
+            throw new Error(`Node handle source file is not part of the requested program`);
+        }
+        const node = sourceFile.getOrCreateNodeAtIndex(this.index);
+        if (!node || node.kind !== this.kind) {
+            throw new Error("Node handle does not identify a node of the expected kind");
+        }
+        return node as T;
     }
 
     private get fetchOwnerFile(): {
@@ -6602,38 +7796,61 @@ export class Symbol {
     }
     /** The escaped (`__String`) name, used as the key in member/export tables. */
     readonly escapedName: __String;
-    /** The display name (escaped underscores removed). */
+    /** The display name, including the source spelling of private identifiers. */
     readonly name: string;
     readonly flags: SymbolFlags;
     readonly checkFlags: CheckFlags;
     /** @internal */
     readonly reference: SymbolReference;
-    readonly declarations: readonly NodeHandle<Declaration>[];
-    readonly valueDeclaration: NodeHandle<Declaration> | undefined;
+    // Declaration handles are kept in their wire form until first accessed.
+    private readonly declarationHandles: readonly string[] | undefined;
+    private readonly valueDeclarationHandle: string | undefined;
+    private declarationsCache: readonly NodeHandle<Declaration>[] | undefined;
+    private valueDeclarationCache: NodeHandle<Declaration> | undefined;
     private readonly parent!: CompactSymbolReference;
     private readonly exportSymbol!: CompactSymbolReference;
     private membersCache: ReadonlyMap<__String, Symbol> | undefined;
     private exportsCache: ReadonlyMap<__String, Symbol> | undefined;
 
-    constructor(data: SymbolResponse, storage: SymbolStorage) {
+    /** @internal */
+    static create(data: SymbolResponse, storage: SymbolStorage): Symbol {
+        return new Symbol(data, storage);
+    }
+
+    private constructor(data: SymbolResponse, storage: SymbolStorage) {
         if (data.reference.kind !== storage.kind) throw new Error(`Symbol ${data.reference.id} has mismatched ownership and storage`);
         this.storage = storage;
         this.reference = data.reference;
 
         this.escapedName = data.name as __String;
-        this.name = unescapeLeadingUnderscores(data.name as __String);
+        this.name = symbolName(this);
         this.flags = data.flags;
-        this.checkFlags = data.checkFlags;
-        // A file-owned symbol has no canonical project; its declarations resolve through its file.
-        const project = storage.kind === SymbolOwnerKind.Snapshot ? storage.registry.project : undefined;
-        const fileOwner = storage.kind === SymbolOwnerKind.File ? storage.owner : undefined;
-        this.declarations = (data.declarations ?? []).map(handle => new NodeHandle<Declaration>(handle, project, fileOwner));
-        this.valueDeclaration = data.valueDeclaration
-            ? new NodeHandle<Declaration>(data.valueDeclaration, project, fileOwner)
-            : undefined;
+        this.checkFlags = data.checkFlags ?? 0;
+        this.declarationHandles = data.declarations;
+        this.valueDeclarationHandle = data.valueDeclaration;
+        this.declarationsCache = undefined;
+        this.valueDeclarationCache = undefined;
 
         if (data.parent !== undefined) this.parent = data.parent;
         if (data.exportSymbol !== undefined) this.exportSymbol = data.exportSymbol;
+    }
+
+    get declarations(): readonly NodeHandle<Declaration>[] {
+        return this.declarationsCache ??= this.declarationHandles?.map(handle => this.createDeclarationHandle(handle)) ?? [];
+    }
+
+    get valueDeclaration(): NodeHandle<Declaration> | undefined {
+        if (this.valueDeclarationCache === undefined && this.valueDeclarationHandle) {
+            this.valueDeclarationCache = this.createDeclarationHandle(this.valueDeclarationHandle);
+        }
+        return this.valueDeclarationCache;
+    }
+
+    private createDeclarationHandle(handle: string): NodeHandle<Declaration> {
+        // A file-owned symbol has no canonical project; its declarations resolve through its file.
+        return this.storage.kind === SymbolOwnerKind.Snapshot
+            ? this.storage.registry.createNodeHandle<Declaration>(handle)
+            : NodeHandle.create<Declaration>(handle, /*canonicalProject*/ undefined, this.storage.owner);
     }
 
     get getParent(): {
@@ -6843,11 +8060,35 @@ export class Symbol {
         validateSymbolResponse(data);
         const reference = data.reference;
         if (reference.kind !== SymbolOwnerKind.File) throw new Error(`Symbol ${reference.id} is not file-owned`);
-        return fileOwner.api.sourceFileCache.getOrCreateSymbol(fileOwner.record, reference.file, reference.id, () => new Symbol(data, { kind: SymbolOwnerKind.File, owner: fileOwner }));
+        return fileOwner.api.sourceFileCache.getOrCreateSymbol(fileOwner.record, reference.file, reference.id, () => Symbol.create(data, { kind: SymbolOwnerKind.File, owner: fileOwner }));
+    }
+}
+
+class ConditionalTypeRootObject implements ConditionalTypeRoot {
+    readonly node: NodeHandle<ConditionalTypeNode>;
+    readonly checkType: Type;
+    readonly extendsType: Type;
+    readonly isDistributive: boolean;
+    readonly inferTypeParameters: readonly TypeParameter[];
+    readonly outerTypeParameters: readonly TypeParameter[];
+    readonly alias: TypeAlias | undefined;
+
+    constructor(data: ConditionalTypeRootResponse, node: string, registry: ProjectObjectRegistry) {
+        this.node = registry.createNodeHandle(node);
+        this.checkType = registry.getOrCreateType(data.checkType);
+        this.extendsType = registry.getOrCreateType(data.extendsType);
+        this.isDistributive = data.isDistributive;
+        this.inferTypeParameters = (data.inferTypeParameters ?? []).map(type => registry.getOrCreateType(type));
+        this.outerTypeParameters = (data.outerTypeParameters ?? []).map(type => registry.getOrCreateType(type));
+        this.alias = data.alias && {
+            symbol: registry.getOrCreateSymbol(data.alias.symbol),
+            typeArguments: (data.alias.typeArguments ?? []).map(type => registry.getOrCreateType(type)),
+        };
     }
 }
 
 class TypeObject implements Type {
+    private readonly conditionalRootNode: string | undefined;
     private objectRegistry: ProjectObjectRegistry;
 
     // Fields included in TypeResponse. References to other objects are stored as IDs
@@ -6858,9 +8099,11 @@ class TypeObject implements Type {
     readonly symbol!: CompactSymbolReference;
     readonly value!: string | number | boolean | bigint;
     readonly intrinsicName!: string;
+    readonly escapedName!: __String;
     readonly isThisType!: boolean;
     readonly freshType!: number;
     readonly regularType!: number;
+    readonly origin!: number;
     readonly target!: number;
     private readonly tupleType: boolean;
     readonly typeParameters!: readonly number[];
@@ -6912,14 +8155,15 @@ class TypeObject implements Type {
 
         this.id = data.id;
         this.flags = data.flags;
-        if (data.objectFlags !== undefined) this.objectFlags = data.objectFlags;
+        this.objectFlags = data.objectFlags ?? 0;
         if (data.symbol !== undefined) this.symbol = data.symbol;
-        if (data.value != null) {
+        const typeValue = data.value;
+        if (typeValue != undefined) {
             // BigInt literal values are serialized as decimal strings (e.g. "-123") because
             // JSON cannot represent bigint. Decode them back into a real bigint here.
-            const value = data.value as string | number | boolean;
+            const value = typeValue as string | number | boolean;
             if (data.flags & TypeFlags.BigIntLiteral) {
-                this.value = BigInt(value as string);
+                this.value = BigInt(value);
             }
             // JSON cannot represent infinities, so the API serializes them as strings.
             else if (data.flags & TypeFlags.NumberLiteral && typeof value === "string") {
@@ -6938,9 +8182,11 @@ class TypeObject implements Type {
             }
         }
         if (data.intrinsicName !== undefined) this.intrinsicName = data.intrinsicName;
-        if (data.isThisType !== undefined) this.isThisType = data.isThisType;
+        if (data.escapedName !== undefined) this.escapedName = data.escapedName as __String;
+        this.isThisType = data.isThisType ?? false;
         if (data.freshType !== undefined) this.freshType = data.freshType;
         if (data.regularType !== undefined) this.regularType = data.regularType;
+        if (data.origin !== undefined) this.origin = data.origin;
         if (data.target !== undefined) this.target = data.target;
         this.tupleType = data.isTupleType ?? false;
         this.typeParameters = data.typeParameters ?? [];
@@ -6962,6 +8208,7 @@ class TypeObject implements Type {
         if (data.indexType !== undefined) this.indexType = data.indexType;
         if (data.checkType !== undefined) this.checkType = data.checkType;
         if (data.extendsType !== undefined) this.extendsType = data.extendsType;
+        this.conditionalRootNode = data.conditionalRootNode;
         if (data.baseType !== undefined) this.baseType = data.baseType;
         if (data.substConstraint !== undefined) this.substConstraint = data.substConstraint;
         if (data.typeParameter !== undefined) this.typeParameter = data.typeParameter;
@@ -7351,6 +8598,23 @@ class TypeObject implements Type {
         );
     }
 
+    get getOrigin(): {
+        (): Type | undefined;
+        gen(): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getOrigin",
+            function (): Type | undefined {
+                return owner.objectRegistry.fetchOptionalType(owner, "getOriginOfType", owner.origin);
+            },
+            function* (): Generator<ProtocolRequest, Type | undefined, ProtocolResponse["result"]> {
+                return yield* owner.objectRegistry.fetchOptionalType.gen(owner, "getOriginOfType", owner.origin);
+            },
+        );
+    }
+
     get getTypes(): {
         (): readonly Type[] | undefined;
         gen(): Generator<ProtocolRequest, readonly Type[] | undefined, ProtocolResponse["result"]>;
@@ -7446,10 +8710,10 @@ class TypeObject implements Type {
             owner,
             "getThisType",
             function (): TypeParameter | undefined {
-                return owner.objectRegistry.fetchOptionalType(owner, "getThisTypeOfType", owner.thisType) as TypeParameter | undefined;
+                return owner.objectRegistry.fetchOptionalType<TypeParameter>(owner, "getThisTypeOfType", owner.thisType);
             },
             function* (): Generator<ProtocolRequest, TypeParameter | undefined, ProtocolResponse["result"]> {
-                return (yield* owner.objectRegistry.fetchOptionalType.gen(owner, "getThisTypeOfType", owner.thisType)) as TypeParameter | undefined;
+                return yield* owner.objectRegistry.fetchOptionalType.gen<TypeParameter>(owner, "getThisTypeOfType", owner.thisType);
             },
         );
     }
@@ -7569,6 +8833,25 @@ class TypeObject implements Type {
             },
             function* (): Generator<ProtocolRequest, Type, ProtocolResponse["result"]> {
                 return yield* owner.objectRegistry.fetchType.gen(owner, "getIndexTypeOfType", owner.indexType);
+            },
+        );
+    }
+
+    get getRoot(): {
+        (): ConditionalTypeRoot;
+        gen(): Generator<ProtocolRequest, ConditionalTypeRoot, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getRoot",
+            function (): ConditionalTypeRoot {
+                if (owner.conditionalRootNode === undefined) throw new Error("Type has no conditional root");
+                return owner.objectRegistry.fetchConditionalRoot(owner, owner.conditionalRootNode);
+            },
+            function* (): Generator<ProtocolRequest, ConditionalTypeRoot, ProtocolResponse["result"]> {
+                if (owner.conditionalRootNode === undefined) throw new Error("Type has no conditional root");
+                return yield* owner.objectRegistry.fetchConditionalRoot.gen(owner, owner.conditionalRootNode);
             },
         );
     }
@@ -7795,6 +9078,10 @@ class TypeObject implements Type {
         return isBooleanLiteralType(this);
     }
 
+    isUniqueESSymbolType(): this is UniqueESSymbolType {
+        return isUniqueESSymbolType(this);
+    }
+
     isTypeReference(): this is TypeReference {
         return isTypeReference(this);
     }
@@ -7890,6 +9177,10 @@ export function isBooleanLiteralType(type: Type): type is BooleanLiteralType {
     return (type.flags & TypeFlags.BooleanLiteral) !== 0;
 }
 
+export function isUniqueESSymbolType(type: Type): type is UniqueESSymbolType {
+    return (type.flags & TypeFlags.UniqueESSymbol) !== 0;
+}
+
 export function isTypeReference(type: Type): type is TypeReference {
     return isObjectType(type) && (type.objectFlags & ObjectFlags.Reference) !== 0;
 }
@@ -7935,23 +9226,41 @@ export class Signature {
     private objectRegistry: ProjectObjectRegistry;
 
     readonly id: number;
-    readonly declaration?: NodeHandle<Declaration> | undefined;
+    private readonly project: Project;
+    private readonly declarationHandle: string | undefined;
+    private declarationCache: NodeHandle<Declaration> | undefined;
     readonly typeParameters?: readonly number[] | undefined;
     readonly parameters: readonly CompactSymbolReference[];
     readonly thisParameter?: CompactSymbolReference | undefined;
     readonly target?: number | undefined;
     private returnType: number | false;
+    private typeArguments: readonly number[] | false;
 
-    constructor(data: SignatureResponse, project: Project, objectRegistry: ProjectObjectRegistry) {
+    /** @internal */
+    static create(data: SignatureResponse, project: Project, objectRegistry: ProjectObjectRegistry): Signature {
+        return new Signature(data, project, objectRegistry);
+    }
+
+    private constructor(data: SignatureResponse, project: Project, objectRegistry: ProjectObjectRegistry) {
         this.id = data.id;
-        this.flags = data.flags;
+        this.flags = data.flags ?? 0;
         this.objectRegistry = objectRegistry;
-        this.declaration = data.declaration ? new NodeHandle<Declaration>(data.declaration, project) : undefined;
+        this.project = project;
+        this.declarationHandle = data.declaration;
+        this.declarationCache = undefined;
         this.typeParameters = data.typeParameters ?? [];
         this.parameters = data.parameters ?? [];
         this.thisParameter = data.thisParameter;
         this.target = data.target;
         this.returnType = false;
+        this.typeArguments = false;
+    }
+
+    get declaration(): NodeHandle<Declaration> | undefined {
+        if (this.declarationCache === undefined && this.declarationHandle) {
+            this.declarationCache = this.objectRegistry.createNodeHandle<Declaration>(this.declarationHandle);
+        }
+        return this.declarationCache;
     }
 
     get getTypeParameters(): {
@@ -7967,6 +9276,28 @@ export class Signature {
             },
             function* (): Generator<ProtocolRequest, readonly TypeParameter[], ProtocolResponse["result"]> {
                 return (yield* owner.objectRegistry.fetchTypes.gen(owner, "getTypeParametersOfSignature", owner.typeParameters)) as readonly TypeParameter[];
+            },
+        );
+    }
+
+    /** Get inferred or explicit type arguments; empty when this signature has no instantiation. */
+    get getTypeArguments(): {
+        (): readonly Type[];
+        gen(): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getTypeArguments",
+            function (): readonly Type[] {
+                const result = owner.objectRegistry.fetchTypes(owner, "getTypeArgumentsForResolvedSignature", owner.typeArguments || undefined);
+                owner.typeArguments = result.map(type => type.id);
+                return result;
+            },
+            function* (): Generator<ProtocolRequest, readonly Type[], ProtocolResponse["result"]> {
+                const result = yield* owner.objectRegistry.fetchTypes.gen(owner, "getTypeArgumentsForResolvedSignature", owner.typeArguments || undefined);
+                owner.typeArguments = result.map(type => type.id);
+                return result;
             },
         );
     }

@@ -17,15 +17,16 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/scanner"
 	"github.com/microsoft/TypeScript/tsc/internal/spanmap"
 	"github.com/microsoft/TypeScript/tsc/internal/stringutil"
+	"github.com/microsoft/TypeScript/tsc/internal/tspath"
 )
 
-func (t *Tracker) getTextChangesFromChanges() map[string][]*lsproto.TextEdit {
-	changes := map[string][]*lsproto.TextEdit{}
+func (t *Tracker) getTextChangesFromChanges() map[tspath.RootedFilePath][]*lsproto.TextEdit {
+	changes := map[tspath.RootedFilePath][]*lsproto.TextEdit{}
 	// A content-mapped file can have several projections, each keyed separately in t.changes but
 	// all sharing one original file. Their edits are collected together before being ordered and checked,
 	// so duplicate edits are emitted once and conflicting edits are rejected regardless of map iteration
 	// order.
-	projections := map[string]int{}
+	projections := map[tspath.RootedFilePath]int{}
 	for sourceFile, changesInFile := range t.changes.M {
 		fileName := sourceFile.OriginalFileName()
 		if t.unmappableFiles.Has(fileName) {
@@ -228,7 +229,8 @@ func leadingIndentation(text string) string {
 }
 
 func (t *Tracker) getFormattedTextOfNode(nodeIn *ast.Node, targetSourceFile *ast.SourceFile, sourceFile *ast.SourceFile, pos int, options NodeOptions) string {
-	text, sourceFileLike := t.getNonformattedText(nodeIn, targetSourceFile)
+	text, nodeOut := t.getNonformattedText(nodeIn, targetSourceFile)
+	formatFile := printer.CreateSyntheticSourceFile(t.NodeFactory, text, targetSourceFile.ParseOptions())
 	// !!! if (validate) validate(node, text);
 	formatOptions := GetFormatCodeSettingsForWriting(t.formatSettings, targetSourceFile)
 
@@ -245,7 +247,7 @@ func (t *Tracker) getFormattedTextOfNode(nodeIn *ast.Node, targetSourceFile *ast
 		delta = formatOptions.IndentSize
 	}
 
-	changes := format.FormatNodeGivenIndentation(t.ctx, sourceFileLike, sourceFileLike.AsSourceFile(), targetSourceFile.LanguageVariant, initialIndentation, delta)
+	changes := format.FormatNodeGivenIndentation(t.ctx, nodeOut, formatFile, targetSourceFile.LanguageVariant, initialIndentation, delta)
 	return core.ApplyBulkEdits(text, changes)
 }
 
@@ -260,14 +262,7 @@ func GetFormatCodeSettingsForWriting(options lsutil.FormatCodeSettings, sourceFi
 }
 
 func (t *Tracker) getNonformattedText(node *ast.Node, sourceFile *ast.SourceFile) (string, *ast.Node) {
-	text, nodeOut := printer.PrintAndPositionNode(t.NodeFactory, node, sourceFile, t.newLine, t.formatSettings.IndentSize, t.EmitContext)
-	sourceFileLike := printer.CreateSyntheticSourceFile(
-		t.NodeFactory,
-		nodeOut,
-		text,
-		ast.SourceFileParseOptions{FileName: sourceFile.FileName(), Path: sourceFile.Path()},
-	)
-	return text, sourceFileLike.AsNode()
+	return printer.PrintAndPositionNode(t.NodeFactory, node, sourceFile, t.newLine, t.formatSettings.IndentSize, t.EmitContext)
 }
 
 // method on the changeTracker because use of converters

@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"context"
 	"maps"
 
 	"github.com/microsoft/TypeScript/tsc/internal/collections"
@@ -11,18 +12,18 @@ import (
 )
 
 type projectReferenceParseTask struct {
-	configName string
+	configName tspath.RootedFilePath
 	resolved   *tsoptions.ParsedCommandLine
 	subTasks   []*projectReferenceParseTask
 }
 
-func (t *projectReferenceParseTask) parse(projectReferenceParser *projectReferenceParser) {
+func (t *projectReferenceParseTask) parse(ctx context.Context, projectReferenceParser *projectReferenceParser) {
 	loader := projectReferenceParser.loader
 	if tr := loader.tracing; tr != nil {
-		defer tr.Push(tracing.PhaseParse, "parseJsonSourceFileConfigFileContent", map[string]any{"path": t.configName}, false)()
+		defer tr.Push(tracing.PhaseParse, "parseJsonSourceFileConfigFileContent", map[string]any{"path": t.configName.AsString()}, false)()
 	}
-	t.resolved = loader.host.GetResolvedProjectReference(t.configName, loader.toPath(t.configName))
-	if t.resolved == nil {
+	t.resolved = loader.host.GetResolvedProjectReference(t.configName, loader.toPath(t.configName.AsPath()))
+	if t.resolved == nil || ctx.Err() != nil {
 		return
 	}
 	t.resolved.ParseInputOutputNames()
@@ -31,8 +32,8 @@ func (t *projectReferenceParseTask) parse(projectReferenceParser *projectReferen
 	}
 }
 
-func createProjectReferenceParseTasks(projectReferences []string) []*projectReferenceParseTask {
-	return core.Map(projectReferences, func(configName string) *projectReferenceParseTask {
+func createProjectReferenceParseTasks(projectReferences []tspath.RootedFilePath) []*projectReferenceParseTask {
+	return core.Map(projectReferences, func(configName tspath.RootedFilePath) *projectReferenceParseTask {
 		return &projectReferenceParseTask{
 			configName: configName,
 		}
@@ -42,47 +43,59 @@ func createProjectReferenceParseTasks(projectReferences []string) []*projectRefe
 type projectReferenceParser struct {
 	loader          *fileLoader
 	wg              core.WorkGroup
-	tasksByFileName collections.SyncMap[tspath.Path, *projectReferenceParseTask]
+	tasksByFileName collections.SyncMap[tspath.PathKey, *projectReferenceParseTask]
 }
 
-func (p *projectReferenceParser) parse(tasks []*projectReferenceParseTask) {
-	p.start(tasks)
+func (p *projectReferenceParser) parse(ctx context.Context, tasks []*projectReferenceParseTask) {
+	p.start(ctx, tasks)
 	p.wg.RunAndWait()
-	p.initMapper(tasks)
+	if ctx.Err() != nil {
+		return
+	}
+	p.initMapper(ctx, tasks)
 }
 
-func (p *projectReferenceParser) start(tasks []*projectReferenceParseTask) {
+func (p *projectReferenceParser) start(ctx context.Context, tasks []*projectReferenceParseTask) {
 	for i, task := range tasks {
-		path := p.loader.toPath(task.configName)
+		if ctx.Err() != nil {
+			return
+		}
+		path := p.loader.toPath(task.configName.AsPath())
 		if loadedTask, loaded := p.tasksByFileName.LoadOrStore(path, task); loaded {
 			// dedup tasks to ensure correct file order, regardless of which task would be started first
 			tasks[i] = loadedTask
 		} else {
 			p.wg.Queue(func() {
-				task.parse(p)
-				p.start(task.subTasks)
+				if ctx.Err() != nil {
+					return
+				}
+				task.parse(ctx, p)
+				p.start(ctx, task.subTasks)
 			})
 		}
 	}
 }
 
-func (p *projectReferenceParser) initMapper(tasks []*projectReferenceParseTask) {
+func (p *projectReferenceParser) initMapper(ctx context.Context, tasks []*projectReferenceParseTask) {
 	totalReferences := p.tasksByFileName.Size() + 1
-	p.loader.projectReferences.configToProjectReference = make(map[tspath.Path]*tsoptions.ParsedCommandLine, totalReferences)
-	p.loader.projectReferences.referencesInConfigFile = make(map[tspath.Path][]tspath.Path, totalReferences)
-	p.loader.projectReferences.sourceToProjectReference = make(map[tspath.Path]*tsoptions.SourceOutputAndProjectReference)
-	p.loader.projectReferences.outputDtsToProjectReference = make(map[tspath.Path]*tsoptions.SourceOutputAndProjectReference)
-	p.loader.projectReferences.referencesInConfigFile[p.loader.projectReferences.rootConfigPath()] = p.initMapperWorker(tasks, &collections.Set[*projectReferenceParseTask]{})
-	p.loader.projectReferences.host = p.loader.projectReferences.resolutionHost(p.loader.host)
+	p.loader.projectReferences.configToProjectReference = make(map[tspath.PathKey]*tsoptions.ParsedCommandLine, totalReferences)
+	p.loader.projectReferences.referencesInConfigFile = make(map[tspath.PathKey][]tspath.PathKey, totalReferences)
+	p.loader.projectReferences.sourceToProjectReference = make(map[tspath.PathKey]*tsoptions.SourceOutputAndProjectReference)
+	p.loader.projectReferences.outputDtsToProjectReference = make(map[tspath.PathKey]*tsoptions.SourceOutputAndProjectReference)
+	p.loader.projectReferences.referencesInConfigFile[p.loader.projectReferences.rootConfigPath()] = p.initMapperWorker(ctx, tasks, &collections.Set[*projectReferenceParseTask]{})
+	p.loader.projectReferences.host = p.loader.projectReferences.resolutionHost(p.loader.projectReferences.host)
 }
 
-func (p *projectReferenceParser) initMapperWorker(tasks []*projectReferenceParseTask, seen *collections.Set[*projectReferenceParseTask]) []tspath.Path {
+func (p *projectReferenceParser) initMapperWorker(ctx context.Context, tasks []*projectReferenceParseTask, seen *collections.Set[*projectReferenceParseTask]) []tspath.PathKey {
 	if len(tasks) == 0 {
 		return nil
 	}
-	results := make([]tspath.Path, 0, len(tasks))
+	results := make([]tspath.PathKey, 0, len(tasks))
 	for _, task := range tasks {
-		path := p.loader.toPath(task.configName)
+		if ctx.Err() != nil {
+			return results
+		}
+		path := p.loader.toPath(task.configName.AsPath())
 		results = append(results, path)
 		// ensure we only walk each task once
 		if !seen.AddIfAbsent(task) {
@@ -101,11 +114,11 @@ func (p *projectReferenceParser) initMapperWorker(tasks []*projectReferenceParse
 					declDir = task.resolved.CompilerOptions().OutDir
 				}
 				if declDir != "" {
-					p.loader.projectReferences.dtsDirectories.Add(p.loader.toPath(declDir))
+					p.loader.projectReferences.dtsDirectories.Add(p.loader.toPath(declDir.AsPath()))
 				}
 			}
 		}
-		referencesInConfig := p.initMapperWorker(task.subTasks, seen)
+		referencesInConfig := p.initMapperWorker(ctx, task.subTasks, seen)
 		p.loader.projectReferences.referencesInConfigFile[path] = referencesInConfig
 	}
 	return results

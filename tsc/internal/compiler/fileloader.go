@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -15,11 +16,13 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/core"
 	"github.com/microsoft/TypeScript/tsc/internal/diagnostics"
 	"github.com/microsoft/TypeScript/tsc/internal/module"
+	"github.com/microsoft/TypeScript/tsc/internal/nativepath"
 	"github.com/microsoft/TypeScript/tsc/internal/parser"
 	"github.com/microsoft/TypeScript/tsc/internal/spanmap"
 	"github.com/microsoft/TypeScript/tsc/internal/tracing"
 	"github.com/microsoft/TypeScript/tsc/internal/tsoptions"
 	"github.com/microsoft/TypeScript/tsc/internal/tspath"
+	"github.com/microsoft/TypeScript/tsc/internal/vfs"
 	"github.com/zeebo/xxh3"
 )
 
@@ -35,7 +38,8 @@ const maxContentMapperFailures = 5
 
 type LibFile struct {
 	Name     string
-	path     string
+	path     tspath.RootedFilePath
+	pathKey  tspath.PathKey
 	Replaced bool
 }
 
@@ -49,11 +53,10 @@ type fileLoader struct {
 	host                                           CompilerHost
 	tracing                                        *tracing.Tracing
 	resolver                                       module.Resolver
-	defaultLibraryPath                             string
-	comparePathsOptions                            tspath.ComparePathsOptions
+	defaultLibraryPath                             tspath.RootedDirectoryPath
+	caseSensitivity                                tspath.CaseSensitivity
 	supportedExtensions                            [][]string
 	supportedExtensionsWithJsonIfResolveJsonModule [][]string
-	contentMapperExtensions                        []string
 
 	filesParser *filesParser
 	rootTasks   []*parseTask
@@ -67,7 +70,7 @@ type fileLoader struct {
 	projectReferences *projectReferenceFileMapperBuilder
 
 	pathForLibFileCache       collections.SyncMap[string, *LibFile]
-	pathForLibFileResolutions collections.SyncMap[tspath.Path, *libResolution]
+	pathForLibFileResolutions collections.SyncMap[tspath.PathKey, *libResolution]
 
 	// contentMapperMu guards the content-mapper bookkeeping below, which is written concurrently as
 	// content-mapped files are parsed across worker goroutines.
@@ -82,9 +85,9 @@ type fileLoader struct {
 type redirectsFile struct {
 	// Index of file at which this redirect file needs to be iterated
 	index    int
-	fileName string
-	path     tspath.Path
-	target   tspath.Path
+	fileName tspath.RootedFilePath
+	path     tspath.PathKey
+	target   tspath.PathKey
 }
 
 type DuplicateSourceFile struct {
@@ -103,11 +106,11 @@ type DuplicateSourceFile struct {
 
 var _ ast.HasFileName = (*redirectsFile)(nil)
 
-func (r *redirectsFile) FileName() string {
+func (r *redirectsFile) FileName() tspath.RootedFilePath {
 	return r.fileName
 }
 
-func (r *redirectsFile) Path() tspath.Path {
+func (r *redirectsFile) PathKey() tspath.PathKey {
 	return r.path
 }
 
@@ -119,28 +122,41 @@ type processedFiles struct {
 	// deduplication. Their parse-cache acquires still need to be balanced when
 	// the program is disposed.
 	duplicateSourceFiles          []*DuplicateSourceFile
-	filesByPath                   map[tspath.Path]*ast.SourceFile
+	filesByPath                   map[tspath.PathKey]*ast.SourceFile
 	projectReferenceFileMapper    *projectReferenceFileMapper
-	missingFiles                  []string
-	resolvedModules               map[tspath.Path]module.ModeAwareCache[*module.ResolvedModule]
-	typeResolutionsInFile         map[tspath.Path]module.ModeAwareCache[*module.ResolvedTypeReferenceDirective]
-	sourceFileMetaDatas           map[tspath.Path]ast.SourceFileMetaData
-	jsxRuntimeImportSpecifiers    map[tspath.Path]*jsxRuntimeImportSpecifier
-	importHelpersImportSpecifiers map[tspath.Path]*ast.StringLiteralNode
-	libFiles                      map[tspath.Path]*LibFile
+	missingFiles                  collections.Set[tspath.PathKey]
+	resolvedModules               map[tspath.PathKey]module.ModeAwareCache[*module.ResolvedModule]
+	typeResolutionsInFile         map[tspath.PathKey]module.ModeAwareCache[*module.ResolvedTypeReferenceDirective]
+	sourceFileMetaDatas           map[tspath.PathKey]ast.SourceFileMetaData
+	jsxRuntimeImportSpecifiers    map[tspath.PathKey]*jsxRuntimeImportSpecifier
+	importHelpersImportSpecifiers map[tspath.PathKey]*ast.StringLiteralNode
+	libFiles                      map[tspath.PathKey]*LibFile
 	// List of present unsupported extensions
-	sourceFilesFoundSearchingNodeModules collections.Set[tspath.Path]
+	sourceFilesFoundSearchingNodeModules collections.Set[tspath.PathKey]
 	fileIncludeData
 	// if file was included using source file and its output is actually part of program
 	// this contains mapping from output to source file
-	outputFileToProjectReferenceSource map[tspath.Path]string
+	outputFileToProjectReferenceSource map[tspath.PathKey]tspath.RootedFilePath
 	// Key is a file path. Value is the list of files that redirect to it (same package, different install location)
-	redirectTargetsMap map[tspath.Path][]string
+	redirectTargetsMap map[tspath.PathKey][]tspath.RootedFilePath
 	// filesByPath for redirect files
-	redirectFilesByPath map[tspath.Path]*redirectsFile
+	redirectFilesByPath map[tspath.PathKey]*redirectsFile
 	// Program-level diagnostics reported when a content mapper fails fatally (reported once per mapper).
 	contentMapperDiagnostics []*ast.Diagnostic
 	finishedProcessing       bool
+}
+
+type compilerResolutionHost struct {
+	host          CompilerHost
+	baseDirectory tspath.RootedDirectoryPath
+}
+
+func (h *compilerResolutionHost) FS() vfs.FS {
+	return h.host.FS()
+}
+
+func (h *compilerResolutionHost) GetCurrentDirectory() tspath.RootedDirectoryPath {
+	return h.baseDirectory
 }
 
 type jsxRuntimeImportSpecifier struct {
@@ -149,6 +165,7 @@ type jsxRuntimeImportSpecifier struct {
 }
 
 func processAllProgramFiles(
+	ctx context.Context,
 	opts ProgramOptions,
 	singleThreaded bool,
 ) (processedFiles, *module.ResolutionData, error) {
@@ -164,27 +181,27 @@ func processAllProgramFiles(
 		opts:               opts.ProgramConfig,
 		host:               opts.Host,
 		tracing:            opts.Tracing,
-		defaultLibraryPath: tspath.GetNormalizedAbsolutePath(opts.Host.DefaultLibraryPath(), opts.Host.GetCurrentDirectory()),
-		comparePathsOptions: tspath.ComparePathsOptions{
-			UseCaseSensitiveFileNames: opts.Host.FS().UseCaseSensitiveFileNames(),
-			CurrentDirectory:          opts.Host.GetCurrentDirectory(),
-		},
+		defaultLibraryPath: opts.Host.DefaultLibraryPath(),
+		caseSensitivity:    opts.Host.FS().CaseSensitivity(),
 		filesParser: &filesParser{
-			wg:       core.NewWorkGroup(singleThreaded),
+			wg:       core.NewWorkGroup(core.WorkGroupConcurrency(singleThreaded)),
 			maxDepth: maxNodeModuleJsDepth,
 		},
 		rootTasks:           make([]*parseTask, 0, len(rootFiles)+len(compilerOptions.Lib)),
 		supportedExtensions: supportedExtensions,
 		supportedExtensionsWithJsonIfResolveJsonModule: supportedExtensionsWithJsonIfResolveJsonModule,
-		contentMapperExtensions:                        opts.Config.ContentMapperExtensions(),
 	}
-	loader.addProjectReferenceTasks(singleThreaded)
+	loader.addProjectReferenceTasks(ctx, singleThreaded)
+	if err := ctx.Err(); err != nil {
+		return processedFiles{}, nil, err
+	}
 	resolverOptions := module.ResolverOptions{
-		Host:            loader.projectReferences.host,
-		CompilerOptions: compilerOptions,
-		TypingsLocation: opts.TypingsLocation,
-		ProjectName:     opts.ProjectName,
-		ExtraExtensions: opts.Config.ContentMapperExtensions(),
+		Host:                     loader.projectReferences.host,
+		CompilerOptions:          compilerOptions,
+		TypingsLocation:          opts.TypingsLocation,
+		ProjectName:              opts.ProjectName,
+		ExtraExtensions:          opts.Config.ContentMapperExtensions(),
+		ContentMapperFileMatcher: opts.Config.ContentMapperFileMatcher(),
 	}
 	if opts.CreateModuleResolver != nil {
 		loader.resolver = opts.CreateModuleResolver(resolverOptions)
@@ -195,7 +212,10 @@ func processAllProgramFiles(
 		defer opts.Tracing.Push(tracing.PhaseProgram, "processRootFiles", map[string]any{"count": len(rootFiles)}, false)()
 	}
 	for index, rootFile := range rootFiles {
-		loader.addRootFileTask(rootFile, nil, &FileIncludeReason{kind: fileIncludeKindRootFile, index: index})
+		if ctx.Err() != nil {
+			break
+		}
+		loader.addRootFileTask(rootFile, opts.Config.RootFileNameForDiagnostic(index), nil, &FileIncludeReason{kind: fileIncludeKindRootFile, index: index})
 	}
 	if len(rootFiles) > 0 && compilerOptions.NoLib.IsFalseOrUnknown() {
 		if compilerOptions.Lib == nil {
@@ -218,42 +238,42 @@ func processAllProgramFiles(
 		loader.addAutomaticTypeDirectiveTasks()
 	}
 
-	loader.filesParser.parse(&loader, loader.rootTasks)
+	loader.filesParser.parse(ctx, &loader, loader.rootTasks)
+	if ctx.Err() != nil {
+		return processedFiles{}, nil, ctx.Err()
+	}
 
-	return loader.filesParser.getProcessedFiles(&loader), loader.resolver.GetResolutionData(), loader.moduleResolutionError
+	return loader.filesParser.getProcessedFiles(ctx, &loader), loader.resolver.GetResolutionData(), loader.moduleResolutionError
 }
 
-func (p *fileLoader) toPath(file string) tspath.Path {
-	return tspath.ToPath(file, p.host.GetCurrentDirectory(), p.host.FS().UseCaseSensitiveFileNames())
+func (p *fileLoader) toPath(file tspath.RootedPath) tspath.PathKey {
+	return p.caseSensitivity.PathKey(file)
 }
 
-func (p *fileLoader) addRootTask(fileName string, libFile *LibFile, includeReason *FileIncludeReason) {
-	absPath := tspath.GetNormalizedAbsolutePath(fileName, p.host.GetCurrentDirectory())
-	if p.opts.Config.CompilerOptions().AllowNonTsExtensions.IsTrue() || tspath.HasExtension(absPath) {
+func (p *fileLoader) addRootTask(fileName tspath.RootedFilePath, libFile *LibFile, includeReason *FileIncludeReason) {
+	if p.opts.Config.CompilerOptions().AllowNonTsExtensions.IsTrue() || fileName.HasExtension() {
 		p.rootTasks = append(p.rootTasks, &parseTask{
-			normalizedFilePath: absPath,
+			normalizedFilePath: fileName,
+			path:               p.caseSensitivity.PathKey(tspath.RootedPath(fileName)),
 			libFile:            libFile,
 			includeReason:      includeReason,
 		})
 	}
 }
 
-func (p *fileLoader) addRootFileTask(fileName string, libFile *LibFile, includeReason *FileIncludeReason) {
-	currDir := p.host.GetCurrentDirectory()
-	absPath := tspath.GetNormalizedAbsolutePath(fileName, currDir)
-	containingFile := currDir
-	if p.opts.Config.ConfigFile != nil {
-		containingFile = tspath.GetNormalizedAbsolutePath(p.opts.Config.ConfigFile.SourceFile.FileName(), currDir)
-	}
-	resolvedFile, diagnostic := p.getSourceFileFromReference(absPath, fileName, containingFile, includeReason)
+func (p *fileLoader) addRootFileTask(fileName tspath.RootedFilePath, referenceText string, libFile *LibFile, includeReason *FileIncludeReason) {
+	resolvedFile, resolvedPath, diagnostic := p.getSourceFileFromReference(fileName, referenceText)
 	rootTask := &parseTask{
 		normalizedFilePath: resolvedFile,
+		path:               resolvedPath,
 		libFile:            libFile,
 		includeReason:      includeReason,
 	}
 	if diagnostic != nil {
-		rootTask.normalizedFilePath = absPath
+		rootTask.normalizedFilePath = fileName
+		rootTask.path = p.caseSensitivity.PathKey(tspath.RootedPath(fileName))
 		rootTask.failedLookup = true
+		rootTask.parseTaskResult = &parseTaskResult{}
 		rootTask.processingDiagnostics = []*processingDiagnostic{{
 			kind: processingDiagnosticKindExplainingFileInclude,
 			explanation: &includeExplainingDiagnostic{
@@ -267,31 +287,28 @@ func (p *fileLoader) addRootFileTask(fileName string, libFile *LibFile, includeR
 }
 
 func (p *fileLoader) addAutomaticTypeDirectiveTasks() {
-	var containingDirectory string
-	compilerOptions := p.opts.Config.CompilerOptions()
-	if compilerOptions.ConfigFilePath != "" {
-		containingDirectory = tspath.GetDirectoryPath(compilerOptions.ConfigFilePath)
-	} else {
-		containingDirectory = p.host.GetCurrentDirectory()
-	}
-	containingFileName := tspath.CombinePaths(containingDirectory, module.InferredTypesContainingFile)
+	containingFileName := p.opts.Config.BaseDirectory().ResolveFile(module.InferredTypesContainingFile)
 	p.rootTasks = append(p.rootTasks, &parseTask{
 		normalizedFilePath:          containingFileName,
+		path:                        p.caseSensitivity.PathKey(tspath.RootedPath(containingFileName)),
 		isForAutomaticTypeDirective: true,
 	})
 }
 
-func (p *fileLoader) resolveAutomaticTypeDirectives(containingFileName string) (
+func (p *fileLoader) resolveAutomaticTypeDirectives(ctx context.Context, containingFileName tspath.RootedFilePath) (
 	toParse []resolvedRef,
 	typeResolutionsInFile module.ModeAwareCache[*module.ResolvedTypeReferenceDirective],
 	typeResolutionsTrace []module.DiagAndArgs,
 	pDiagnostics []*processingDiagnostic,
 ) {
-	automaticTypeDirectiveNames := module.GetAutomaticTypeDirectiveNames(p.opts.Config.CompilerOptions(), p.host)
+	automaticTypeDirectiveNames := module.GetAutomaticTypeDirectiveNames(p.opts.Config.CompilerOptions(), p.opts.Config.BaseDirectory(), p.host.FS())
 	if len(automaticTypeDirectiveNames) != 0 {
 		toParse = make([]resolvedRef, 0, len(automaticTypeDirectiveNames))
 		typeResolutionsInFile = make(module.ModeAwareCache[*module.ResolvedTypeReferenceDirective], len(automaticTypeDirectiveNames))
 		for _, name := range automaticTypeDirectiveNames {
+			if ctx.Err() != nil {
+				break
+			}
 			// Under node16/nodenext module resolution, load `types`/ata include names as cjs resolution results by passing an `undefined` mode.
 			// Under bundler module resolution, this also triggers the "import" condition to be used.
 			resolutionMode := core.ResolutionModeNone
@@ -305,13 +322,14 @@ func (p *fileLoader) resolveAutomaticTypeDirectives(containingFileName string) (
 			if resolved.IsResolved() {
 				toParse = append(toParse, resolvedRef{
 					fileName:      resolved.ResolvedFileName,
+					path:          resolved.ResolvedPath,
 					increaseDepth: resolved.IsExternalLibraryImport,
 					elideOnDepth:  false,
 					includeReason: &FileIncludeReason{
 						kind:                   fileIncludeKindAutomaticTypeDirectiveFile,
 						automaticTypeDirective: &automaticTypeDirectiveFileData{name, resolved.PackageId},
 					},
-					packageId: resolved.PackageId,
+					packageId: packageIdRef(&resolved.PackageId),
 				})
 			} else {
 				pDiagnostics = append(pDiagnostics, &processingDiagnostic{
@@ -334,13 +352,13 @@ func (p *fileLoader) resolveAutomaticTypeDirectives(containingFileName string) (
 	return toParse, typeResolutionsInFile, typeResolutionsTrace, pDiagnostics
 }
 
-func (p *fileLoader) addProjectReferenceTasks(singleThreaded bool) {
+func (p *fileLoader) addProjectReferenceTasks(ctx context.Context, singleThreaded bool) {
 	p.projectReferences = &projectReferenceFileMapperBuilder{
 		projectReferenceFileMapper: &projectReferenceFileMapper{
 			config:                      p.opts.Config,
 			useSourceOfProjectReference: p.opts.canUseProjectReferenceSource(),
 		},
-		host: p.host,
+		host: &compilerResolutionHost{host: p.host, baseDirectory: p.opts.Config.BaseDirectory()},
 	}
 	projectReferences := p.opts.Config.ResolvedProjectReferencePaths()
 	if len(projectReferences) == 0 {
@@ -349,26 +367,21 @@ func (p *fileLoader) addProjectReferenceTasks(singleThreaded bool) {
 
 	parser := &projectReferenceParser{
 		loader: p,
-		wg:     core.NewWorkGroup(singleThreaded),
+		wg:     core.NewWorkGroup(core.WorkGroupConcurrency(singleThreaded)),
 	}
 	rootTasks := createProjectReferenceParseTasks(projectReferences)
-	parser.parse(rootTasks)
+	parser.parse(ctx, rootTasks)
 }
 
 func (p *fileLoader) sortLibs(libFiles []*ast.SourceFile) {
-	slices.SortFunc(libFiles, func(f1 *ast.SourceFile, f2 *ast.SourceFile) int {
+	slices.SortStableFunc(libFiles, func(f1 *ast.SourceFile, f2 *ast.SourceFile) int {
 		return cmp.Compare(p.getDefaultLibFilePriority(f1), p.getDefaultLibFilePriority(f2))
 	})
 }
 
 func (p *fileLoader) getDefaultLibFilePriority(a *ast.SourceFile) int {
-	// defaultLibraryPath and a.FileName() are absolute and normalized; a prefix check should suffice.
-	defaultLibraryPath := tspath.RemoveTrailingDirectorySeparator(p.defaultLibraryPath)
-	aFileName := a.FileName()
-
-	if strings.HasPrefix(aFileName, defaultLibraryPath) && len(aFileName) > len(defaultLibraryPath) && aFileName[len(defaultLibraryPath)] == tspath.DirectorySeparator {
-		// avoid tspath.GetBaseFileName; we know these paths are already absolute and normalized.
-		basename := aFileName[strings.LastIndexByte(aFileName, tspath.DirectorySeparator)+1:]
+	if relative, ok := a.FileName().RelativeTo(p.defaultLibraryPath); ok && relative != "" {
+		basename := relative.BaseName()
 		if basename == "lib.d.ts" || basename == "lib.es6.d.ts" {
 			return 0
 		}
@@ -381,22 +394,23 @@ func (p *fileLoader) getDefaultLibFilePriority(a *ast.SourceFile) int {
 	return len(tsoptions.Libs) + 2
 }
 
-func (p *fileLoader) loadSourceFileMetaData(fileName string) ast.SourceFileMetaData {
+func (p *fileLoader) loadSourceFileMetaData(fileName tspath.RootedFilePath) ast.SourceFileMetaData {
 	if p.opts.SkipModuleResolution {
 		return ast.SourceFileMetaData{
 			ImpliedNodeFormat: ast.GetImpliedNodeFormatForFile(fileName, ""),
 		}
 	}
 
-	packageJsonScope := p.resolver.GetResolutionData().NewResolver(p.projectReferences.host).GetPackageScopeForPath(tspath.GetDirectoryPath(fileName))
+	packageJsonScope := p.resolver.GetResolutionData().NewResolver(p.projectReferences.host).GetPackageScopeForPath(fileName.Directory())
 	moduleResolutionKind := p.opts.Config.CompilerOptions().GetModuleResolutionKind()
 
-	var packageJsonType, packageJsonDirectory string
+	var packageJsonType string
+	var packageJsonDirectory tspath.RootedDirectoryPath
 	if packageJsonScope.Exists() {
-		packageJsonDirectory = packageJsonScope.PackageDirectory
+		packageJsonDirectory = packageJsonScope.PackageDirectory.AsDirectoryPath()
 		if value, ok := packageJsonScope.Contents.Type.GetValue(); ok {
-			if !tspath.FileExtensionIsOneOf(fileName, []string{tspath.ExtensionMts, tspath.ExtensionCts, tspath.ExtensionMjs, tspath.ExtensionCjs}) &&
-				core.ModuleResolutionKindNode16 <= moduleResolutionKind && moduleResolutionKind <= core.ModuleResolutionKindNodeNext || strings.Contains(fileName, "/node_modules/") {
+			if !fileName.ExtensionIsOneOf([]string{tspath.ExtensionMts, tspath.ExtensionCts, tspath.ExtensionMjs, tspath.ExtensionCjs}) &&
+				core.ModuleResolutionKindNode16 <= moduleResolutionKind && moduleResolutionKind <= core.ModuleResolutionKindNodeNext || fileName.ContainsLowercaseDirectorySequence("/node_modules/") {
 				packageJsonType = value
 			}
 		}
@@ -410,18 +424,20 @@ func (p *fileLoader) loadSourceFileMetaData(fileName string) ast.SourceFileMetaD
 	}
 }
 
-func (p *fileLoader) parseSourceFile(t *parseTask) *ast.SourceFile {
-	if p.tracing != nil {
-		defer p.tracing.Push(tracing.PhaseParse, "createSourceFile", map[string]any{"path": t.normalizedFilePath}, true)()
+func (p *fileLoader) parseSourceFile(ctx context.Context, t *parseTask) *ast.SourceFile {
+	if ctx.Err() != nil {
+		return nil
 	}
-	path := p.toPath(t.normalizedFilePath)
+	if p.tracing != nil {
+		defer p.tracing.Push(tracing.PhaseParse, "createSourceFile", map[string]any{"path": t.normalizedFilePath.AsString()}, true)()
+	}
 	options := p.projectReferences.getCompilerOptionsForFile(t)
 	parseOptions := ast.SourceFileParseOptions{
 		FileName:                       t.normalizedFilePath,
-		Path:                           path,
+		PathKey:                        t.path,
 		ExternalModuleIndicatorOptions: ast.GetExternalModuleIndicatorOptions(t.normalizedFilePath, options, t.metadata),
 	}
-	if tspath.FileExtensionIsOneOf(t.normalizedFilePath, p.contentMapperExtensions) {
+	if p.opts.Config.GetContentMapperForFileName(t.normalizedFilePath) != nil {
 		return p.parseContentMappedFile(parseOptions)
 	}
 	return p.host.GetSourceFile(parseOptions)
@@ -591,7 +607,7 @@ func (p *fileLoader) emptyContentMappedFile(opts ast.SourceFileParseOptions, map
 		ContentMapper:     mapperIdentity,
 		TransformIdentity: transformIdentity,
 		ParseOptions:      opts,
-		VirtualFileName:   opts.FileName + tspath.ExtensionTs,
+		VirtualFileName:   opts.FileName.AppendSuffix(tspath.ExtensionTs),
 		OriginalText:      content,
 	})
 	return sourceFile
@@ -677,83 +693,63 @@ func (p *fileLoader) recordContentMapperFailure(mapper *contentmapper.Mapper, la
 	return true
 }
 
-func (p *fileLoader) isSupportedExtension(canonicalFileName string) bool {
-	for _, group := range p.supportedExtensionsWithJsonIfResolveJsonModule {
-		if tspath.FileExtensionIsOneOf(canonicalFileName, group) {
-			return true
-		}
-	}
-	return false
+func (p *fileLoader) isSupportedExtension(canonicalFileName tspath.PathKey) bool {
+	return slices.ContainsFunc(p.supportedExtensionsWithJsonIfResolveJsonModule, canonicalFileName.ExtensionIsOneOf)
 }
 
 func (p *fileLoader) getSourceFileFromReference(
-	fileName string,
+	fileName tspath.RootedFilePath,
 	referenceText string,
-	containingFile string,
-	includeReason *FileIncludeReason,
-) (string, *sourceFileFromReferenceDiagnostic) {
+) (tspath.RootedFilePath, tspath.PathKey, *sourceFileFromReferenceDiagnostic) {
 	options := p.opts.Config.CompilerOptions()
 	allowNonTsExtensions := options.AllowNonTsExtensions.IsTrue()
 	diagnosticFileName := tspath.NormalizeSlashes(referenceText)
 
-	if tspath.HasExtension(fileName) {
-		canonicalFileName := tspath.GetCanonicalFileName(fileName, p.host.FS().UseCaseSensitiveFileNames())
+	if nativepath.IsNetworkPath(fileName.AsString()) {
+		return "", "", &sourceFileFromReferenceDiagnostic{message: diagnostics.Network_path_0_is_not_supported, args: []string{diagnosticFileName}}
+	}
+
+	if fileName.HasExtension() {
+		canonicalFileName := p.caseSensitivity.PathKey(tspath.RootedPath(fileName))
 		if !allowNonTsExtensions && !p.isSupportedExtension(canonicalFileName) {
-			if tspath.HasJSFileExtension(canonicalFileName) {
-				return "", &sourceFileFromReferenceDiagnostic{message: diagnostics.File_0_is_a_JavaScript_file_Did_you_mean_to_enable_the_allowJs_option, args: []string{diagnosticFileName}}
+			if canonicalFileName.HasJSFileExtension() {
+				return "", "", &sourceFileFromReferenceDiagnostic{message: diagnostics.File_0_is_a_JavaScript_file_Did_you_mean_to_enable_the_allowJs_option, args: []string{diagnosticFileName}}
 			}
-			return "", &sourceFileFromReferenceDiagnostic{message: diagnostics.File_0_has_an_unsupported_extension_The_only_supported_extensions_are_1, args: []string{diagnosticFileName, "'" + strings.Join(core.Flatten(p.supportedExtensions), "', '") + "'"}}
+			return "", "", &sourceFileFromReferenceDiagnostic{message: diagnostics.File_0_has_an_unsupported_extension_The_only_supported_extensions_are_1, args: []string{diagnosticFileName, "'" + strings.Join(core.Flatten(p.supportedExtensions), "', '") + "'"}}
 		}
 
 		if !p.host.FS().FileExists(fileName) {
-			return "", &sourceFileFromReferenceDiagnostic{message: diagnostics.File_0_not_found, args: []string{diagnosticFileName}}
+			return "", "", &sourceFileFromReferenceDiagnostic{message: diagnostics.File_0_not_found, args: []string{diagnosticFileName}}
 		}
-
-		if includeReason.isReferencedFile() && tspath.GetCanonicalFileName(containingFile, p.host.FS().UseCaseSensitiveFileNames()) == canonicalFileName {
-			return "", &sourceFileFromReferenceDiagnostic{message: diagnostics.A_file_cannot_have_a_reference_to_itself}
-		}
-		return fileName, nil
+		return fileName, canonicalFileName, nil
 	}
 
 	if allowNonTsExtensions && p.host.FS().FileExists(fileName) {
-		return fileName, nil
+		return fileName, p.caseSensitivity.PathKey(tspath.RootedPath(fileName)), nil
 	}
 
 	if allowNonTsExtensions {
-		return "", &sourceFileFromReferenceDiagnostic{message: diagnostics.File_0_not_found, args: []string{diagnosticFileName}}
+		return "", "", &sourceFileFromReferenceDiagnostic{message: diagnostics.File_0_not_found, args: []string{diagnosticFileName}}
 	}
 
 	for _, ext := range p.supportedExtensions[0] {
-		candidate := fileName + ext
+		candidate := fileName.AppendSuffix(ext)
 		if p.host.FS().FileExists(candidate) {
-			return candidate, nil
+			return candidate, p.caseSensitivity.PathKey(tspath.RootedPath(candidate)), nil
 		}
 	}
 
-	return "", &sourceFileFromReferenceDiagnostic{message: diagnostics.Could_not_resolve_the_path_0_with_the_extensions_Colon_1, args: []string{diagnosticFileName, "'" + strings.Join(core.Flatten(p.supportedExtensions), "', '") + "'"}}
+	return "", "", &sourceFileFromReferenceDiagnostic{message: diagnostics.Could_not_resolve_the_path_0_with_the_extensions_Colon_1, args: []string{diagnosticFileName, "'" + strings.Join(core.Flatten(p.supportedExtensions), "', '") + "'"}}
 }
 
-func (p *fileLoader) resolveTripleslashPathReference(moduleName string, containingFile string, index int) (*resolvedRef, *processingDiagnostic) {
-	basePath := tspath.GetDirectoryPath(containingFile)
-	referencedFileName := moduleName
+func (p *fileLoader) resolveTripleslashPathReference(moduleName string, containingFile tspath.RootedFilePath, index int) (*resolvedRef, *processingDiagnostic) {
+	normalizedFileName := containingFile.Directory().ResolveFile(moduleName)
+	containingPath := p.caseSensitivity.PathKey(tspath.RootedPath(containingFile))
+	includeReason := newReferencedFileIncludeReason(fileIncludeKindReferenceFile, containingPath, index, syntheticImportNone)
 
-	if !tspath.IsRootedDiskPath(moduleName) {
-		referencedFileName = tspath.CombinePaths(basePath, moduleName)
-	}
-	normalizedFileName := tspath.NormalizePath(referencedFileName)
-	includeReason := &FileIncludeReason{
-		kind: fileIncludeKindReferenceFile,
-		referencedFile: &referencedFileData{
-			file:  p.toPath(containingFile),
-			index: index,
-		},
-	}
-
-	resolvedFileName, diagnostic := p.getSourceFileFromReference(
+	resolvedFileName, resolvedPath, diagnostic := p.getSourceFileFromReference(
 		normalizedFileName,
 		moduleName,
-		containingFile,
-		includeReason,
 	)
 	if diagnostic != nil {
 		return nil, &processingDiagnostic{
@@ -765,14 +761,24 @@ func (p *fileLoader) resolveTripleslashPathReference(moduleName string, containi
 			},
 		}
 	}
+	if containingPath == resolvedPath {
+		return nil, &processingDiagnostic{
+			kind: processingDiagnosticKindExplainingFileInclude,
+			explanation: &includeExplainingDiagnostic{
+				diagnosticReason: includeReason,
+				message:          diagnostics.A_file_cannot_have_a_reference_to_itself,
+			},
+		}
+	}
 
 	return &resolvedRef{
 		fileName:      resolvedFileName,
+		path:          resolvedPath,
 		includeReason: includeReason,
 	}, nil
 }
 
-func (p *fileLoader) resolveTypeReferenceDirectives(t *parseTask) {
+func (p *fileLoader) resolveTypeReferenceDirectives(ctx context.Context, t *parseTask) {
 	file := t.file
 	if len(file.TypeReferenceDirectives) == 0 {
 		return
@@ -785,6 +791,9 @@ func (p *fileLoader) resolveTypeReferenceDirectives(t *parseTask) {
 	typeResolutionsInFile := make(module.ModeAwareCache[*module.ResolvedTypeReferenceDirective], len(file.TypeReferenceDirectives))
 	var typeResolutionsTrace []module.DiagAndArgs
 	for index, ref := range file.TypeReferenceDirectives {
+		if ctx.Err() != nil {
+			break
+		}
 		redirect, fileName := p.projectReferences.getRedirectForResolution(file)
 		resolutionMode := getModeForTypeReferenceDirectiveInFile(ref, file, meta, module.GetCompilerOptionsWithRedirect(p.opts.Config.CompilerOptions(), redirect))
 		resolved, trace := p.resolver.ResolveTypeReferenceDirective(ref.FileName, fileName, resolutionMode, redirect)
@@ -793,22 +802,17 @@ func (p *fileLoader) resolveTypeReferenceDirectives(t *parseTask) {
 			traceDone = p.tracing.Push(tracing.PhaseProgram, "processTypeReferenceDirective", map[string]any{"directive": ref.FileName, "hasResolved": resolved.IsResolved(), "refKind": int(fileIncludeKindTypeReferenceDirective), "refPath": string(t.path)}, false)
 		}
 		typeResolutionsInFile[module.ModeAwareCacheKey{Name: ref.FileName, Mode: resolutionMode}] = resolved
-		includeReason := &FileIncludeReason{
-			kind: fileIncludeKindTypeReferenceDirective,
-			referencedFile: &referencedFileData{
-				file:  t.path,
-				index: index,
-			},
-		}
+		includeReason := newReferencedFileIncludeReason(fileIncludeKindTypeReferenceDirective, t.path, index, syntheticImportNone)
 		typeResolutionsTrace = append(typeResolutionsTrace, trace...)
 
 		if resolved.IsResolved() {
 			t.addSubTask(resolvedRef{
 				fileName:      resolved.ResolvedFileName,
+				path:          resolved.ResolvedPath,
 				increaseDepth: resolved.IsExternalLibraryImport,
 				elideOnDepth:  false,
 				includeReason: includeReason,
-				packageId:     resolved.PackageId,
+				packageId:     packageIdRef(&resolved.PackageId),
 			}, nil)
 		} else {
 			t.processingDiagnostics = append(t.processingDiagnostics, &processingDiagnostic{
@@ -827,7 +831,7 @@ func (p *fileLoader) resolveTypeReferenceDirectives(t *parseTask) {
 
 const externalHelpersModuleNameText = "tslib" // TODO(jakebailey): dedupe
 
-func (p *fileLoader) resolveImportsAndModuleAugmentations(t *parseTask) {
+func (p *fileLoader) resolveImportsAndModuleAugmentations(ctx context.Context, t *parseTask) {
 	if p.tracing != nil {
 		defer p.tracing.Push(tracing.PhaseProgram, "resolveModuleNamesWorker", map[string]any{"containingFileName": t.file.FileName()}, false)()
 	}
@@ -880,12 +884,27 @@ func (p *fileLoader) resolveImportsAndModuleAugmentations(t *parseTask) {
 		var resolutionsTrace []module.DiagAndArgs
 
 		for index, entry := range moduleNames {
+			if ctx.Err() != nil {
+				break
+			}
 			moduleName := entry.Text()
 			if moduleName == "" || ast.IsSourcePhaseImport(entry.Parent) {
 				continue
 			}
 
-			mode := getModeForUsageLocation(file.FileName(), meta, entry, optionsForFile)
+			mode := getModeForUsageLocation(getModuleFormatFileName(file), meta, entry, optionsForFile)
+			// We know moduleName resolves to an ambient module provided that moduleName:
+			// - is in the list of ambient modules locally declared in the current source file.
+			if slices.Contains(file.AmbientModuleNames, moduleName) {
+				if optionsForFile.TraceResolution.IsTrue() {
+					resolutionsTrace = append(resolutionsTrace, module.DiagAndArgs{
+						Message: diagnostics.Module_0_was_resolved_as_locally_declared_ambient_module_in_file_1,
+						Args:    []any{moduleName, file.FileName()},
+					})
+				}
+				resolutionsInFile[module.ModeAwareCacheKey{Name: moduleName, Mode: mode}] = &module.ResolvedModule{}
+				continue
+			}
 			var resolvedModule *module.ResolvedModule
 			var trace []module.DiagAndArgs
 			var err error
@@ -908,8 +927,8 @@ func (p *fileLoader) resolveImportsAndModuleAugmentations(t *parseTask) {
 			resolvedFileName := resolvedModule.ResolvedFileName
 			isFromNodeModulesSearch := resolvedModule.IsExternalLibraryImport
 			// Don't treat redirected files as JS files.
-			isJsFile := !resolvedModule.ResolvedUsingExtraExtensions && !tspath.FileExtensionIsOneOf(resolvedFileName, tspath.SupportedTSExtensionsWithJsonFlat) && p.projectReferences.getRedirectParsedCommandLineForResolution(ast.NewHasFileName(resolvedFileName, p.toPath(resolvedFileName))) == nil
-			isJsFileFromNodeModules := isFromNodeModulesSearch && isJsFile && strings.Contains(resolvedFileName, "/node_modules/")
+			isJsFile := !resolvedModule.ResolvedUsingExtraExtensions && !resolvedFileName.ExtensionIsOneOf(tspath.SupportedTSExtensionsWithJsonFlat) && p.projectReferences.getRedirectParsedCommandLineForResolution(ast.NewHasFileName(resolvedFileName, resolvedModule.ResolvedPath)) == nil
+			isJsFileFromNodeModules := isFromNodeModulesSearch && isJsFile && resolvedFileName.ContainsLowercaseDirectorySequence("/node_modules/")
 
 			// add file to program only if:
 			// - resolution was successful
@@ -926,19 +945,17 @@ func (p *fileLoader) resolveImportsAndModuleAugmentations(t *parseTask) {
 				(importIndex < 0 || (importIndex < len(file.Imports()) && (ast.IsInJSFile(file.Imports()[importIndex]) || file.Imports()[importIndex].Flags&ast.NodeFlagsJSDoc == 0)))
 
 			if shouldAddFile {
+				var synthetic syntheticImportKind
+				if importIndex < 0 {
+					synthetic = core.IfElse(entry == t.importHelpersImportSpecifier, syntheticImportHelpers, syntheticImportJSXRuntime)
+				}
 				t.addSubTask(resolvedRef{
 					fileName:      resolvedFileName,
+					path:          resolvedModule.ResolvedPath,
 					increaseDepth: resolvedModule.IsExternalLibraryImport,
 					elideOnDepth:  isJsFileFromNodeModules,
-					includeReason: &FileIncludeReason{
-						kind: fileIncludeKindImport,
-						referencedFile: &referencedFileData{
-							file:      t.path,
-							index:     importIndex,
-							synthetic: core.IfElse(importIndex < 0, entry, nil),
-						},
-					},
-					packageId: resolvedModule.PackageId,
+					includeReason: newReferencedFileIncludeReason(fileIncludeKindImport, t.path, importIndex, synthetic),
+					packageId:     packageIdRef(&resolvedModule.PackageId),
 				}, nil)
 			}
 		}
@@ -951,11 +968,15 @@ func (p *fileLoader) resolveImportsAndModuleAugmentations(t *parseTask) {
 func (p *fileLoader) createSyntheticImport(text string, file *ast.SourceFile) *ast.StringLiteralNode {
 	p.factoryMu.Lock()
 	defer p.factoryMu.Unlock()
-	externalHelpersModuleReference := p.factory.NewStringLiteral(text, ast.TokenFlagsNone)
-	importDecl := p.factory.NewImportDeclaration(nil, nil, externalHelpersModuleReference, nil)
-	externalHelpersModuleReference.Parent = importDecl
+	return newSyntheticImport(&p.factory, text, file)
+}
+
+func newSyntheticImport(factory *ast.NodeFactory, text string, file *ast.SourceFile) *ast.StringLiteralNode {
+	moduleReference := factory.NewStringLiteral(text, ast.TokenFlagsNone)
+	importDecl := factory.NewImportDeclaration(nil, nil, moduleReference, nil)
+	moduleReference.Parent = importDecl
 	importDecl.Parent = file.AsNode()
-	return externalHelpersModuleReference
+	return moduleReference
 }
 
 func (p *fileLoader) pathForLibFile(name string) *LibFile {
@@ -963,30 +984,32 @@ func (p *fileLoader) pathForLibFile(name string) *LibFile {
 		return cached
 	}
 
-	path := tspath.CombinePaths(p.defaultLibraryPath, name)
+	path := p.defaultLibraryPath.ResolveFile(name)
+	pathKey := p.caseSensitivity.PathKey(tspath.RootedPath(path))
 	replaced := false
 	if !p.opts.SkipModuleResolution && p.opts.Config.CompilerOptions().LibReplacement.IsTrue() && name != "lib.d.ts" {
 		libraryName := getLibraryNameFromLibFileName(name)
-		resolveFrom := getInferredLibraryNameResolveFrom(p.opts.Config.CompilerOptions(), p.host.GetCurrentDirectory(), name)
+		resolveFrom := getInferredLibraryNameResolveFrom(p.opts.Config.BaseDirectory(), name)
 		resolution, trace := p.resolveLibrary(libraryName, resolveFrom)
 		if resolution.IsResolved() {
 			path = resolution.ResolvedFileName
+			pathKey = resolution.ResolvedPath
 			replaced = true
 		}
-		p.pathForLibFileResolutions.LoadOrStore(p.toPath(resolveFrom), &libResolution{
+		p.pathForLibFileResolutions.LoadOrStore(p.caseSensitivity.PathKey(tspath.RootedPath(resolveFrom)), &libResolution{
 			libraryName: libraryName,
 			resolution:  resolution,
 			trace:       trace,
 		})
 	}
 
-	libPath, _ := p.pathForLibFileCache.LoadOrStore(name, &LibFile{name, path, replaced})
+	libPath, _ := p.pathForLibFileCache.LoadOrStore(name, &LibFile{name, path, pathKey, replaced})
 	return libPath
 }
 
-func (p *fileLoader) resolveLibrary(libraryName, resolveFrom string) (*module.ResolvedModule, []module.DiagAndArgs) {
+func (p *fileLoader) resolveLibrary(libraryName string, resolveFrom tspath.RootedFilePath) (*module.ResolvedModule, []module.DiagAndArgs) {
 	if tr := p.tracing; tr != nil {
-		defer tr.Push(tracing.PhaseProgram, "resolveLibrary", map[string]any{"resolveFrom": resolveFrom}, false)()
+		defer tr.Push(tracing.PhaseProgram, "resolveLibrary", map[string]any{"resolveFrom": resolveFrom.AsString()}, false)()
 	}
 	resolved, trace, err := p.resolver.ResolveModuleName(libraryName, resolveFrom, core.ModuleKindCommonJS, nil)
 	if err != nil {
@@ -1020,25 +1043,28 @@ func getLibraryNameFromLibFileName(libFileName string) string {
 	return path.String()
 }
 
-func getInferredLibraryNameResolveFrom(options *core.CompilerOptions, currentDirectory string, libFileName string) string {
-	var containingDirectory string
-	if options.ConfigFilePath != "" {
-		containingDirectory = tspath.GetDirectoryPath(options.ConfigFilePath)
-	} else {
-		containingDirectory = currentDirectory
-	}
-	return tspath.CombinePaths(containingDirectory, "__lib_node_modules_lookup_"+libFileName+"__.ts")
+func getInferredLibraryNameResolveFrom(baseDirectory tspath.RootedDirectoryPath, libFileName string) tspath.RootedFilePath {
+	return baseDirectory.ResolveFile("__lib_node_modules_lookup_" + libFileName + "__.ts")
 }
 
 func getModeForTypeReferenceDirectiveInFile(ref *ast.FileReference, file *ast.SourceFile, meta ast.SourceFileMetaData, options *core.CompilerOptions) core.ResolutionMode {
 	if ref.ResolutionMode != core.ResolutionModeNone {
 		return ref.ResolutionMode
 	} else {
-		return getDefaultResolutionModeForFile(file.FileName(), meta, options)
+		return getDefaultResolutionModeForFile(getModuleFormatFileName(file), meta, options)
 	}
 }
 
-func getDefaultResolutionModeForFile(fileName string, meta ast.SourceFileMetaData, options *core.CompilerOptions) core.ResolutionMode {
+func getModuleFormatFileName(file ast.HasFileName) tspath.RootedFilePath {
+	if sourceFile, ok := file.(*ast.SourceFile); ok {
+		if virtualFileName := sourceFile.VirtualFileName(); virtualFileName != "" {
+			return virtualFileName
+		}
+	}
+	return file.FileName()
+}
+
+func getDefaultResolutionModeForFile(fileName tspath.RootedFilePath, meta ast.SourceFileMetaData, options *core.CompilerOptions) core.ResolutionMode {
 	if importSyntaxAffectsModuleResolution(options) {
 		return ast.GetImpliedNodeFormatForEmitWorker(fileName, options.GetEmitModuleKind(), meta)
 	} else {
@@ -1046,7 +1072,7 @@ func getDefaultResolutionModeForFile(fileName string, meta ast.SourceFileMetaDat
 	}
 }
 
-func getModeForUsageLocation(fileName string, meta ast.SourceFileMetaData, usage *ast.StringLiteralLike, options *core.CompilerOptions) core.ResolutionMode {
+func getModeForUsageLocation(fileName tspath.RootedFilePath, meta ast.SourceFileMetaData, usage *ast.StringLiteralLike, options *core.CompilerOptions) core.ResolutionMode {
 	if ast.IsImportDeclaration(usage.Parent) || usage.Parent.Kind == ast.KindJSImportDeclaration || ast.IsExportDeclaration(usage.Parent) || ast.IsJSDocImportTag(usage.Parent) {
 		isTypeOnly := ast.IsExclusivelyTypeOnlyImportOrExport(usage.Parent)
 		if isTypeOnly {
@@ -1084,7 +1110,7 @@ func importSyntaxAffectsModuleResolution(options *core.CompilerOptions) bool {
 		options.GetResolvePackageJsonExports() || options.GetResolvePackageJsonImports()
 }
 
-func getEmitSyntaxForUsageLocationWorker(fileName string, meta ast.SourceFileMetaData, usage *ast.Node, options *core.CompilerOptions) core.ResolutionMode {
+func getEmitSyntaxForUsageLocationWorker(fileName tspath.RootedFilePath, meta ast.SourceFileMetaData, usage *ast.Node, options *core.CompilerOptions) core.ResolutionMode {
 	if ast.IsRequireCall(usage.Parent, false /*requireStringLiteralLikeArgument*/) || ast.IsExternalModuleReference(usage.Parent) && ast.IsImportEqualsDeclaration(usage.Parent.Parent) {
 		return core.ModuleKindCommonJS
 	}

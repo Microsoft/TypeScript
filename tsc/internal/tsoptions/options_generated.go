@@ -3,6 +3,8 @@
 package tsoptions
 
 import (
+	"slices"
+
 	"github.com/microsoft/TypeScript/tsc/internal/collections"
 	"github.com/microsoft/TypeScript/tsc/internal/core"
 	"github.com/microsoft/TypeScript/tsc/internal/tspath"
@@ -44,7 +46,7 @@ func parseCompilerOptions(key string, value any, allOptions *core.CompilerOption
 	case "declaration":
 		allOptions.Declaration = ParseTristate(value)
 	case "declarationDir":
-		allOptions.DeclarationDir = ParseString(value)
+		allOptions.DeclarationDir = parseDirectoryName(value)
 	case "declarationMap":
 		allOptions.DeclarationMap = ParseTristate(value)
 	case "deduplicatePackages":
@@ -102,7 +104,7 @@ func parseCompilerOptions(key string, value any, allOptions *core.CompilerOption
 	case "locale":
 		allOptions.Locale = ParseString(value)
 	case "mapRoot":
-		allOptions.MapRoot = ParseString(value)
+		allOptions.MapRoot = tspath.ToSourceMapLocation(ParseString(value))
 	case "module":
 		allOptions.Module = floatOrInt32ToFlag[core.ModuleKind](value)
 	case "moduleResolution":
@@ -148,7 +150,7 @@ func parseCompilerOptions(key string, value any, allOptions *core.CompilerOption
 	case "noUncheckedSideEffectImports":
 		allOptions.NoUncheckedSideEffectImports = ParseTristate(value)
 	case "outDir":
-		allOptions.OutDir = ParseString(value)
+		allOptions.OutDir = parseDirectoryName(value)
 	case "paths":
 		allOptions.Paths = parseStringMap(value)
 	case "plugins":
@@ -165,7 +167,7 @@ func parseCompilerOptions(key string, value any, allOptions *core.CompilerOption
 	case "preserveSymlinks":
 		allOptions.PreserveSymlinks = ParseTristate(value)
 	case "project":
-		allOptions.Project = ParseString(value)
+		allOptions.Project = parseFileOrDirectoryName(value)
 	case "resolveJsonModule":
 		allOptions.ResolveJsonModule = ParseTristate(value)
 	case "resolvePackageJsonExports":
@@ -174,14 +176,16 @@ func parseCompilerOptions(key string, value any, allOptions *core.CompilerOption
 		allOptions.ResolvePackageJsonImports = ParseTristate(value)
 	case "removeComments":
 		allOptions.RemoveComments = ParseTristate(value)
+	case "disableDynamicImportExtensionRewriting":
+		allOptions.DisableDynamicImportExtensionRewriting = ParseTristate(value)
 	case "rewriteRelativeImportExtensions":
 		allOptions.RewriteRelativeImportExtensions = ParseTristate(value)
 	case "reactNamespace":
 		allOptions.ReactNamespace = ParseString(value)
 	case "rootDir":
-		allOptions.RootDir = ParseString(value)
+		allOptions.RootDir = parseDirectoryName(value)
 	case "rootDirs":
-		allOptions.RootDirs = ParseStringArray(value)
+		allOptions.RootDirs = parseDirectoryNames(value)
 	case "skipLibCheck":
 		allOptions.SkipLibCheck = ParseTristate(value)
 	case "stableTypeOrdering":
@@ -205,7 +209,7 @@ func parseCompilerOptions(key string, value any, allOptions *core.CompilerOption
 	case "sourceMap":
 		allOptions.SourceMap = ParseTristate(value)
 	case "sourceRoot":
-		allOptions.SourceRoot = ParseString(value)
+		allOptions.SourceRoot = tspath.ToSourceMapLocation(ParseString(value))
 	case "suppressOutputPathCheck":
 		allOptions.SuppressOutputPathCheck = ParseTristate(value)
 	case "target":
@@ -213,9 +217,9 @@ func parseCompilerOptions(key string, value any, allOptions *core.CompilerOption
 	case "traceResolution":
 		allOptions.TraceResolution = ParseTristate(value)
 	case "tsBuildInfoFile":
-		allOptions.TsBuildInfoFile = ParseString(value)
+		allOptions.TsBuildInfoFile = parseFileName(value)
 	case "typeRoots":
-		allOptions.TypeRoots = ParseStringArray(value)
+		allOptions.TypeRoots = parseDirectoryNames(value)
 	case "types":
 		allOptions.Types = ParseStringArray(value)
 	case "useDefineForClassFields":
@@ -231,27 +235,27 @@ func parseCompilerOptions(key string, value any, allOptions *core.CompilerOption
 	case "alwaysStrict":
 		allOptions.AlwaysStrict = ParseTristate(value)
 	case "baseUrl":
-		allOptions.BaseUrl = ParseString(value)
+		allOptions.BaseUrl = parseDirectoryName(value)
 	case "downlevelIteration":
 		allOptions.DownlevelIteration = ParseTristate(value)
 	case "esModuleInterop":
 		allOptions.ESModuleInterop = ParseTristate(value)
 	case "outFile":
-		allOptions.OutFile = ParseString(value)
+		allOptions.OutFile = parseFileName(value)
 	case "configFilePath":
-		allOptions.ConfigFilePath = ParseString(value)
+		allOptions.ConfigFilePath = parseFileName(value)
 	case "noDtsResolution":
 		allOptions.NoDtsResolution = ParseTristate(value)
 	case "pathsBasePath":
-		allOptions.PathsBasePath = ParseString(value)
+		allOptions.PathsBasePath = parseDirectoryName(value)
 	case "diagnostics":
 		allOptions.Diagnostics = ParseTristate(value)
 	case "extendedDiagnostics":
 		allOptions.ExtendedDiagnostics = ParseTristate(value)
 	case "generateCpuProfile":
-		allOptions.GenerateCpuProfile = ParseString(value)
+		allOptions.GenerateCpuProfile = parseFileName(value)
 	case "generateTrace":
-		allOptions.GenerateTrace = ParseString(value)
+		allOptions.GenerateTrace = parseDirectoryName(value)
 	case "listEmittedFiles":
 		allOptions.ListEmittedFiles = ParseTristate(value)
 	case "listFiles":
@@ -281,7 +285,7 @@ func parseCompilerOptions(key string, value any, allOptions *core.CompilerOption
 	case "runExternalCode":
 		allOptions.RunExternalCode = ParseTristate(value)
 	case "pprofDir":
-		allOptions.PprofDir = ParseString(value)
+		allOptions.PprofDir = parseDirectoryName(value)
 	case "singleThreaded":
 		allOptions.SingleThreaded = ParseTristate(value)
 	case "quiet":
@@ -294,20 +298,24 @@ func parseCompilerOptions(key string, value any, allOptions *core.CompilerOption
 	return true
 }
 
-func getDefaultCompilerOptions(configFileName string) *core.CompilerOptions {
-	if configFileName != "" && tspath.GetBaseFileName(configFileName) == "jsconfig.json" {
-		return &core.CompilerOptions{
+func getDefaultCompilerOptions(configFileName tspath.RootedFilePath) *parsedCompilerOptions {
+	options := &core.CompilerOptions{}
+	if configFileName != "" && configFileName.BaseName() == "jsconfig.json" {
+		options = &core.CompilerOptions{
 			AllowJs:              core.TSTrue,
 			NoEmit:               core.TSTrue,
 			SkipLibCheck:         core.TSTrue,
 			MaxNodeModuleJsDepth: new(2),
 		}
 	}
-	return &core.CompilerOptions{}
+	return &parsedCompilerOptions{
+		CompilerOptions: options,
+		unresolvedPaths: make(unresolvedCompilerOptionPaths),
+	}
 }
 
-func getDefaultTypeAcquisition(configFileName string) *core.TypeAcquisition {
-	if configFileName != "" && tspath.GetBaseFileName(configFileName) == "jsconfig.json" {
+func getDefaultTypeAcquisition(configFileName tspath.RootedFilePath) *core.TypeAcquisition {
+	if configFileName != "" && configFileName.BaseName() == "jsconfig.json" {
 		return &core.TypeAcquisition{
 			Enable: core.TSTrue,
 		}
@@ -368,42 +376,183 @@ func CompilerOptionsAffectSemanticDiagnostics(oldOptions *core.CompilerOptions, 
 	if oldOptions == nil || newOptions == nil {
 		return true
 	}
-	return oldOptions.AllowImportingTsExtensions != newOptions.AllowImportingTsExtensions ||
-		oldOptions.AllowUmdGlobalAccess != newOptions.AllowUmdGlobalAccess ||
-		oldOptions.AllowUnreachableCode != newOptions.AllowUnreachableCode ||
-		oldOptions.AllowUnusedLabels != newOptions.AllowUnusedLabels ||
-		oldOptions.AssumeChangesOnlyAffectDirectDependencies != newOptions.AssumeChangesOnlyAffectDirectDependencies ||
-		oldOptions.CheckJs != newOptions.CheckJs ||
-		oldOptions.EmitDecoratorMetadata != newOptions.EmitDecoratorMetadata ||
-		oldOptions.ErasableSyntaxOnly != newOptions.ErasableSyntaxOnly ||
-		oldOptions.ExactOptionalPropertyTypes != newOptions.ExactOptionalPropertyTypes ||
-		oldOptions.ExperimentalDecorators != newOptions.ExperimentalDecorators ||
-		oldOptions.IsolatedDeclarations != newOptions.IsolatedDeclarations ||
-		oldOptions.Jsx != newOptions.Jsx ||
-		oldOptions.JsxImportSource != newOptions.JsxImportSource ||
-		oldOptions.NoErrorTruncation != newOptions.NoErrorTruncation ||
-		oldOptions.NoFallthroughCasesInSwitch != newOptions.NoFallthroughCasesInSwitch ||
-		oldOptions.GetStrictOptionValue(oldOptions.NoImplicitAny) != newOptions.GetStrictOptionValue(newOptions.NoImplicitAny) ||
-		oldOptions.GetStrictOptionValue(oldOptions.NoImplicitThis) != newOptions.GetStrictOptionValue(newOptions.NoImplicitThis) ||
-		oldOptions.NoImplicitReturns != newOptions.NoImplicitReturns ||
-		oldOptions.NoPropertyAccessFromIndexSignature != newOptions.NoPropertyAccessFromIndexSignature ||
-		oldOptions.NoUncheckedIndexedAccess != newOptions.NoUncheckedIndexedAccess ||
-		oldOptions.NoUnusedLocals != newOptions.NoUnusedLocals ||
-		oldOptions.NoUnusedParameters != newOptions.NoUnusedParameters ||
-		oldOptions.NoImplicitOverride != newOptions.NoImplicitOverride ||
-		oldOptions.NoUncheckedSideEffectImports != newOptions.NoUncheckedSideEffectImports ||
-		oldOptions.RewriteRelativeImportExtensions != newOptions.RewriteRelativeImportExtensions ||
-		oldOptions.StableTypeOrdering != newOptions.StableTypeOrdering ||
-		oldOptions.GetStrictOptionValue(oldOptions.StrictBindCallApply) != newOptions.GetStrictOptionValue(newOptions.StrictBindCallApply) ||
-		oldOptions.GetStrictOptionValue(oldOptions.StrictBuiltinIteratorReturn) != newOptions.GetStrictOptionValue(newOptions.StrictBuiltinIteratorReturn) ||
-		oldOptions.GetStrictOptionValue(oldOptions.StrictFunctionTypes) != newOptions.GetStrictOptionValue(newOptions.StrictFunctionTypes) ||
-		oldOptions.GetStrictOptionValue(oldOptions.StrictNullChecks) != newOptions.GetStrictOptionValue(newOptions.StrictNullChecks) ||
-		oldOptions.GetStrictOptionValue(oldOptions.StrictPropertyInitialization) != newOptions.GetStrictOptionValue(newOptions.StrictPropertyInitialization) ||
-		oldOptions.UseDefineForClassFields != newOptions.UseDefineForClassFields ||
-		oldOptions.GetStrictOptionValue(oldOptions.UseUnknownInCatchVariables) != newOptions.GetStrictOptionValue(newOptions.UseUnknownInCatchVariables) ||
-		oldOptions.VerbatimModuleSyntax != newOptions.VerbatimModuleSyntax ||
-		oldOptions.AllowSyntheticDefaultImports != newOptions.AllowSyntheticDefaultImports ||
-		oldOptions.ESModuleInterop != newOptions.ESModuleInterop
+	if oldOptions.AllowArbitraryExtensions != newOptions.AllowArbitraryExtensions {
+		return true
+	}
+	if oldOptions.AllowImportingTsExtensions != newOptions.AllowImportingTsExtensions {
+		return true
+	}
+	if oldOptions.AllowUmdGlobalAccess != newOptions.AllowUmdGlobalAccess {
+		return true
+	}
+	if oldOptions.AllowUnreachableCode != newOptions.AllowUnreachableCode {
+		return true
+	}
+	if oldOptions.AllowUnusedLabels != newOptions.AllowUnusedLabels {
+		return true
+	}
+	if oldOptions.AssumeChangesOnlyAffectDirectDependencies != newOptions.AssumeChangesOnlyAffectDirectDependencies {
+		return true
+	}
+	if oldOptions.CheckJs != newOptions.CheckJs {
+		return true
+	}
+	if (oldOptions.CustomConditions == nil) != (newOptions.CustomConditions == nil) || !slices.Equal(oldOptions.CustomConditions, newOptions.CustomConditions) {
+		return true
+	}
+	if oldOptions.EmitDecoratorMetadata != newOptions.EmitDecoratorMetadata {
+		return true
+	}
+	if oldOptions.DeduplicatePackages != newOptions.DeduplicatePackages {
+		return true
+	}
+	if oldOptions.ErasableSyntaxOnly != newOptions.ErasableSyntaxOnly {
+		return true
+	}
+	if oldOptions.ExactOptionalPropertyTypes != newOptions.ExactOptionalPropertyTypes {
+		return true
+	}
+	if oldOptions.ExperimentalDecorators != newOptions.ExperimentalDecorators {
+		return true
+	}
+	if oldOptions.IsolatedModules != newOptions.IsolatedModules {
+		return true
+	}
+	if oldOptions.IsolatedDeclarations != newOptions.IsolatedDeclarations {
+		return true
+	}
+	if oldOptions.ImportHelpers != newOptions.ImportHelpers {
+		return true
+	}
+	if oldOptions.Jsx != newOptions.Jsx {
+		return true
+	}
+	if oldOptions.JsxFactory != newOptions.JsxFactory {
+		return true
+	}
+	if oldOptions.JsxFragmentFactory != newOptions.JsxFragmentFactory {
+		return true
+	}
+	if oldOptions.JsxImportSource != newOptions.JsxImportSource {
+		return true
+	}
+	if oldOptions.Module != newOptions.Module {
+		return true
+	}
+	if oldOptions.ModuleResolution != newOptions.ModuleResolution {
+		return true
+	}
+	if (oldOptions.ModuleSuffixes == nil) != (newOptions.ModuleSuffixes == nil) || !slices.Equal(oldOptions.ModuleSuffixes, newOptions.ModuleSuffixes) {
+		return true
+	}
+	if oldOptions.ModuleDetection != newOptions.ModuleDetection {
+		return true
+	}
+	if oldOptions.NoErrorTruncation != newOptions.NoErrorTruncation {
+		return true
+	}
+	if oldOptions.NoFallthroughCasesInSwitch != newOptions.NoFallthroughCasesInSwitch {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.NoImplicitAny) != newOptions.GetStrictOptionValue(newOptions.NoImplicitAny) {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.NoImplicitThis) != newOptions.GetStrictOptionValue(newOptions.NoImplicitThis) {
+		return true
+	}
+	if oldOptions.NoImplicitReturns != newOptions.NoImplicitReturns {
+		return true
+	}
+	if oldOptions.NoPropertyAccessFromIndexSignature != newOptions.NoPropertyAccessFromIndexSignature {
+		return true
+	}
+	if oldOptions.NoUncheckedIndexedAccess != newOptions.NoUncheckedIndexedAccess {
+		return true
+	}
+	if oldOptions.NoUnusedLocals != newOptions.NoUnusedLocals {
+		return true
+	}
+	if oldOptions.NoUnusedParameters != newOptions.NoUnusedParameters {
+		return true
+	}
+	if oldOptions.NoImplicitOverride != newOptions.NoImplicitOverride {
+		return true
+	}
+	if oldOptions.NoUncheckedSideEffectImports != newOptions.NoUncheckedSideEffectImports {
+		return true
+	}
+	if !oldOptions.Paths.EqualFunc(newOptions.Paths, func(a, b []string) bool {
+		return (a == nil) == (b == nil) && slices.Equal(a, b)
+	}) {
+		return true
+	}
+	if oldOptions.GetPathsBasePath("") != newOptions.GetPathsBasePath("") {
+		return true
+	}
+	if oldOptions.PreserveConstEnums != newOptions.PreserveConstEnums {
+		return true
+	}
+	if oldOptions.ResolvePackageJsonExports != newOptions.ResolvePackageJsonExports {
+		return true
+	}
+	if oldOptions.ResolvePackageJsonImports != newOptions.ResolvePackageJsonImports {
+		return true
+	}
+	if oldOptions.DisableDynamicImportExtensionRewriting != newOptions.DisableDynamicImportExtensionRewriting {
+		return true
+	}
+	if oldOptions.RewriteRelativeImportExtensions != newOptions.RewriteRelativeImportExtensions {
+		return true
+	}
+	if oldOptions.ReactNamespace != newOptions.ReactNamespace {
+		return true
+	}
+	if (oldOptions.RootDirs == nil) != (newOptions.RootDirs == nil) || !slices.Equal(oldOptions.RootDirs, newOptions.RootDirs) {
+		return true
+	}
+	if oldOptions.StableTypeOrdering != newOptions.StableTypeOrdering {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.StrictBindCallApply) != newOptions.GetStrictOptionValue(newOptions.StrictBindCallApply) {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.StrictBuiltinIteratorReturn) != newOptions.GetStrictOptionValue(newOptions.StrictBuiltinIteratorReturn) {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.StrictFunctionTypes) != newOptions.GetStrictOptionValue(newOptions.StrictFunctionTypes) {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.StrictNullChecks) != newOptions.GetStrictOptionValue(newOptions.StrictNullChecks) {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.StrictPropertyInitialization) != newOptions.GetStrictOptionValue(newOptions.StrictPropertyInitialization) {
+		return true
+	}
+	if oldOptions.Target != newOptions.Target {
+		return true
+	}
+	if (oldOptions.TypeRoots == nil) != (newOptions.TypeRoots == nil) || !slices.Equal(oldOptions.TypeRoots, newOptions.TypeRoots) {
+		return true
+	}
+	if (oldOptions.Types == nil) != (newOptions.Types == nil) || !slices.Equal(oldOptions.Types, newOptions.Types) {
+		return true
+	}
+	if oldOptions.UseDefineForClassFields != newOptions.UseDefineForClassFields {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.UseUnknownInCatchVariables) != newOptions.GetStrictOptionValue(newOptions.UseUnknownInCatchVariables) {
+		return true
+	}
+	if oldOptions.VerbatimModuleSyntax != newOptions.VerbatimModuleSyntax {
+		return true
+	}
+	if oldOptions.AllowSyntheticDefaultImports != newOptions.AllowSyntheticDefaultImports {
+		return true
+	}
+	if oldOptions.ESModuleInterop != newOptions.ESModuleInterop {
+		return true
+	}
+	return false
 }
 
 func CompilerOptionsAffectDeclarationPath(oldOptions *core.CompilerOptions, newOptions *core.CompilerOptions) bool {
@@ -413,10 +562,19 @@ func CompilerOptionsAffectDeclarationPath(oldOptions *core.CompilerOptions, newO
 	if oldOptions == nil || newOptions == nil {
 		return true
 	}
-	return oldOptions.DeclarationDir != newOptions.DeclarationDir ||
-		oldOptions.OutDir != newOptions.OutDir ||
-		oldOptions.RootDir != newOptions.RootDir ||
-		oldOptions.OutFile != newOptions.OutFile
+	if oldOptions.DeclarationDir != newOptions.DeclarationDir {
+		return true
+	}
+	if oldOptions.OutDir != newOptions.OutDir {
+		return true
+	}
+	if oldOptions.RootDir != newOptions.RootDir {
+		return true
+	}
+	if oldOptions.OutFile != newOptions.OutFile {
+		return true
+	}
+	return false
 }
 
 func CompilerOptionsAffectEmit(oldOptions *core.CompilerOptions, newOptions *core.CompilerOptions) bool {
@@ -426,41 +584,192 @@ func CompilerOptionsAffectEmit(oldOptions *core.CompilerOptions, newOptions *cor
 	if oldOptions == nil || newOptions == nil {
 		return true
 	}
-	return oldOptions.AssumeChangesOnlyAffectDirectDependencies != newOptions.AssumeChangesOnlyAffectDirectDependencies ||
-		oldOptions.EmitBOM != newOptions.EmitBOM ||
-		oldOptions.EmitDecoratorMetadata != newOptions.EmitDecoratorMetadata ||
-		oldOptions.DeclarationDir != newOptions.DeclarationDir ||
-		oldOptions.ExperimentalDecorators != newOptions.ExperimentalDecorators ||
-		oldOptions.ImportHelpers != newOptions.ImportHelpers ||
-		oldOptions.InlineSources != newOptions.InlineSources ||
-		oldOptions.Jsx != newOptions.Jsx ||
-		oldOptions.JsxImportSource != newOptions.JsxImportSource ||
-		oldOptions.MapRoot != newOptions.MapRoot ||
-		oldOptions.Module != newOptions.Module ||
-		oldOptions.NewLine != newOptions.NewLine ||
-		oldOptions.NoEmitHelpers != newOptions.NoEmitHelpers ||
-		oldOptions.NoEmitOnError != newOptions.NoEmitOnError ||
-		oldOptions.OutDir != newOptions.OutDir ||
-		oldOptions.PreserveConstEnums != newOptions.PreserveConstEnums ||
-		oldOptions.RemoveComments != newOptions.RemoveComments ||
-		oldOptions.ReactNamespace != newOptions.ReactNamespace ||
-		oldOptions.RootDir != newOptions.RootDir ||
-		oldOptions.StripInternal != newOptions.StripInternal ||
-		oldOptions.SourceRoot != newOptions.SourceRoot ||
-		oldOptions.Target != newOptions.Target ||
-		oldOptions.TsBuildInfoFile != newOptions.TsBuildInfoFile ||
-		oldOptions.UseDefineForClassFields != newOptions.UseDefineForClassFields ||
-		oldOptions.VerbatimModuleSyntax != newOptions.VerbatimModuleSyntax ||
-		oldOptions.AlwaysStrict != newOptions.AlwaysStrict ||
-		oldOptions.DownlevelIteration != newOptions.DownlevelIteration ||
-		oldOptions.ESModuleInterop != newOptions.ESModuleInterop ||
-		oldOptions.OutFile != newOptions.OutFile
+	if oldOptions.AllowArbitraryExtensions != newOptions.AllowArbitraryExtensions {
+		return true
+	}
+	if oldOptions.AllowImportingTsExtensions != newOptions.AllowImportingTsExtensions {
+		return true
+	}
+	if oldOptions.AssumeChangesOnlyAffectDirectDependencies != newOptions.AssumeChangesOnlyAffectDirectDependencies {
+		return true
+	}
+	if (oldOptions.CustomConditions == nil) != (newOptions.CustomConditions == nil) || !slices.Equal(oldOptions.CustomConditions, newOptions.CustomConditions) {
+		return true
+	}
+	if oldOptions.EmitBOM != newOptions.EmitBOM {
+		return true
+	}
+	if oldOptions.EmitDecoratorMetadata != newOptions.EmitDecoratorMetadata {
+		return true
+	}
+	if oldOptions.DeclarationDir != newOptions.DeclarationDir {
+		return true
+	}
+	if oldOptions.DeduplicatePackages != newOptions.DeduplicatePackages {
+		return true
+	}
+	if oldOptions.ExactOptionalPropertyTypes != newOptions.ExactOptionalPropertyTypes {
+		return true
+	}
+	if oldOptions.ExperimentalDecorators != newOptions.ExperimentalDecorators {
+		return true
+	}
+	if oldOptions.IsolatedModules != newOptions.IsolatedModules {
+		return true
+	}
+	if oldOptions.IsolatedDeclarations != newOptions.IsolatedDeclarations {
+		return true
+	}
+	if oldOptions.ImportHelpers != newOptions.ImportHelpers {
+		return true
+	}
+	if oldOptions.InlineSources != newOptions.InlineSources {
+		return true
+	}
+	if oldOptions.Jsx != newOptions.Jsx {
+		return true
+	}
+	if oldOptions.JsxFactory != newOptions.JsxFactory {
+		return true
+	}
+	if oldOptions.JsxFragmentFactory != newOptions.JsxFragmentFactory {
+		return true
+	}
+	if oldOptions.JsxImportSource != newOptions.JsxImportSource {
+		return true
+	}
+	if oldOptions.MapRoot != newOptions.MapRoot {
+		return true
+	}
+	if oldOptions.Module != newOptions.Module {
+		return true
+	}
+	if oldOptions.ModuleResolution != newOptions.ModuleResolution {
+		return true
+	}
+	if (oldOptions.ModuleSuffixes == nil) != (newOptions.ModuleSuffixes == nil) || !slices.Equal(oldOptions.ModuleSuffixes, newOptions.ModuleSuffixes) {
+		return true
+	}
+	if oldOptions.ModuleDetection != newOptions.ModuleDetection {
+		return true
+	}
+	if oldOptions.NewLine != newOptions.NewLine {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.NoImplicitAny) != newOptions.GetStrictOptionValue(newOptions.NoImplicitAny) {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.NoImplicitThis) != newOptions.GetStrictOptionValue(newOptions.NoImplicitThis) {
+		return true
+	}
+	if oldOptions.NoEmitHelpers != newOptions.NoEmitHelpers {
+		return true
+	}
+	if oldOptions.NoUncheckedIndexedAccess != newOptions.NoUncheckedIndexedAccess {
+		return true
+	}
+	if oldOptions.NoEmitOnError != newOptions.NoEmitOnError {
+		return true
+	}
+	if oldOptions.OutDir != newOptions.OutDir {
+		return true
+	}
+	if !oldOptions.Paths.EqualFunc(newOptions.Paths, func(a, b []string) bool {
+		return (a == nil) == (b == nil) && slices.Equal(a, b)
+	}) {
+		return true
+	}
+	if oldOptions.GetPathsBasePath("") != newOptions.GetPathsBasePath("") {
+		return true
+	}
+	if oldOptions.PreserveConstEnums != newOptions.PreserveConstEnums {
+		return true
+	}
+	if oldOptions.ResolvePackageJsonExports != newOptions.ResolvePackageJsonExports {
+		return true
+	}
+	if oldOptions.ResolvePackageJsonImports != newOptions.ResolvePackageJsonImports {
+		return true
+	}
+	if oldOptions.RemoveComments != newOptions.RemoveComments {
+		return true
+	}
+	if oldOptions.DisableDynamicImportExtensionRewriting != newOptions.DisableDynamicImportExtensionRewriting {
+		return true
+	}
+	if oldOptions.RewriteRelativeImportExtensions != newOptions.RewriteRelativeImportExtensions {
+		return true
+	}
+	if oldOptions.ReactNamespace != newOptions.ReactNamespace {
+		return true
+	}
+	if oldOptions.RootDir != newOptions.RootDir {
+		return true
+	}
+	if (oldOptions.RootDirs == nil) != (newOptions.RootDirs == nil) || !slices.Equal(oldOptions.RootDirs, newOptions.RootDirs) {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.StrictBindCallApply) != newOptions.GetStrictOptionValue(newOptions.StrictBindCallApply) {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.StrictBuiltinIteratorReturn) != newOptions.GetStrictOptionValue(newOptions.StrictBuiltinIteratorReturn) {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.StrictFunctionTypes) != newOptions.GetStrictOptionValue(newOptions.StrictFunctionTypes) {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.StrictNullChecks) != newOptions.GetStrictOptionValue(newOptions.StrictNullChecks) {
+		return true
+	}
+	if oldOptions.StripInternal != newOptions.StripInternal {
+		return true
+	}
+	if oldOptions.SourceRoot != newOptions.SourceRoot {
+		return true
+	}
+	if oldOptions.Target != newOptions.Target {
+		return true
+	}
+	if oldOptions.TsBuildInfoFile != newOptions.TsBuildInfoFile {
+		return true
+	}
+	if (oldOptions.TypeRoots == nil) != (newOptions.TypeRoots == nil) || !slices.Equal(oldOptions.TypeRoots, newOptions.TypeRoots) {
+		return true
+	}
+	if (oldOptions.Types == nil) != (newOptions.Types == nil) || !slices.Equal(oldOptions.Types, newOptions.Types) {
+		return true
+	}
+	if oldOptions.UseDefineForClassFields != newOptions.UseDefineForClassFields {
+		return true
+	}
+	if oldOptions.GetStrictOptionValue(oldOptions.UseUnknownInCatchVariables) != newOptions.GetStrictOptionValue(newOptions.UseUnknownInCatchVariables) {
+		return true
+	}
+	if oldOptions.VerbatimModuleSyntax != newOptions.VerbatimModuleSyntax {
+		return true
+	}
+	if oldOptions.AlwaysStrict != newOptions.AlwaysStrict {
+		return true
+	}
+	if oldOptions.DownlevelIteration != newOptions.DownlevelIteration {
+		return true
+	}
+	if oldOptions.ESModuleInterop != newOptions.ESModuleInterop {
+		return true
+	}
+	if oldOptions.OutFile != newOptions.OutFile {
+		return true
+	}
+	return false
 }
 
 // ForEachCompilerOptionAffectingBuildInfo visits nonzero options in CompilerOptions field order.
 func ForEachCompilerOptionAffectingBuildInfo(options *core.CompilerOptions, fn func(option *CommandLineOption, value any)) {
 	if options.AllowJs != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("allowJs"), options.AllowJs)
+	}
+	if options.AllowArbitraryExtensions != core.TSUnknown {
+		fn(CommandLineCompilerOptionsMap.Get("allowArbitraryExtensions"), options.AllowArbitraryExtensions)
 	}
 	if options.AllowImportingTsExtensions != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("allowImportingTsExtensions"), options.AllowImportingTsExtensions)
@@ -479,6 +788,9 @@ func ForEachCompilerOptionAffectingBuildInfo(options *core.CompilerOptions, fn f
 	}
 	if options.CheckJs != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("checkJs"), options.CheckJs)
+	}
+	if options.CustomConditions != nil {
+		fn(CommandLineCompilerOptionsMap.Get("customConditions"), options.CustomConditions)
 	}
 	if options.Composite != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("composite"), options.Composite)
@@ -501,6 +813,9 @@ func ForEachCompilerOptionAffectingBuildInfo(options *core.CompilerOptions, fn f
 	if options.DeclarationMap != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("declarationMap"), options.DeclarationMap)
 	}
+	if options.DeduplicatePackages != core.TSUnknown {
+		fn(CommandLineCompilerOptionsMap.Get("deduplicatePackages"), options.DeduplicatePackages)
+	}
 	if options.ErasableSyntaxOnly != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("erasableSyntaxOnly"), options.ErasableSyntaxOnly)
 	}
@@ -509,6 +824,9 @@ func ForEachCompilerOptionAffectingBuildInfo(options *core.CompilerOptions, fn f
 	}
 	if options.ExperimentalDecorators != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("experimentalDecorators"), options.ExperimentalDecorators)
+	}
+	if options.IsolatedModules != core.TSUnknown {
+		fn(CommandLineCompilerOptionsMap.Get("isolatedModules"), options.IsolatedModules)
 	}
 	if options.IsolatedDeclarations != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("isolatedDeclarations"), options.IsolatedDeclarations)
@@ -525,6 +843,12 @@ func ForEachCompilerOptionAffectingBuildInfo(options *core.CompilerOptions, fn f
 	if options.Jsx != 0 {
 		fn(CommandLineCompilerOptionsMap.Get("jsx"), options.Jsx)
 	}
+	if options.JsxFactory != "" {
+		fn(CommandLineCompilerOptionsMap.Get("jsxFactory"), options.JsxFactory)
+	}
+	if options.JsxFragmentFactory != "" {
+		fn(CommandLineCompilerOptionsMap.Get("jsxFragmentFactory"), options.JsxFragmentFactory)
+	}
 	if options.JsxImportSource != "" {
 		fn(CommandLineCompilerOptionsMap.Get("jsxImportSource"), options.JsxImportSource)
 	}
@@ -533,6 +857,15 @@ func ForEachCompilerOptionAffectingBuildInfo(options *core.CompilerOptions, fn f
 	}
 	if options.Module != 0 {
 		fn(CommandLineCompilerOptionsMap.Get("module"), options.Module)
+	}
+	if options.ModuleResolution != 0 {
+		fn(CommandLineCompilerOptionsMap.Get("moduleResolution"), options.ModuleResolution)
+	}
+	if options.ModuleSuffixes != nil {
+		fn(CommandLineCompilerOptionsMap.Get("moduleSuffixes"), options.ModuleSuffixes)
+	}
+	if options.ModuleDetection != 0 {
+		fn(CommandLineCompilerOptionsMap.Get("moduleDetection"), options.ModuleDetection)
 	}
 	if options.NewLine != 0 {
 		fn(CommandLineCompilerOptionsMap.Get("newLine"), options.NewLine)
@@ -579,11 +912,23 @@ func ForEachCompilerOptionAffectingBuildInfo(options *core.CompilerOptions, fn f
 	if options.OutDir != "" {
 		fn(CommandLineCompilerOptionsMap.Get("outDir"), options.OutDir)
 	}
+	if options.Paths != nil {
+		fn(CommandLineCompilerOptionsMap.Get("paths"), options.Paths)
+	}
 	if options.PreserveConstEnums != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("preserveConstEnums"), options.PreserveConstEnums)
 	}
+	if options.ResolvePackageJsonExports != core.TSUnknown {
+		fn(CommandLineCompilerOptionsMap.Get("resolvePackageJsonExports"), options.ResolvePackageJsonExports)
+	}
+	if options.ResolvePackageJsonImports != core.TSUnknown {
+		fn(CommandLineCompilerOptionsMap.Get("resolvePackageJsonImports"), options.ResolvePackageJsonImports)
+	}
 	if options.RemoveComments != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("removeComments"), options.RemoveComments)
+	}
+	if options.DisableDynamicImportExtensionRewriting != core.TSUnknown {
+		fn(CommandLineCompilerOptionsMap.Get("disableDynamicImportExtensionRewriting"), options.DisableDynamicImportExtensionRewriting)
 	}
 	if options.RewriteRelativeImportExtensions != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("rewriteRelativeImportExtensions"), options.RewriteRelativeImportExtensions)
@@ -593,6 +938,9 @@ func ForEachCompilerOptionAffectingBuildInfo(options *core.CompilerOptions, fn f
 	}
 	if options.RootDir != "" {
 		fn(CommandLineCompilerOptionsMap.Get("rootDir"), options.RootDir)
+	}
+	if options.RootDirs != nil {
+		fn(CommandLineCompilerOptionsMap.Get("rootDirs"), options.RootDirs)
 	}
 	if options.SkipLibCheck != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("skipLibCheck"), options.SkipLibCheck)
@@ -635,6 +983,12 @@ func ForEachCompilerOptionAffectingBuildInfo(options *core.CompilerOptions, fn f
 	}
 	if options.TsBuildInfoFile != "" {
 		fn(CommandLineCompilerOptionsMap.Get("tsBuildInfoFile"), options.TsBuildInfoFile)
+	}
+	if options.TypeRoots != nil {
+		fn(CommandLineCompilerOptionsMap.Get("typeRoots"), options.TypeRoots)
+	}
+	if options.Types != nil {
+		fn(CommandLineCompilerOptionsMap.Get("types"), options.Types)
 	}
 	if options.UseDefineForClassFields != core.TSUnknown {
 		fn(CommandLineCompilerOptionsMap.Get("useDefineForClassFields"), options.UseDefineForClassFields)
@@ -1038,6 +1392,11 @@ func mergeCompilerOptionFields(targetOptions, sourceOptions *core.CompilerOption
 	} else if sourceOptions.RemoveComments != core.TSUnknown {
 		targetOptions.RemoveComments = sourceOptions.RemoveComments
 	}
+	if explicitNullFields.Has("disableDynamicImportExtensionRewriting") {
+		targetOptions.DisableDynamicImportExtensionRewriting = core.TSUnknown
+	} else if sourceOptions.DisableDynamicImportExtensionRewriting != core.TSUnknown {
+		targetOptions.DisableDynamicImportExtensionRewriting = sourceOptions.DisableDynamicImportExtensionRewriting
+	}
 	if explicitNullFields.Has("rewriteRelativeImportExtensions") {
 		targetOptions.RewriteRelativeImportExtensions = core.TSUnknown
 	} else if sourceOptions.RewriteRelativeImportExtensions != core.TSUnknown {
@@ -1325,15 +1684,9 @@ func mergeCompilerOptionFields(targetOptions, sourceOptions *core.CompilerOption
 	}
 }
 
-func handleOptionConfigDirTemplateSubstitution(compilerOptions *core.CompilerOptions, basePath string) {
+func handleOptionConfigDirTemplateSubstitution(compilerOptions *parsedCompilerOptions, basePath tspath.RootedDirectoryPath) {
 	if compilerOptions == nil {
 		return
-	}
-	if startsWithConfigDirTemplate(compilerOptions.DeclarationDir) {
-		compilerOptions.DeclarationDir = getSubstitutedPathWithConfigDirTemplate(compilerOptions.DeclarationDir, basePath)
-	}
-	if startsWithConfigDirTemplate(compilerOptions.OutDir) {
-		compilerOptions.OutDir = getSubstitutedPathWithConfigDirTemplate(compilerOptions.OutDir, basePath)
 	}
 	{
 		var paths *collections.OrderedMap[string, []string]
@@ -1347,33 +1700,21 @@ func handleOptionConfigDirTemplateSubstitution(compilerOptions *core.CompilerOpt
 			}
 		}
 	}
-	if startsWithConfigDirTemplate(compilerOptions.RootDir) {
-		compilerOptions.RootDir = getSubstitutedPathWithConfigDirTemplate(compilerOptions.RootDir, basePath)
+	for key, value := range compilerOptions.unresolvedPaths {
+		option := CommandLineCompilerOptionsMap.Get(key)
+		if option.Kind == CommandLineOptionTypeList {
+			value = core.Map(ParseStringArray(value), func(path string) any {
+				return getSubstitutedPathWithConfigDirTemplate(path, basePath)
+			})
+		} else {
+			value = getSubstitutedPathWithConfigDirTemplate(ParseString(value), basePath)
+		}
+		ParseCompilerOptions(key, value, compilerOptions.CompilerOptions)
 	}
-	if substitution := getSubstitutedStringArrayWithConfigDirTemplate(compilerOptions.RootDirs, basePath); substitution != nil {
-		compilerOptions.RootDirs = substitution
-	}
-	if startsWithConfigDirTemplate(compilerOptions.TsBuildInfoFile) {
-		compilerOptions.TsBuildInfoFile = getSubstitutedPathWithConfigDirTemplate(compilerOptions.TsBuildInfoFile, basePath)
-	}
-	if substitution := getSubstitutedStringArrayWithConfigDirTemplate(compilerOptions.TypeRoots, basePath); substitution != nil {
-		compilerOptions.TypeRoots = substitution
-	}
-	if startsWithConfigDirTemplate(compilerOptions.BaseUrl) {
-		compilerOptions.BaseUrl = getSubstitutedPathWithConfigDirTemplate(compilerOptions.BaseUrl, basePath)
-	}
-	if startsWithConfigDirTemplate(compilerOptions.OutFile) {
-		compilerOptions.OutFile = getSubstitutedPathWithConfigDirTemplate(compilerOptions.OutFile, basePath)
-	}
-	if startsWithConfigDirTemplate(compilerOptions.GenerateCpuProfile) {
-		compilerOptions.GenerateCpuProfile = getSubstitutedPathWithConfigDirTemplate(compilerOptions.GenerateCpuProfile, basePath)
-	}
-	if startsWithConfigDirTemplate(compilerOptions.GenerateTrace) {
-		compilerOptions.GenerateTrace = getSubstitutedPathWithConfigDirTemplate(compilerOptions.GenerateTrace, basePath)
-	}
+	clear(compilerOptions.unresolvedPaths)
 }
 
-func serializeCompilerOptions(options *core.CompilerOptions, configFilePath string, comparePathsOptions tspath.ComparePathsOptions) *collections.OrderedMap[string, any] {
+func serializeCompilerOptions(options *core.CompilerOptions, configFilePath tspath.RootedFilePath, caseSensitivity tspath.CaseSensitivity) *collections.OrderedMap[string, any] {
 	result := collections.NewOrderedMapWithSizeHint[string, any](32)
 	if options.AllowJs == core.TSTrue || options.AllowJs == core.TSFalse {
 		result.Set("allowJs", options.AllowJs == core.TSTrue)
@@ -1418,7 +1759,7 @@ func serializeCompilerOptions(options *core.CompilerOptions, configFilePath stri
 		result.Set("declaration", options.Declaration == core.TSTrue)
 	}
 	if options.DeclarationDir != "" {
-		result.Set("declarationDir", serializeCompilerOptionPath(options.DeclarationDir, configFilePath, comparePathsOptions))
+		result.Set("declarationDir", serializeCompilerOptionPath(options.DeclarationDir.AsPath(), configFilePath, caseSensitivity))
 	}
 	if options.DeclarationMap == core.TSTrue || options.DeclarationMap == core.TSFalse {
 		result.Set("declarationMap", options.DeclarationMap == core.TSTrue)
@@ -1566,7 +1907,7 @@ func serializeCompilerOptions(options *core.CompilerOptions, configFilePath stri
 		result.Set("noUncheckedSideEffectImports", options.NoUncheckedSideEffectImports == core.TSTrue)
 	}
 	if options.OutDir != "" {
-		result.Set("outDir", serializeCompilerOptionPath(options.OutDir, configFilePath, comparePathsOptions))
+		result.Set("outDir", serializeCompilerOptionPath(options.OutDir.AsPath(), configFilePath, caseSensitivity))
 	}
 	if options.Paths != nil {
 		result.Set("paths", options.Paths)
@@ -1592,6 +1933,9 @@ func serializeCompilerOptions(options *core.CompilerOptions, configFilePath stri
 	if options.RemoveComments == core.TSTrue || options.RemoveComments == core.TSFalse {
 		result.Set("removeComments", options.RemoveComments == core.TSTrue)
 	}
+	if options.DisableDynamicImportExtensionRewriting == core.TSTrue || options.DisableDynamicImportExtensionRewriting == core.TSFalse {
+		result.Set("disableDynamicImportExtensionRewriting", options.DisableDynamicImportExtensionRewriting == core.TSTrue)
+	}
 	if options.RewriteRelativeImportExtensions == core.TSTrue || options.RewriteRelativeImportExtensions == core.TSFalse {
 		result.Set("rewriteRelativeImportExtensions", options.RewriteRelativeImportExtensions == core.TSTrue)
 	}
@@ -1599,10 +1943,15 @@ func serializeCompilerOptions(options *core.CompilerOptions, configFilePath stri
 		result.Set("reactNamespace", options.ReactNamespace)
 	}
 	if options.RootDir != "" {
-		result.Set("rootDir", serializeCompilerOptionPath(options.RootDir, configFilePath, comparePathsOptions))
+		result.Set("rootDir", serializeCompilerOptionPath(options.RootDir.AsPath(), configFilePath, caseSensitivity))
 	}
 	if options.RootDirs != nil {
-		result.Set("rootDirs", serializeCompilerOptionPaths(options.RootDirs, configFilePath, comparePathsOptions))
+		result.Set("rootDirs", core.Map(options.RootDirs, func(value tspath.RootedDirectoryPath) string {
+			if value == "" {
+				return ""
+			}
+			return serializeCompilerOptionPath(value.AsPath(), configFilePath, caseSensitivity)
+		}))
 	}
 	if options.SkipLibCheck == core.TSTrue || options.SkipLibCheck == core.TSFalse {
 		result.Set("skipLibCheck", options.SkipLibCheck == core.TSTrue)
@@ -1649,10 +1998,15 @@ func serializeCompilerOptions(options *core.CompilerOptions, configFilePath stri
 		result.Set("traceResolution", options.TraceResolution == core.TSTrue)
 	}
 	if options.TsBuildInfoFile != "" {
-		result.Set("tsBuildInfoFile", serializeCompilerOptionPath(options.TsBuildInfoFile, configFilePath, comparePathsOptions))
+		result.Set("tsBuildInfoFile", serializeCompilerOptionPath(options.TsBuildInfoFile.AsPath(), configFilePath, caseSensitivity))
 	}
 	if options.TypeRoots != nil {
-		result.Set("typeRoots", serializeCompilerOptionPaths(options.TypeRoots, configFilePath, comparePathsOptions))
+		result.Set("typeRoots", core.Map(options.TypeRoots, func(value tspath.RootedDirectoryPath) string {
+			if value == "" {
+				return ""
+			}
+			return serializeCompilerOptionPath(value.AsPath(), configFilePath, caseSensitivity)
+		}))
 	}
 	if options.Types != nil {
 		result.Set("types", options.Types)
@@ -1676,7 +2030,7 @@ func serializeCompilerOptions(options *core.CompilerOptions, configFilePath stri
 		result.Set("alwaysStrict", options.AlwaysStrict == core.TSTrue)
 	}
 	if options.BaseUrl != "" {
-		result.Set("baseUrl", serializeCompilerOptionPath(options.BaseUrl, configFilePath, comparePathsOptions))
+		result.Set("baseUrl", serializeCompilerOptionPath(options.BaseUrl.AsPath(), configFilePath, caseSensitivity))
 	}
 	if options.DownlevelIteration == core.TSTrue || options.DownlevelIteration == core.TSFalse {
 		result.Set("downlevelIteration", options.DownlevelIteration == core.TSTrue)
@@ -1685,7 +2039,7 @@ func serializeCompilerOptions(options *core.CompilerOptions, configFilePath stri
 		result.Set("esModuleInterop", options.ESModuleInterop == core.TSTrue)
 	}
 	if options.OutFile != "" {
-		result.Set("outFile", serializeCompilerOptionPath(options.OutFile, configFilePath, comparePathsOptions))
+		result.Set("outFile", serializeCompilerOptionPath(options.OutFile.AsPath(), configFilePath, caseSensitivity))
 	}
 	if options.Diagnostics == core.TSTrue || options.Diagnostics == core.TSFalse {
 		result.Set("diagnostics", options.Diagnostics == core.TSTrue)
@@ -1694,10 +2048,10 @@ func serializeCompilerOptions(options *core.CompilerOptions, configFilePath stri
 		result.Set("extendedDiagnostics", options.ExtendedDiagnostics == core.TSTrue)
 	}
 	if options.GenerateCpuProfile != "" {
-		result.Set("generateCpuProfile", serializeCompilerOptionPath(options.GenerateCpuProfile, configFilePath, comparePathsOptions))
+		result.Set("generateCpuProfile", serializeCompilerOptionPath(options.GenerateCpuProfile.AsPath(), configFilePath, caseSensitivity))
 	}
 	if options.GenerateTrace != "" {
-		result.Set("generateTrace", serializeCompilerOptionPath(options.GenerateTrace, configFilePath, comparePathsOptions))
+		result.Set("generateTrace", serializeCompilerOptionPath(options.GenerateTrace.AsPath(), configFilePath, caseSensitivity))
 	}
 	if options.ExplainFiles == core.TSTrue || options.ExplainFiles == core.TSFalse {
 		result.Set("explainFiles", options.ExplainFiles == core.TSTrue)

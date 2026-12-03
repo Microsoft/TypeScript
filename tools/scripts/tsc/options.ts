@@ -76,6 +76,9 @@ export const options: OptionsModel = {
             type: "Tristate",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 category: diagnostic("Modules"),
                 description: diagnostic("Enable importing files with any extension, provided a declaration file is present."),
                 defaultValueDescription: false,
@@ -88,6 +91,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
                 affectsBuildInfo: true,
                 category: diagnostic("Modules"),
                 description: diagnostic("Allow imports to include TypeScript file extensions. Requires '--moduleResolution bundler' and either '--noEmit' or '--emitDeclarationOnly' to be set."),
@@ -166,6 +170,9 @@ export const options: OptionsModel = {
             type: "[]string",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 category: diagnostic("Modules"),
                 description: diagnostic("Conditions to set in addition to the resolver-specific defaults when resolving imports."),
             },
@@ -241,6 +248,7 @@ export const options: OptionsModel = {
             name: "declarationDir",
             transpile: { value: "clear" },
             type: "string",
+            pathKind: "directory",
             declaration: {
                 group: "optionsForCompiler",
                 affectsEmit: true,
@@ -270,6 +278,9 @@ export const options: OptionsModel = {
             type: "Tristate",
             declaration: {
                 group: "commonOptionsWithBuild",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 category: diagnostic("Type Checking"),
                 description: diagnostic("Deduplicate packages with the same name and version."),
                 documentationAnchor: false,
@@ -337,6 +348,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
                 affectsBuildInfo: true,
                 category: diagnostic("Type Checking"),
                 description: diagnostic("Interpret optional property types as written, rather than adding 'undefined'."),
@@ -372,6 +384,9 @@ export const options: OptionsModel = {
             type: "Tristate",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 category: diagnostic("Interop Constraints"),
                 description: diagnostic("Ensure that each file can be safely transpiled without relying on other imports."),
                 defaultValueDescription: false,
@@ -388,6 +403,7 @@ export const options: OptionsModel = {
                 defaultValueDescription: false,
                 affectsBuildInfo: true,
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
             },
         },
         {
@@ -415,6 +431,7 @@ export const options: OptionsModel = {
             type: "Tristate",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
                 affectsEmit: true,
                 affectsBuildInfo: true,
                 category: diagnostic("Emit"),
@@ -489,6 +506,9 @@ export const options: OptionsModel = {
             type: "string",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 category: diagnostic("Language and Environment"),
                 description: diagnostic("Specify the JSX factory function used when targeting React JSX emit, e.g. 'React.createElement' or 'h'."),
                 defaultValueDescription: "`React.createElement`",
@@ -499,6 +519,9 @@ export const options: OptionsModel = {
             type: "string",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 category: diagnostic("Language and Environment"),
                 description: diagnostic("Specify the JSX Fragment reference used for fragments when targeting React JSX emit e.g. 'React.Fragment' or 'Fragment'."),
                 defaultValueDescription: "React.Fragment",
@@ -553,6 +576,7 @@ export const options: OptionsModel = {
         {
             name: "mapRoot",
             type: "string",
+            pathKind: "sourceMapLocation",
             declaration: {
                 group: "optionsForCompiler",
                 affectsEmit: true,
@@ -567,6 +591,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 shortName: "m",
+                affectsSemanticDiagnostics: true,
                 affectsEmit: true,
                 affectsBuildInfo: true,
                 showInSimplifiedHelpView: true,
@@ -580,6 +605,9 @@ export const options: OptionsModel = {
             type: "ModuleResolutionKind",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 category: diagnostic("Modules"),
                 description: diagnostic("Specify how TypeScript looks up a file from a given module specifier."),
                 defaultValueDescription: diagnostic("`nodenext` if `module` is `nodenext`; `node16` if `module` is `node16` or `node18`; otherwise, `bundler`."),
@@ -590,6 +618,9 @@ export const options: OptionsModel = {
             type: "[]string",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 listPreserveFalsyValues: true,
                 category: diagnostic("Modules"),
                 description: diagnostic("List of file name suffixes to search when resolving a module."),
@@ -603,6 +634,9 @@ export const options: OptionsModel = {
             ],
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 description: diagnostic("Control what method is used to detect module-format JS files."),
                 category: diagnostic("Language and Environment"),
                 defaultValueDescription: diagnostic('"auto": Treat files with imports, exports, import.meta, jsx (with jsx: react-jsx), or esm format (with module: node16+) as modules.'),
@@ -676,6 +710,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
                 affectsBuildInfo: true,
                 strictFlag: true,
                 category: diagnostic("Type Checking"),
@@ -689,6 +724,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
                 affectsBuildInfo: true,
                 strictFlag: true,
                 category: diagnostic("Type Checking"),
@@ -751,6 +787,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
                 affectsBuildInfo: true,
                 category: diagnostic("Type Checking"),
                 description: diagnostic("Add 'undefined' to a type when accessed using an index."),
@@ -833,6 +870,7 @@ export const options: OptionsModel = {
         {
             name: "outDir",
             type: "string",
+            pathKind: "directory",
             declaration: {
                 group: "optionsForCompiler",
                 affectsEmit: true,
@@ -850,6 +888,9 @@ export const options: OptionsModel = {
             type: "*collections.OrderedMap[string, []string]",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 allowConfigDirTemplateSubstitution: true,
                 isTSConfigOnly: true,
                 category: diagnostic("Modules"),
@@ -872,6 +913,7 @@ export const options: OptionsModel = {
             type: "Tristate",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
                 affectsEmit: true,
                 affectsBuildInfo: true,
                 category: diagnostic("Emit"),
@@ -892,6 +934,7 @@ export const options: OptionsModel = {
         {
             name: "project",
             type: "string",
+            pathKind: "fileOrDirectory",
             declaration: {
                 group: "optionsForCompiler",
                 shortName: "p",
@@ -917,6 +960,9 @@ export const options: OptionsModel = {
             type: "Tristate",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 category: diagnostic("Modules"),
                 description: diagnostic("Use the package.json 'exports' field when resolving package imports."),
                 defaultValueDescription: diagnostic("`true` when 'moduleResolution' is 'node16', 'nodenext', or 'bundler'; otherwise `false`."),
@@ -927,6 +973,9 @@ export const options: OptionsModel = {
             type: "Tristate",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 category: diagnostic("Modules"),
                 description: diagnostic("Use the package.json 'imports' field when resolving imports."),
                 defaultValueDescription: diagnostic("`true` when 'moduleResolution' is 'node16', 'nodenext', or 'bundler'; otherwise `false`."),
@@ -946,11 +995,25 @@ export const options: OptionsModel = {
             },
         },
         {
+            name: "disableDynamicImportExtensionRewriting",
+            type: "Tristate",
+            declaration: {
+                group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
+                category: diagnostic("Modules"),
+                description: diagnostic("Disable runtime rewriting of file extensions in non-literal 'import()' and 'require()' calls when 'rewriteRelativeImportExtensions' is enabled."),
+                defaultValueDescription: false,
+            },
+        },
+        {
             name: "rewriteRelativeImportExtensions",
             type: "Tristate",
             declaration: {
                 group: "optionsForCompiler",
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
                 affectsBuildInfo: true,
                 category: diagnostic("Modules"),
                 description: diagnostic("Rewrite '.ts', '.tsx', '.mts', and '.cts' file extensions in relative import paths to their JavaScript equivalent in output files."),
@@ -962,6 +1025,7 @@ export const options: OptionsModel = {
             type: "string",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
                 affectsEmit: true,
                 affectsBuildInfo: true,
                 category: diagnostic("Language and Environment"),
@@ -972,6 +1036,7 @@ export const options: OptionsModel = {
         {
             name: "rootDir",
             type: "string",
+            pathKind: "directory",
             declaration: {
                 group: "optionsForCompiler",
                 affectsEmit: true,
@@ -987,8 +1052,12 @@ export const options: OptionsModel = {
             name: "rootDirs",
             transpile: { value: "clear" },
             type: "[]string",
+            pathKind: "directory",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 isTSConfigOnly: true,
                 allowConfigDirTemplateSubstitution: true,
                 category: diagnostic("Modules"),
@@ -1041,6 +1110,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
                 affectsBuildInfo: true,
                 strictFlag: true,
                 category: diagnostic("Type Checking"),
@@ -1054,6 +1124,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
                 affectsBuildInfo: true,
                 strictFlag: true,
                 category: diagnostic("Type Checking"),
@@ -1067,6 +1138,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
                 affectsBuildInfo: true,
                 strictFlag: true,
                 category: diagnostic("Type Checking"),
@@ -1080,6 +1152,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
                 affectsBuildInfo: true,
                 strictFlag: true,
                 category: diagnostic("Type Checking"),
@@ -1140,6 +1213,7 @@ export const options: OptionsModel = {
         {
             name: "sourceRoot",
             type: "string",
+            pathKind: "sourceMapLocation",
             declaration: {
                 group: "optionsForCompiler",
                 affectsEmit: true,
@@ -1159,6 +1233,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 shortName: "t",
+                affectsSemanticDiagnostics: true,
                 affectsEmit: true,
                 affectsBuildInfo: true,
                 showInSimplifiedHelpView: true,
@@ -1181,6 +1256,7 @@ export const options: OptionsModel = {
             name: "tsBuildInfoFile",
             transpile: { value: "clear" },
             type: "string",
+            pathKind: "file",
             declaration: {
                 group: "optionsForCompiler",
                 affectsEmit: true,
@@ -1194,8 +1270,12 @@ export const options: OptionsModel = {
         {
             name: "typeRoots",
             type: "[]string",
+            pathKind: "directory",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 allowConfigDirTemplateSubstitution: true,
                 category: diagnostic("Modules"),
                 description: diagnostic("Specify multiple folders that act like './node_modules/@types'."),
@@ -1207,6 +1287,9 @@ export const options: OptionsModel = {
             type: "[]string",
             declaration: {
                 group: "optionsForCompiler",
+                affectsSemanticDiagnostics: true,
+                affectsEmit: true,
+                affectsBuildInfo: true,
                 showInSimplifiedHelpView: true,
                 category: diagnostic("Modules"),
                 description: diagnostic("Specify type package names to be included without being referenced in a source file."),
@@ -1231,6 +1314,7 @@ export const options: OptionsModel = {
             declaration: {
                 group: "optionsForCompiler",
                 affectsSemanticDiagnostics: true,
+                affectsEmit: true,
                 affectsBuildInfo: true,
                 strictFlag: true,
                 category: diagnostic("Type Checking"),
@@ -1291,6 +1375,7 @@ export const options: OptionsModel = {
         {
             name: "baseUrl",
             type: "string",
+            pathKind: "directory",
             deprecated: true,
             declaration: {
                 group: "optionsForCompiler",
@@ -1332,6 +1417,7 @@ export const options: OptionsModel = {
             name: "outFile",
             transpile: { value: "clear" },
             type: "string",
+            pathKind: "file",
             deprecated: true,
             declaration: {
                 group: "optionsForCompiler",
@@ -1347,6 +1433,7 @@ export const options: OptionsModel = {
         {
             name: "configFilePath",
             type: "string",
+            pathKind: "file",
             section: "Internal fields",
         },
         {
@@ -1357,6 +1444,7 @@ export const options: OptionsModel = {
         {
             name: "pathsBasePath",
             type: "string",
+            pathKind: "directory",
             internal: true,
         },
         {
@@ -1384,6 +1472,7 @@ export const options: OptionsModel = {
         {
             name: "generateCpuProfile",
             type: "string",
+            pathKind: "file",
             internal: true,
             declaration: {
                 group: "commonOptionsWithBuild",
@@ -1396,6 +1485,7 @@ export const options: OptionsModel = {
         {
             name: "generateTrace",
             type: "string",
+            pathKind: "directory",
             internal: true,
             declaration: {
                 group: "commonOptionsWithBuild",
@@ -1568,6 +1658,7 @@ export const options: OptionsModel = {
         {
             name: "pprofDir",
             type: "string",
+            pathKind: "directory",
             internal: true,
             declaration: {
                 group: "commonOptionsWithBuild",
@@ -1702,6 +1793,7 @@ export const options: OptionsModel = {
             "moduleSuffixes",
             "allowImportingTsExtensions",
             "rewriteRelativeImportExtensions",
+            "disableDynamicImportExtensionRewriting",
             "resolvePackageJsonExports",
             "resolvePackageJsonImports",
             "customConditions",
@@ -1869,11 +1961,13 @@ export const options: OptionsModel = {
             name: "rootDirs",
             kind: "String",
             isFilePath: true,
+            pathKind: "directory",
         },
         typeRoots: {
             name: "typeRoots",
             kind: "String",
             isFilePath: true,
+            pathKind: "directory",
         },
         types: {
             name: "types",
@@ -1902,18 +1996,22 @@ export const options: OptionsModel = {
         files: {
             name: "files",
             kind: "String",
+            pathKind: "fileSpec",
         },
         include: {
             name: "include",
             kind: "String",
+            pathKind: "pathPattern",
         },
         exclude: {
             name: "exclude",
             kind: "String",
+            pathKind: "pathPattern",
         },
         extends: {
             name: "extends",
             kind: "String",
+            pathKind: "configLocator",
         },
         libFiles: {
             name: "libFiles",
@@ -2029,8 +2127,8 @@ export const options: OptionsModel = {
                 { name: "esnext.array", value: "lib.es2026.array.d.ts" },
                 { name: "esnext.collection", value: "lib.es2026.collection.d.ts" },
                 { name: "esnext.error", value: "lib.es2026.error.d.ts" },
-                { name: "esnext.iterator", value: "lib.es2026.iterator.d.ts" },
                 { name: "esnext.typedarrays", value: "lib.es2026.typedarrays.d.ts" },
+                { name: "esnext.iterator", value: "lib.esnext.iterator.d.ts" },
                 { name: "esnext.promise", value: "lib.esnext.promise.d.ts" },
                 { name: "esnext.date", value: "lib.esnext.date.d.ts" },
                 { name: "esnext.decorators", value: "lib.esnext.decorators.d.ts" },

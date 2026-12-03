@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"context"
 	"fmt"
 	"maps"
 	"path/filepath"
@@ -25,6 +26,47 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/vfs/vfstest"
 	"gotest.tools/v3/assert"
 )
+
+type cancellingCompilerHost struct {
+	CompilerHost
+	cancel context.CancelFunc
+	reads  int
+}
+
+func (h *cancellingCompilerHost) GetSourceFile(options ast.SourceFileParseOptions) *ast.SourceFile {
+	h.reads++
+	file := h.CompilerHost.GetSourceFile(options)
+	h.cancel()
+	return file
+}
+
+func TestProgramLoadingStopsOnCancellation(t *testing.T) {
+	t.Parallel()
+	fs := vfstest.FromMap(map[string]any{
+		"/src/a.ts": "export const a = 1;",
+		"/src/b.ts": "export const b = 2;",
+	}, tspath.CaseSensitive)
+	config := tsoptions.NewParsedCommandLine(&core.CompilerOptions{NoLib: core.TSTrue}, []tspath.RootedFilePath{"/src/a.ts", "/src/b.ts"}, nil, "/src", tspath.CaseSensitive)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	host := &cancellingCompilerHost{CompilerHost: NewCompilerHost(fs, "/", nil, nil, nil), cancel: cancel}
+	program, err := NewProgram(ctx, ProgramOptions{
+		Config:         config,
+		SingleThreaded: core.TSTrue,
+		Host:           host,
+	})
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Assert(t, program == nil)
+	assert.Equal(t, host.reads, 1)
+
+	program, err = NewProgram(ctx, ProgramOptions{
+		Config: config,
+		Host:   host,
+	})
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Assert(t, program == nil)
+	assert.Equal(t, host.reads, 1)
+}
 
 func TestProgramSharedData(t *testing.T) {
 	t.Parallel()
@@ -84,10 +126,10 @@ func TestIncludeReasonDiagnosticsAreProgramLocal(t *testing.T) {
 	newProgram := &Program{opts: opts}
 	reason := &FileIncludeReason{kind: fileIncludeKindRootFile}
 	for _, relative := range []bool{false, true} {
-		oldDiagnostic := reason.toDiagnostic(oldProgram, relative)
-		newDiagnostic := reason.toDiagnostic(newProgram, relative)
-		assert.Equal(t, reason.toDiagnostic(oldProgram, relative), oldDiagnostic)
-		assert.Equal(t, reason.toDiagnostic(newProgram, relative), newDiagnostic)
+		oldDiagnostic := reason.toDiagnostic(oldProgram, relative, "")
+		newDiagnostic := reason.toDiagnostic(newProgram, relative, "")
+		assert.Equal(t, reason.toDiagnostic(oldProgram, relative, ""), oldDiagnostic)
+		assert.Equal(t, reason.toDiagnostic(newProgram, relative, ""), newDiagnostic)
 		assert.Assert(t, oldDiagnostic != newDiagnostic)
 	}
 }
@@ -101,12 +143,13 @@ import { value } from "./dep.js"; export const result = value;`,
 		"/src/dep.ts": "export const value = 1;",
 		"/src/node_modules/@types/dep/index.d.ts": "export {};",
 	}
-	host := NewCompilerHost("/", vfstest.FromMap(files, true), "", nil, nil, nil)
-	config, diagnostics := tsoptions.GetParsedCommandLineOfConfigFile("/src/tsconfig.json", nil, nil, host, nil)
+	fs := vfstest.FromMap(files, tspath.CaseSensitive)
+	host := NewCompilerHost(fs, "/", nil, nil, nil)
+	config, diagnostics := tsoptions.GetParsedCommandLineOfConfigFile("/src/tsconfig.json", nil, nil, tsoptions.NewDefaultParseConfigHost(fs), nil)
 	assert.Equal(t, len(diagnostics), 0)
 	var pools, resolvers int
 	tr := new(tracing.Tracing)
-	p := NewProgram(ProgramOptions{
+	p, err := NewProgram(t.Context(), ProgramOptions{
 		Config:  config,
 		Host:    host,
 		Tracing: tr,
@@ -119,12 +162,23 @@ import { value } from "./dep.js"; export const result = value;`,
 			resolvers++
 			resolverFiles := maps.Clone(files)
 			resolverFiles["/factory-only/package.json"] = `{"name":"factory-host"}`
-			options.Host = NewCompilerHost("/", vfstest.FromMap(resolverFiles, true), "", nil, nil, nil)
+			options.Host = &compilerResolutionHost{
+				host:          NewCompilerHost(vfstest.FromMap(resolverFiles, tspath.CaseSensitive), "/", nil, nil, nil),
+				baseDirectory: "/",
+			}
 			return module.NewResolver(options)
 		},
 	})
+	assert.NilError(t, err)
 	assert.Equal(t, pools, 1)
 	assert.Equal(t, resolvers, 1)
+	cancelledCtx, cancel := context.WithCancel(t.Context())
+	cancel()
+	cancelled, acquired, reused, err := p.UpdateProgram(cancelledCtx, "/src/index.ts", host, nil, nil)
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Assert(t, cancelled == nil)
+	assert.Assert(t, acquired == nil)
+	assert.Assert(t, !reused)
 	assert.Equal(t, p.Tracing(), tr)
 	assert.Assert(t, p.GetPackageJsonInfo("/factory-only/package.json") == nil, "lazy lookups must not retain the factory's host")
 	oldFile := p.GetSourceFile("/src/index.ts")
@@ -136,7 +190,7 @@ import { value } from "./dep.js"; export const result = value;`,
 	newFiles := maps.Clone(files)
 	newFiles["/src/index.ts"] = "\n" + files["/src/index.ts"].(string)
 	newFiles["/probe/package.json"] = `{"name":"new-host"}`
-	newHost := NewCompilerHost("/", vfstest.FromMap(newFiles, true), "", nil, nil, nil)
+	newHost := NewCompilerHost(vfstest.FromMap(newFiles, tspath.CaseSensitive), "/", nil, nil, nil)
 	cloned, changed, reused := p.ReuseProgram("/src/index.ts", newHost,
 		func(p *Program) CheckerPool {
 			pools++
@@ -170,14 +224,16 @@ import { value } from "./dep.js"; export const result = value;`,
 	assert.Assert(t, defaults.compilerCheckerPool.tracing == nil)
 	assert.Equal(t, pools, 2)
 
-	traced := NewProgram(ProgramOptions{Config: config, Host: newHost, Tracing: tr})
+	traced, err := NewProgram(t.Context(), ProgramOptions{Config: config, Host: newHost, Tracing: tr})
+	assert.NilError(t, err)
 	assert.Equal(t, traced.Tracing(), tr)
 	assert.Equal(t, traced.compilerCheckerPool.tracing, tr)
 
 	newFiles["/src/index.ts"] = `import "./other.js";`
 	newFiles["/src/other.ts"] = "export {};"
-	rebuildHost := NewCompilerHost("/", vfstest.FromMap(newFiles, true), "", nil, nil, nil)
-	rebuilt, _, reused := p.UpdateProgram("/src/index.ts", rebuildHost, nil, nil)
+	rebuildHost := NewCompilerHost(vfstest.FromMap(newFiles, tspath.CaseSensitive), "/", nil, nil, nil)
+	rebuilt, _, reused, err := p.UpdateProgram(t.Context(), "/src/index.ts", rebuildHost, nil, nil)
+	assert.NilError(t, err)
 	assert.Assert(t, !reused)
 	assert.Assert(t, rebuilt.compilerCheckerPool != nil)
 	assert.Equal(t, rebuilt.Host(), rebuildHost)
@@ -201,18 +257,20 @@ func TestClonedProgramProjectReferenceResolution(t *testing.T) {
 				"/reference/package.json":     `{"name":"reference","version":"1.0.0","types":"dist/index.d.ts"}`,
 				"/reference/index.ts":         "export const value = 1;",
 			}
-			host := NewCompilerHost("/", vfstest.FromMap(files, true), "", nil, nil, nil)
+			fs := vfstest.FromMap(files, tspath.CaseSensitive)
+			host := NewCompilerHost(fs, "/", nil, nil, nil)
 			config, diagnostics := tsoptions.GetParsedCommandLineOfConfigFile("/src/tsconfig.json", &core.CompilerOptions{
 				PreserveSymlinks: core.BoolToTristate(preserveSymlinks),
-			}, nil, host, nil)
+			}, nil, tsoptions.NewDefaultParseConfigHost(fs), nil)
 			assert.Equal(t, len(diagnostics), 0)
-			p := NewProgram(ProgramOptions{Config: config, Host: host, UseSourceOfProjectReference: true})
+			p, err := NewProgram(t.Context(), ProgramOptions{Config: config, Host: host, UseSourceOfProjectReference: true})
+			assert.NilError(t, err)
 			assert.Assert(t, p.GetSourceFile("/reference/index.ts") != nil)
 			assert.Assert(t, !host.FS().FileExists("/reference/dist/index.d.ts"))
 			newFiles := maps.Clone(files)
 			newFiles["/src/index.ts"] = "\n" + files["/src/index.ts"].(string)
 			newFiles["/probe/package.json"] = `{"name":"new-host"}`
-			newHost := NewCompilerHost("/", vfstest.FromMap(newFiles, true), "", nil, nil, nil)
+			newHost := NewCompilerHost(vfstest.FromMap(newFiles, tspath.CaseSensitive), "/", nil, nil, nil)
 			cloned, _, reused := p.ReuseProgram("/src/index.ts", newHost, nil, nil)
 			assert.Assert(t, reused)
 			assert.Equal(t, cloned.projectReferenceFileMapper, p.projectReferenceFileMapper)
@@ -222,7 +280,7 @@ func TestClonedProgramProjectReferenceResolution(t *testing.T) {
 			resolved, _, err := cloned.newResolver().ResolveModuleName("reference", "/src/nested/probe.ts", core.ModuleKindCommonJS, nil)
 			assert.NilError(t, err)
 			assert.Assert(t, resolved.IsResolved())
-			assert.Assert(t, strings.HasSuffix(resolved.ResolvedFileName, "/dist/index.d.ts"))
+			assert.Assert(t, strings.HasSuffix(resolved.ResolvedFileName.AsString(), "/dist/index.d.ts"))
 		})
 	}
 }
@@ -328,6 +386,7 @@ var esnextLibs = []string{
 	"lib.es2026.json.d.ts",
 	"lib.es2026.math.d.ts",
 	"lib.es2026.typedarrays.d.ts",
+	"lib.esnext.iterator.d.ts",
 	"lib.esnext.promise.d.ts",
 	"lib.esnext.date.d.ts",
 	"lib.esnext.decorators.d.ts",
@@ -449,29 +508,25 @@ func TestProgram(t *testing.T) {
 	for _, testCase := range programTestCases {
 		t.Run(testCase.testName, func(t *testing.T) {
 			t.Parallel()
-			libPrefix := bundled.LibPath() + "/"
-			fs := vfstest.FromMap[any](nil, false /*useCaseSensitiveFileNames*/)
+			libPrefix := bundled.LibPath().AsString() + "/"
+			fs := vfstest.FromMap[any](nil, tspath.CaseInsensitive)
 			fs = bundled.WrapFS(fs)
 
 			for _, testFile := range testCase.files {
-				_ = fs.WriteFile(testFile.fileName, testFile.contents)
+				_ = fs.WriteFile(tspath.RootedFilePathFromNormalized(testFile.fileName), testFile.contents)
 			}
 
 			opts := core.CompilerOptions{Target: testCase.target}
 
-			program := NewProgram(ProgramOptions{
-				Config: &tsoptions.ParsedCommandLine{
-					ParsedConfig: &tsoptions.ParsedOptions{
-						FileNames:       []string{"c:/dev/src/index.ts"},
-						CompilerOptions: &opts,
-					},
-				},
-				Host: NewCompilerHost("c:/dev/src", fs, bundled.LibPath(), nil, nil, nil),
+			program, err := NewProgram(t.Context(), ProgramOptions{
+				Config: tsoptions.NewParsedCommandLine(&opts, []tspath.RootedFilePath{"c:/dev/src/index.ts"}, nil, "c:/dev/src", fs.CaseSensitivity()),
+				Host:   NewCompilerHost(fs, bundled.LibPath(), nil, nil, nil),
 			})
 
+			assert.NilError(t, err)
 			actualFiles := []string{}
 			for _, file := range program.GetSourceFiles() {
-				actualFiles = append(actualFiles, strings.TrimPrefix(file.FileName(), libPrefix))
+				actualFiles = append(actualFiles, strings.TrimPrefix(file.FileName().AsString(), libPrefix))
 			}
 
 			assert.DeepEqual(t, testCase.expectedFiles, actualFiles)
@@ -497,19 +552,22 @@ func TestImportSourceProgram(t *testing.T) {
 				"/src/index.ts":      content,
 				"/src/a.ts":          "export const a = 1;",
 			}
-			host := NewCompilerHost("/", vfstest.FromMap(files, true), "", nil, nil, nil)
-			config, diagnostics := tsoptions.GetParsedCommandLineOfConfigFile("/src/tsconfig.json", nil, nil, host, nil)
+			fs := vfstest.FromMap(files, tspath.CaseSensitive)
+			host := NewCompilerHost(fs, "/", nil, nil, nil)
+			config, diagnostics := tsoptions.GetParsedCommandLineOfConfigFile("/src/tsconfig.json", nil, nil, tsoptions.NewDefaultParseConfigHost(fs), nil)
 			assert.Equal(t, len(diagnostics), 0)
-			program := NewProgram(ProgramOptions{Config: config, Host: host})
+			program, err := NewProgram(t.Context(), ProgramOptions{Config: config, Host: host})
+			assert.NilError(t, err)
 			file := program.GetSourceFile("/src/index.ts")
 			assert.Assert(t, program.GetSourceFile("/src/a.ts") == nil)
-			assert.Equal(t, len(program.GetResolvedModules()[file.Path()]), 0)
+			assert.Equal(t, len(program.GetResolvedModules()[fs.CaseSensitivity().PathKey(file.FileName().AsPath())]), 0)
 			assert.Equal(t, program.GetUnresolvedImports().Len(), 0)
 			assert.Equal(t, program.collectPackageNames().unresolved.Len(), 0)
 
 			files["/src/index.ts"] = test.evaluation + strings.TrimPrefix(content, test.source)
-			host = NewCompilerHost("/", vfstest.FromMap(files, true), "", nil, nil, nil)
-			program, file, reused := program.UpdateProgram("/src/index.ts", host, nil, nil)
+			host = NewCompilerHost(vfstest.FromMap(files, tspath.CaseSensitive), "/", nil, nil, nil)
+			program, file, reused, err := program.UpdateProgram(t.Context(), "/src/index.ts", host, nil, nil)
+			assert.NilError(t, err)
 			assert.Assert(t, !reused)
 			assert.Assert(t, program.GetSourceFile("/src/a.ts") != nil)
 			for _, specifier := range file.Imports() {
@@ -518,14 +576,16 @@ func TestImportSourceProgram(t *testing.T) {
 			}
 
 			files["/src/index.ts"] = content
-			host = NewCompilerHost("/", vfstest.FromMap(files, true), "", nil, nil, nil)
-			program, _, reused = program.UpdateProgram("/src/index.ts", host, nil, nil)
+			host = NewCompilerHost(vfstest.FromMap(files, tspath.CaseSensitive), "/", nil, nil, nil)
+			program, _, reused, err = program.UpdateProgram(t.Context(), "/src/index.ts", host, nil, nil)
+			assert.NilError(t, err)
 			assert.Assert(t, !reused)
 			assert.Assert(t, program.GetSourceFile("/src/a.ts") == nil)
 
 			files["/src/index.ts"] = test.evaluation + content
-			host = NewCompilerHost("/", vfstest.FromMap(files, true), "", nil, nil, nil)
-			program = NewProgram(ProgramOptions{Config: config, Host: host})
+			host = NewCompilerHost(vfstest.FromMap(files, tspath.CaseSensitive), "/", nil, nil, nil)
+			program, err = NewProgram(t.Context(), ProgramOptions{Config: config, Host: host})
+			assert.NilError(t, err)
 			file = program.GetSourceFile("/src/index.ts")
 			for _, specifier := range file.Imports() {
 				resolved := program.GetResolvedModuleFromModuleSpecifier(file, specifier)
@@ -545,7 +605,7 @@ func TestIncludeProcessorDiagnosticsWithMissingFileCasing(t *testing.T) {
 	// Use case-sensitive file names so that /src/MyFile.ts and /src/myFile.ts
 	// have different canonical paths but the same lower-case path, triggering
 	// file casing diagnostics in the include processor.
-	fs := vfstest.FromMap[any](nil, true /*useCaseSensitiveFileNames*/)
+	fs := vfstest.FromMap[any](nil, tspath.CaseSensitive)
 	fs = bundled.WrapFS(fs)
 
 	// Only create the lowercase version; /src/MyFile.ts does not exist.
@@ -555,15 +615,12 @@ func TestIncludeProcessorDiagnosticsWithMissingFileCasing(t *testing.T) {
 
 	// List both casings as root files. The first one (/src/MyFile.ts) will fail
 	// to load because it does not exist on the case-sensitive filesystem.
-	program := NewProgram(ProgramOptions{
-		Config: &tsoptions.ParsedCommandLine{
-			ParsedConfig: &tsoptions.ParsedOptions{
-				FileNames:       []string{"/src/MyFile.ts", "/src/myFile.ts"},
-				CompilerOptions: &opts,
-			},
-		},
-		Host: NewCompilerHost("/", fs, bundled.LibPath(), nil, nil, nil),
+	program, err := NewProgram(t.Context(), ProgramOptions{
+		Config: tsoptions.NewParsedCommandLine(&opts, []tspath.RootedFilePath{"/src/MyFile.ts", "/src/myFile.ts"}, nil, "/", fs.CaseSensitivity()),
+		Host:   NewCompilerHost(fs, bundled.LibPath(), nil, nil, nil),
 	})
+
+	assert.NilError(t, err)
 
 	// GetProgramDiagnostics triggers getDiagnostics which processes all
 	// include processor diagnostics including the casing diagnostic whose
@@ -589,35 +646,32 @@ func BenchmarkNewProgram(b *testing.B) {
 
 	for _, testCase := range programTestCases {
 		b.Run(testCase.testName, func(b *testing.B) {
-			fs := vfstest.FromMap[any](nil, false /*useCaseSensitiveFileNames*/)
+			fs := vfstest.FromMap[any](nil, tspath.CaseInsensitive)
 			fs = bundled.WrapFS(fs)
 
 			for _, testFile := range testCase.files {
-				_ = fs.WriteFile(testFile.fileName, testFile.contents)
+				_ = fs.WriteFile(tspath.RootedFilePathFromNormalized(testFile.fileName), testFile.contents)
 			}
 
 			opts := core.CompilerOptions{Target: testCase.target}
 			programOpts := ProgramOptions{
-				Config: &tsoptions.ParsedCommandLine{
-					ParsedConfig: &tsoptions.ParsedOptions{
-						FileNames:       []string{"c:/dev/src/index.ts"},
-						CompilerOptions: &opts,
-					},
-				},
-				Host: NewCompilerHost("c:/dev/src", fs, bundled.LibPath(), nil, nil, nil),
+				Config: tsoptions.NewParsedCommandLine(&opts, []tspath.RootedFilePath{"c:/dev/src/index.ts"}, nil, "c:/dev/src", fs.CaseSensitivity()),
+				Host:   NewCompilerHost(fs, bundled.LibPath(), nil, nil, nil),
 			}
 
 			for b.Loop() {
-				NewProgram(programOpts)
+				if _, err := NewProgram(b.Context(), programOpts); err != nil {
+					b.Fatal(err)
+				}
 			}
 		})
 	}
 
 	b.Run("compiler", func(b *testing.B) {
-		rootPath := tspath.NormalizeSlashes(filepath.Join(repo.TestDataPath(), "fixtures/compiler"))
+		rootPath := tspath.RootedDirectoryPathFromAbsolute(filepath.Join(repo.TestDataPath(), "fixtures/compiler"))
 		fs := bundled.WrapFS(osvfs.FS())
-		host := NewCompilerHost(rootPath, fs, bundled.LibPath(), nil, nil, nil)
-		parsed, errors := tsoptions.GetParsedCommandLineOfConfigFile(tspath.CombinePaths(rootPath, "tsconfig.json"), nil, nil, host, nil)
+		host := NewCompilerHost(fs, bundled.LibPath(), nil, nil, nil)
+		parsed, errors := tsoptions.GetParsedCommandLineOfConfigFile(rootPath.ResolveFile("tsconfig.json"), nil, nil, tsoptions.NewDefaultParseConfigHost(fs), nil)
 		assert.Equal(b, len(errors), 0, "Expected no errors in parsed command line")
 		opts := ProgramOptions{
 			Config: parsed,
@@ -625,7 +679,37 @@ func BenchmarkNewProgram(b *testing.B) {
 		}
 
 		for b.Loop() {
-			NewProgram(opts)
+			if _, err := NewProgram(b.Context(), opts); err != nil {
+				b.Fatal(err)
+			}
 		}
 	})
+}
+
+func TestUpdateProgramCommonJSFile(t *testing.T) {
+	t.Parallel()
+	files := map[string]any{
+		"/src/tsconfig.json": `{"compilerOptions":{"allowJs":true,"noLib":true},"files":["index.js"]}`,
+		"/src/index.js":      "exports.a = 1;",
+	}
+	fs := vfstest.FromMap(files, tspath.CaseSensitive)
+	config, diagnostics := tsoptions.GetParsedCommandLineOfConfigFile("/src/tsconfig.json", nil, nil, tsoptions.NewDefaultParseConfigHost(fs), nil)
+	assert.Equal(t, len(diagnostics), 0)
+	program, err := NewProgram(t.Context(), ProgramOptions{Config: config, Host: NewCompilerHost(fs, "/", nil, nil, nil)})
+	assert.NilError(t, err)
+	program.BindSourceFiles()
+
+	update := func(content string) bool {
+		files["/src/index.js"] = content
+		host := NewCompilerHost(vfstest.FromMap(files, tspath.CaseSensitive), "/", nil, nil, nil)
+		var reused bool
+		program, _, reused, err = program.UpdateProgram(t.Context(), "/src/index.js", host, nil, nil)
+		assert.NilError(t, err)
+		program.BindSourceFiles()
+		return reused
+	}
+
+	assert.Assert(t, update("exports.a = 2;"), "editing a CommonJS file should reuse the program")
+	assert.Assert(t, update("var a = 2;") == false, "a CommonJS file becoming a script should not reuse the program")
+	assert.Assert(t, update("exports.a = 2;") == false, "a script becoming a CommonJS file should not reuse the program")
 }

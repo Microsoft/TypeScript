@@ -13,6 +13,7 @@ import {
     generateConfigSchema,
     generateOptionComparisons,
     generateOptions,
+    generatePrepareCompilerOptionsAPI,
     validateOptions,
 } from "./generate-options.ts";
 import {
@@ -30,6 +31,18 @@ test("semantic diagnostic options must be stored in build info", () => {
     const model = structuredClone(options);
     model.compilerOptions.find(option => option.name === "noImplicitAny")!.declaration!.affectsBuildInfo = false;
     assert.throws(() => validateOptions(model), /Semantic diagnostics must affect build info: noImplicitAny/);
+});
+
+test("emit options must be stored in build info", () => {
+    for (const flag of ["affectsEmit", "affectsDeclarationPath"] as const) {
+        const model = structuredClone(options);
+        const declaration = model.compilerOptions.find(option => option.name === "jsxFragmentFactory")!.declaration!;
+        declaration.affectsSemanticDiagnostics = false;
+        declaration.affectsEmit = false;
+        declaration.affectsBuildInfo = false;
+        declaration[flag] = true;
+        assert.throws(() => validateOptions(model), /Emit options must affect build info: jsxFragmentFactory/);
+    }
 });
 
 test("compiler test variations accept finite options without requiring affects metadata", () => {
@@ -65,7 +78,7 @@ test("API compiler options are generated directly from option metadata", () => {
             "maxNodeModuleJsDepth?: number | undefined;",
             "paths?: Record<string, string[]> | undefined;",
             "plugins?: PluginImport[] | undefined;",
-            "configFilePath?: string | undefined;",
+            "configFilePath?: RootedFilePath | undefined;",
         ]
     ) assert(source.includes(field), field);
     assert.match(source, /export interface PluginImport \{\s*name: string;/);
@@ -73,6 +86,22 @@ test("API compiler options are generated directly from option metadata", () => {
     const model = structuredClone(options);
     model.compilerOptions.push({ name: "newAPIOption", type: "Tristate" });
     assert.match(generateCompilerOptionsAPI(model), /newAPIOption\?: boolean \| undefined;/);
+});
+
+test("API compiler option path preparation is generated directly from option metadata", () => {
+    const source = generatePrepareCompilerOptionsAPI();
+    assert.match(source, /configFilePath: configFilePath === undefined \? undefined : toRootedFilePath\(configFilePath, currentDirectory\)/);
+    assert.match(source, /outDir: outDir === undefined \? undefined : toRootedDirectoryPath\(outDir, currentDirectory\)/);
+    assert.match(source, /project: project === undefined \? undefined : toRootedPath\(project, currentDirectory\)/);
+    assert.match(source, /rootDirs: rootDirs\?\.map\(value => toRootedDirectoryPath\(value, currentDirectory\)\)/);
+    assert.match(source, /baseUrl: baseUrl === undefined \? undefined : toRootedDirectoryPath\(baseUrl, currentDirectory\)/);
+    assert.match(source, /generateTrace: generateTrace === undefined \? undefined : toRootedDirectoryPath\(generateTrace, currentDirectory\)/);
+    assert.match(source, /outFile: outFile === undefined \? undefined : toRootedFilePath\(outFile, currentDirectory\)/);
+    assert.match(source, /pprofDir: pprofDir === undefined \? undefined : toRootedDirectoryPath\(pprofDir, currentDirectory\)/);
+
+    const model = structuredClone(options);
+    model.compilerOptions.push({ name: "newPathOption", type: "string", pathKind: "file" });
+    assert.match(generatePrepareCompilerOptionsAPI(model), /newPathOption: newPathOption === undefined \? undefined : toRootedFilePath\(newPathOption, currentDirectory\)/);
 });
 
 test("diagnostic references use checked message text and preserve Go names", () => {
@@ -154,8 +183,8 @@ test("metadata enum artifacts are current and use the shared alias ordering", ()
     for (const def of enumDefs.filter(def => def.metadata)) {
         const { code } = generateEnum(def);
         const name = def.name[0].toLowerCase() + def.name.slice(1);
-        const actual = fs.readFileSync(path.join(repoRoot, def.outDir, `${name}.enum.ts`), "utf8");
-        assert.equal(actual.replaceAll("\r\n", "\n"), code, def.name);
+        const actual = fs.readFileSync(path.join(repoRoot, def.outDir, `${name}.d.ts`), "utf8");
+        assert.equal(actual.replaceAll("\r\n", "\n"), code.replace("export enum ", "export declare enum "), def.name);
     }
     const def = enumDefs.find(def => def.name === "SyntaxKind")!;
     const { members } = generateEnum({
@@ -169,12 +198,22 @@ test("metadata enum artifacts are current and use the shared alias ordering", ()
     assert.deepEqual(members, [{ name: "Value", value: "7" }, { name: "Alias", value: "Value" }]);
 });
 
-test("option comparisons reject types that require deep equality", () => {
-    for (const name of ["maxNodeModuleJsDepth", "types", "paths", "plugins"]) {
-        const model = structuredClone(options);
+test("option comparisons use value equality for every stored option type", () => {
+    const model = structuredClone(options);
+    for (const name of ["maxNodeModuleJsDepth", "types", "paths", "plugins", "rootDirs"]) {
         model.compilerOptions.find(option => option.name === name)!.declaration!.affectsEmit = true;
-        assert.throws(() => generateOptionComparisons(model), new RegExp(`Unsupported comparison type for ${name}:`));
     }
+    const source = generateOptionComparisons(model);
+    assert.match(source, /oldOptions.MaxNodeModuleJsDepth != newOptions.MaxNodeModuleJsDepth && \(oldOptions.MaxNodeModuleJsDepth == nil/);
+    for (const name of ["Types", "Plugins", "RootDirs"]) {
+        assert(source.includes(`(oldOptions.${name} == nil) != (newOptions.${name} == nil) || !slices.Equal(oldOptions.${name}, newOptions.${name})`));
+    }
+    assert.match(source, /!oldOptions.Paths.EqualFunc\(newOptions.Paths, func\(a, b \[\]string\) bool/);
+    assert.equal(source.split('oldOptions.GetPathsBasePath("") != newOptions.GetPathsBasePath("")').length - 1, 2);
+    assert.match(source, /return \(a == nil\) == \(b == nil\) && slices.Equal\(a, b\)/);
+    assert.match(source, /oldOptions.GetStrictOptionValue\(oldOptions.StrictNullChecks\) != newOptions.GetStrictOptionValue\(newOptions.StrictNullChecks\)/);
+    assert.match(source, /if \(oldOptions.ModuleSuffixes/);
+    assert.doesNotMatch(source, / \|\|\noldOptions/);
 });
 
 test("option section headings are detached line comments", () => {
@@ -335,6 +374,10 @@ test("schemas accept representative valid configs and reject malformed configs",
         { compilerOptions: { paths: { "@/*": ["src/*"] }, plugins: [{ name: "some-plugin", customSetting: true }], moduleSuffixes: ["", ".native"] } },
         { typeAcquisition: { enable: true, include: ["node"], exclude: [] } },
         { contentMappers: [{ package: "mapper", extensions: [".vue"], options: { customSetting: true } }] },
+        { contentMappers: [{ package: "mapper" }] },
+        { contentMappers: [{ package: "mapper", include: ["src", "**/blob.toml"] }] },
+        { contentMappers: [{ package: "mapper", include: [], outputExtensions: { ".vue": ".js" } }] },
+        { contentMappers: [{ package: "mapper", outputExtensions: null }] },
         { "$schema": "./tsconfig.schema.json", "tool-specific": { anything: true } },
     ];
     const invalid = [
@@ -361,8 +404,10 @@ test("schemas accept representative valid configs and reject malformed configs",
         { references: [{ path: "" }] },
         { references: [{ path: null }] },
         { contentMappers: [{ package: "", extensions: [] }] },
-        { contentMappers: [{ package: "mapper" }] },
         { contentMappers: [{ package: "mapper", extensions: [1] }] },
+        { contentMappers: [{ package: "mapper", include: "src" }] },
+        { contentMappers: [{ package: "mapper", include: [1] }] },
+        { contentMappers: [{ package: "mapper", outputExtensions: { ".vue": 1 } }] },
         { contentMappers: [{ package: "mapper", extensions: [], options: null }] },
     ];
     for (const kind of ["tsconfig", "jsconfig"] as const) {

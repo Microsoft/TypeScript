@@ -67,20 +67,25 @@ func TestGeneratedCompilerOptionParsingAndClone(t *testing.T) {
 			optionsValue := reflect.ValueOf(options).Elem()
 			var input any
 			var expected any
-			switch field.Type {
-			case reflect.TypeFor[core.Tristate]():
+			switch {
+			case field.Type == reflect.TypeFor[core.Tristate]():
 				input, expected = true, core.TSTrue
-			case reflect.TypeFor[string]():
-				input, expected = "value", "value"
-			case reflect.TypeFor[*int]():
+			case field.Type.Kind() == reflect.String:
+				input = "/value"
+				expected = reflect.ValueOf(input).Convert(field.Type).Interface()
+			case field.Type == reflect.TypeFor[*int]():
 				input, expected = float64(2), new(2)
-			case reflect.TypeFor[[]string]():
-				input, expected = []any{"first", "second"}, []string{"first", "second"}
-			case reflect.TypeFor[[]core.PluginImport]():
+			case field.Type.Kind() == reflect.Slice && field.Type.Elem().Kind() == reflect.String:
+				input = []any{"/first", "/second"}
+				value := reflect.MakeSlice(field.Type, 2, 2)
+				value.Index(0).Set(reflect.ValueOf("/first").Convert(field.Type.Elem()))
+				value.Index(1).Set(reflect.ValueOf("/second").Convert(field.Type.Elem()))
+				expected = value.Interface()
+			case field.Type == reflect.TypeFor[[]core.PluginImport]():
 				plugin := &collections.OrderedMap[string, any]{}
 				plugin.Set("name", "plugin")
 				input, expected = []any{plugin}, []core.PluginImport{{Name: "plugin"}}
-			case reflect.TypeFor[*collections.OrderedMap[string, []string]]():
+			case field.Type == reflect.TypeFor[*collections.OrderedMap[string, []string]]():
 				paths := &collections.OrderedMap[string, any]{}
 				paths.Set("@/*", []any{"src/*"})
 				expectedPaths := &collections.OrderedMap[string, []string]{}
@@ -256,32 +261,139 @@ func compilerOptionTestValues(t *testing.T, field reflect.StructField) []reflect
 	return values
 }
 
+func TestCompilerOptionInvalidationComparisons(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"CustomConditions", "Paths", "RootDirs", "TypeRoots", "Types"} {
+		field, ok := reflect.TypeFor[core.CompilerOptions]().FieldByName(name)
+		if !ok {
+			t.Fatal("Missing compiler option", name)
+		}
+		values := compilerOptionTestValues(t, field)
+		if field.Type.Kind() == reflect.Slice {
+			for _, entries := range [][]string{{"/first", "/second"}, {"/first", "/second"}, {"/second", "/first"}} {
+				value := reflect.MakeSlice(field.Type, len(entries), len(entries))
+				for i, entry := range entries {
+					value.Index(i).Set(reflect.ValueOf(entry).Convert(field.Type.Elem()))
+				}
+				values = append(values, value)
+			}
+		} else {
+			for _, entries := range [][]string{nil, {}, {"first", "second"}, {"second", "first"}} {
+				for _, keys := range [][]string{{"a", "b"}, {"b", "a"}} {
+					paths := &collections.OrderedMap[string, []string]{}
+					for _, key := range keys {
+						paths.Set(key, entries)
+					}
+					values = append(values, reflect.ValueOf(paths), reflect.ValueOf(paths.Clone()))
+				}
+			}
+			values = append(values, reflect.ValueOf(collections.NewOrderedMapWithSizeHint[string, []string](0)))
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			for _, aValue := range values {
+				for _, bValue := range values {
+					a, b := &core.CompilerOptions{}, &core.CompilerOptions{}
+					reflect.ValueOf(a).Elem().FieldByIndex(field.Index).Set(aValue)
+					reflect.ValueOf(b).Elem().FieldByIndex(field.Index).Set(bValue)
+					want := !a.Equals(b)
+					if got := CompilerOptionsAffectEmit(a, b); got != want {
+						t.Fatalf("Emit comparison got %v, want %v for %v and %v", got, want, aValue, bValue)
+					}
+					if got := CompilerOptionsAffectSemanticDiagnostics(a, b); got != want {
+						t.Fatalf("Diagnostics comparison got %v, want %v for %v and %v", got, want, aValue, bValue)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestCompilerOptionInvalidationPathsBasePath(t *testing.T) {
+	t.Parallel()
+	emptyPaths := &collections.OrderedMap[string, []string]{}
+	paths := &collections.OrderedMap[string, []string]{}
+	paths.Set("short", []string{"./thing.ts"})
+	for _, paths := range []*collections.OrderedMap[string, []string]{nil, emptyPaths, paths} {
+		a := &core.CompilerOptions{Paths: paths, PathsBasePath: "/first"}
+		b := &core.CompilerOptions{Paths: paths, PathsBasePath: "/second"}
+		want := paths.Size() != 0
+		if got := CompilerOptionsAffectEmit(a, b); got != want {
+			t.Fatalf("Emit comparison got %v, want %v for paths %v", got, want, paths)
+		}
+		if got := CompilerOptionsAffectSemanticDiagnostics(a, b); got != want {
+			t.Fatalf("Diagnostics comparison got %v, want %v for paths %v", got, want, paths)
+		}
+		if CompilerOptionsAffectEmit(a, a.Clone()) || CompilerOptionsAffectSemanticDiagnostics(a, a.Clone()) {
+			t.Fatal("Equal paths and base directories must not invalidate cached results")
+		}
+	}
+}
+
+func TestDisableDynamicImportExtensionRewritingInvalidation(t *testing.T) {
+	t.Parallel()
+	before := &core.CompilerOptions{DisableDynamicImportExtensionRewriting: core.TSFalse}
+	after := &core.CompilerOptions{DisableDynamicImportExtensionRewriting: core.TSTrue}
+	if !CompilerOptionsAffectSemanticDiagnostics(before, after) {
+		t.Fatal("Changing dynamic import extension rewriting must invalidate cached diagnostics")
+	}
+	if CompilerOptionsAffectSemanticDiagnostics(after, after.Clone()) {
+		t.Fatal("Unchanged dynamic import extension rewriting must not invalidate cached diagnostics")
+	}
+}
+
+func TestCompilerOptionInvalidationStrictDefaults(t *testing.T) {
+	t.Parallel()
+	a := &core.CompilerOptions{}
+	b := &core.CompilerOptions{Strict: core.TSTrue}
+	if CompilerOptionsAffectEmit(a, b) || CompilerOptionsAffectSemanticDiagnostics(a, b) {
+		t.Fatal("Explicitly enabling the default strict mode must not invalidate cached results")
+	}
+	b.Strict = core.TSFalse
+	if !CompilerOptionsAffectEmit(a, b) || !CompilerOptionsAffectSemanticDiagnostics(a, b) {
+		t.Fatal("Disabling implied strict options must invalidate cached results")
+	}
+	a = &core.CompilerOptions{
+		Strict: core.TSFalse, NoImplicitAny: core.TSFalse, NoImplicitThis: core.TSFalse,
+		StrictBindCallApply: core.TSFalse, StrictBuiltinIteratorReturn: core.TSFalse,
+		StrictFunctionTypes: core.TSFalse, StrictNullChecks: core.TSTrue,
+		StrictPropertyInitialization: core.TSFalse, UseUnknownInCatchVariables: core.TSFalse,
+	}
+	b = a.Clone()
+	b.Strict = core.TSTrue
+	if CompilerOptionsAffectEmit(a, b) || CompilerOptionsAffectSemanticDiagnostics(a, b) {
+		t.Fatal("Changing strict must respect explicit overrides of its suboptions")
+	}
+}
+
 func TestCompilerOptionConfigDirSubstitution(t *testing.T) {
 	t.Parallel()
 
 	handleOptionConfigDirTemplateSubstitution(nil, "/config")
-	fields := []string{
-		"GenerateCpuProfile", "GenerateTrace", "OutFile", "OutDir",
-		"RootDir", "TsBuildInfoFile", "BaseUrl", "DeclarationDir",
+	tests := []struct {
+		option string
+		field  string
+	}{
+		{option: "generateCpuProfile", field: "GenerateCpuProfile"},
+		{option: "generateTrace", field: "GenerateTrace"},
+		{option: "outFile", field: "OutFile"},
+		{option: "outDir", field: "OutDir"},
+		{option: "rootDir", field: "RootDir"},
+		{option: "tsBuildInfoFile", field: "TsBuildInfoFile"},
+		{option: "baseUrl", field: "BaseUrl"},
+		{option: "declarationDir", field: "DeclarationDir"},
 	}
-	for field := range reflect.TypeFor[core.CompilerOptions]().Fields() {
-		if field.Type.Kind() != reflect.String {
-			continue
-		}
-		t.Run(field.Name, func(t *testing.T) {
+	for _, test := range tests {
+		t.Run(test.field, func(t *testing.T) {
 			t.Parallel()
-			for _, value := range []string{"", "unchanged", "${configDir}/output", "prefix/${configDir}/output"} {
-				options := &core.CompilerOptions{}
-				actual := reflect.ValueOf(options).Elem().FieldByIndex(field.Index)
-				actual.SetString(value)
-				handleOptionConfigDirTemplateSubstitution(options, "/config")
-				expected := value
-				if slices.Contains(fields, field.Name) && value == "${configDir}/output" {
-					expected = "/config/output"
-				}
-				if actual.String() != expected {
-					t.Fatalf("Got %q, want %q", actual.String(), expected)
-				}
+			options := &parsedCompilerOptions{
+				CompilerOptions: &core.CompilerOptions{},
+				unresolvedPaths: unresolvedCompilerOptionPaths{test.option: "${configDir}/output"},
+			}
+			handleOptionConfigDirTemplateSubstitution(options, "/config")
+			actual, ok := PathValueAsString(reflect.ValueOf(options.CompilerOptions).Elem().FieldByName(test.field).Interface())
+			if !ok || actual != "/config/output" {
+				t.Fatalf("Got %q, want %q", actual, "/config/output")
 			}
 		})
 	}
@@ -293,19 +405,18 @@ func TestCompilerOptionConfigDirSubstitutionCopyOnWrite(t *testing.T) {
 	for _, fieldName := range []string{"RootDirs", "TypeRoots"} {
 		t.Run(fieldName, func(t *testing.T) {
 			t.Parallel()
-			for _, original := range [][]string{nil, {}, {"unchanged"}, {"${configDir}/types", "unchanged"}} {
-				options := &core.CompilerOptions{}
-				field := reflect.ValueOf(options).Elem().FieldByName(fieldName)
-				field.Set(reflect.ValueOf(original))
-				handleOptionConfigDirTemplateSubstitution(options, "/config")
-				actual := field.Interface().([]string)
-				if len(original) > 0 && original[0] == "${configDir}/types" {
-					if !slices.Equal(actual, []string{"/config/types", "unchanged"}) || &actual[0] == &original[0] {
-						t.Fatal("Substitution must copy the changed slice")
-					}
-				} else if !reflect.DeepEqual(actual, original) || field.Pointer() != reflect.ValueOf(original).Pointer() {
-					t.Fatal("Unchanged slices must retain their identity")
-				}
+			optionName := "rootDirs"
+			if fieldName == "TypeRoots" {
+				optionName = "typeRoots"
+			}
+			options := &parsedCompilerOptions{
+				CompilerOptions: &core.CompilerOptions{},
+				unresolvedPaths: unresolvedCompilerOptionPaths{optionName: []any{"${configDir}/types", "unchanged"}},
+			}
+			handleOptionConfigDirTemplateSubstitution(options, "/config")
+			values, ok := PathValuesAsStrings(reflect.ValueOf(options.CompilerOptions).Elem().FieldByName(fieldName).Interface())
+			if !ok || !slices.Equal(values, []string{"/config/types", "/config/unchanged"}) {
+				t.Fatalf("Got %v, want substituted paths", values)
 			}
 		})
 	}
@@ -315,7 +426,7 @@ func TestCompilerOptionConfigDirSubstitutionCopyOnWrite(t *testing.T) {
 	changed := []string{"${configDir}/src", "other"}
 	original.Set("unchanged", unchanged)
 	original.Set("changed", changed)
-	options := &core.CompilerOptions{Paths: original}
+	options := &parsedCompilerOptions{CompilerOptions: &core.CompilerOptions{Paths: original}}
 	handleOptionConfigDirTemplateSubstitution(options, "/config")
 	if options.Paths == original || !slices.Equal(options.Paths.GetOrZero("changed"), []string{"/config/src", "other"}) {
 		t.Fatal("Substitution must clone paths before changing them")
