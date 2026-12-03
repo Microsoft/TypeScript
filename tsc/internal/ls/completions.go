@@ -2214,7 +2214,7 @@ func (l *LanguageService) createCompletionItem(
 	var labelDetails *lsproto.CompletionItemLabelDetails
 	preferences := l.UserPreferences()
 	if data.completionKind == CompletionKindString {
-		escaped := printer.EscapeString(name, stringCompletionQuoteChar(contextToken))
+		escaped := lsutil.EscapeString(name, lsutil.QuoteCharOfLiteral(contextToken))
 		if escaped != name {
 			insertText = escaped
 		}

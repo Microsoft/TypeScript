@@ -422,18 +422,11 @@ func (l *LanguageService) getTextForRename(originalNode *ast.Node, entry *Refere
 
 	// If the node is a numerical indexing literal, then add quotes around the property access.
 	if entry.kind != entryKindRange && ast.IsNumericLiteral(entry.node) && ast.IsAccessExpression(entry.node.Parent) {
-		quote := getQuoteFromPreference(quotePreference)
+		quote := string(quotePreference.QuoteChar())
 		return quote + newText + quote
 	}
 
 	return newText
-}
-
-func getQuoteFromPreference(quotePreference lsutil.QuotePreference) string {
-	if quotePreference == lsutil.QuotePreferenceSingle {
-		return "'"
-	}
-	return `"`
 }
 
 func getRenameInfoError(ctx context.Context, message *diagnostics.Message) RenameInfo {
