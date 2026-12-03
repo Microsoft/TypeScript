@@ -3,13 +3,9 @@ package tsoptions
 import (
 	"github.com/microsoft/TypeScript/tsc/internal/ast"
 	"github.com/microsoft/TypeScript/tsc/internal/collections"
+	"github.com/microsoft/TypeScript/tsc/internal/tspath"
 	"github.com/microsoft/TypeScript/tsc/internal/vfs"
 )
-
-// GetExactFileTestWorker exposes getExactFile for direct unit testing.
-func GetExactFileTestWorker(m *collections.OrderedMap[string, string], keyMapper func(value string) string, fileName string) (string, bool) {
-	return getExactFile(m, keyMapper, fileName)
-}
 
 func getTestParseCommandLineWorkerDiagnostics(decls []*CommandLineOption) *ParseCommandLineWorkerDiagnostics {
 	if len(decls) == 0 {
@@ -22,7 +18,7 @@ func ParseCommandLineTestWorker(
 	decls []*CommandLineOption,
 	commandLine []string,
 	fs vfs.FS,
-	currentDirectory string,
+	currentDirectory tspath.RootedDirectoryPath,
 ) *TestCommandLineParser {
 	parser := &commandLineParser{
 		fs:                fs,

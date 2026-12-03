@@ -1,6 +1,7 @@
 package tsctests
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/internal/testutil/stringtestutil"
@@ -211,6 +212,92 @@ func TestShowConfig(t *testing.T) {
 			},
 			commandLineArgs: []string{"-p", "tsconfig.json", "--showConfig"},
 		},
+		{
+			subScenario: "Show TSConfig with unknown compiler option in config",
+			files: FileMap{
+				"/home/src/workspaces/project/a.ts": `export const a = 1;`,
+				"/home/src/workspaces/project/tsconfig.json": stringtestutil.Dedent(`
+				{
+					"compilerOptions": {
+						"strict": true,
+						"nonsense": true
+					}
+				}`),
+			},
+			commandLineArgs: []string{"-p", "tsconfig.json", "--showConfig"},
+		},
+		{
+			subScenario: "Show TSConfig with incorrect compiler option value in config",
+			files: FileMap{
+				"/home/src/workspaces/project/a.ts": `export const a = 1;`,
+				"/home/src/workspaces/project/tsconfig.json": stringtestutil.Dedent(`
+				{
+					"compilerOptions": {
+						"module": "zzz"
+					}
+				}`),
+			},
+			commandLineArgs: []string{"-p", "tsconfig.json", "--showConfig"},
+		},
+		{
+			subScenario: "Show TSConfig with incorrect compiler option type in config",
+			files: FileMap{
+				"/home/src/workspaces/project/a.ts": `export const a = 1;`,
+				"/home/src/workspaces/project/tsconfig.json": stringtestutil.Dedent(`
+				{
+					"compilerOptions": {
+						"strict": "yes"
+					}
+				}`),
+			},
+			commandLineArgs: []string{"-p", "tsconfig.json", "--showConfig"},
+		},
+		{
+			subScenario: "Show TSConfig with missing extended config",
+			files: FileMap{
+				"/home/src/workspaces/project/a.ts": `export const a = 1;`,
+				"/home/src/workspaces/project/tsconfig.json": stringtestutil.Dedent(`
+				{
+					"extends": "./missing.json",
+					"compilerOptions": {
+						"strict": true
+					}
+				}`),
+			},
+			commandLineArgs: []string{"-p", "tsconfig.json", "--showConfig"},
+		},
+	}
+
+	for _, value := range []string{"true", "false"} {
+		testCases = append(testCases,
+			&tscInput{
+				subScenario: "Show TSConfig with command line file listing flags " + value,
+				files: FileMap{
+					"/home/src/workspaces/project/src/index.ts":  `export const a = 1;`,
+					"/home/src/workspaces/project/tsconfig.json": `{"files": ["src/index.ts"]}`,
+				},
+				commandLineArgs: []string{
+					"--showConfig", "--listFiles", value, "--listEmittedFiles", value,
+					"--listFilesOnly", value, "--explainFiles", value,
+				},
+			},
+			&tscInput{
+				subScenario: "Show TSConfig with configured file listing flags " + value,
+				files: FileMap{
+					"/home/src/workspaces/project/src/index.ts": `export const a = 1;`,
+					"/home/src/workspaces/project/tsconfig.json": fmt.Sprintf(stringtestutil.Dedent(`
+					{
+						"compilerOptions": {
+							"listFiles": %[1]s,
+							"listEmittedFiles": %[1]s,
+							"explainFiles": %[1]s
+						},
+						"files": ["src/index.ts"]
+					}`), value),
+				},
+				commandLineArgs: []string{"--showConfig"},
+			},
+		)
 	}
 
 	for _, test := range testCases {
