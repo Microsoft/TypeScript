@@ -358,6 +358,7 @@ func (oc *optionalChainLowering) visitOptionalExpression(node *ast.Node, capture
 
 	for i, segment := range chain {
 		var nextCallThisArg *ast.Expression
+		indirectEval := false
 		switch segment.Kind {
 		case ast.KindElementAccessExpression, ast.KindPropertyAccessExpression:
 			isLast := i == len(chain)-1
@@ -375,14 +376,15 @@ func (oc *optionalChainLowering) visitOptionalExpression(node *ast.Node, capture
 			if callThisArg != nil {
 				rightExpression = oc.callWithReceiver(rightExpression, oc.cloneThisArg(callThisArg), args.Nodes)
 			} else {
-				if i == 0 && ast.IsIdentifier(rightExpression) && rightExpression.Text() == "eval" {
-					rightExpression = oc.tx.Factory().NewCommaExpression(oc.tx.Factory().NewNumericLiteral("0", ast.TokenFlagsNone), rightExpression)
-				}
+				indirectEval = i == 0 && ast.IsIdentifier(rightExpression) && rightExpression.Text() == "eval"
 				rightExpression = oc.tx.Factory().NewCallExpression(rightExpression, nil /*questionDotToken*/, nil /*typeArguments*/, args, ast.NodeFlagsNone)
 			}
 		}
 		callThisArg = nextCallThisArg
 		oc.tx.EmitContext().SetOriginal(rightExpression, segment)
+		if indirectEval {
+			oc.tx.EmitContext().AddEmitFlags(rightExpression, printer.EFIndirectCall)
+		}
 	}
 
 	whenNull := oc.tx.Factory().NewVoidZeroExpression()
