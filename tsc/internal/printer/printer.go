@@ -56,6 +56,9 @@ type PrintHandlers struct {
 	// A hook used by the Printer when generating unique names to avoid collisions with
 	// globally defined names that exist outside of the current source file.
 	HasGlobalName func(name string) bool
+	// MapSourcePosition composes source-map positions before they reach the generator.
+	// Returning ok=false emits a generated-only mapping.
+	MapSourcePosition func(source sourcemap.Source, pos int) (mappedSource sourcemap.Source, mappedPos int, ok bool)
 
 	// !!!
 	////// A hook used by the Printer to provide notifications prior to emitting a node. A
@@ -738,7 +741,6 @@ func (p *Printer) writeCommentRangeWorker(text string, lineMap []core.TextPos, k
 
 func (p *Printer) shouldEmitComments(node *ast.Node) bool {
 	return !p.commentsDisabled &&
-		p.currentSourceFile != nil &&
 		!ast.IsSourceFile(node)
 }
 
@@ -1117,13 +1119,12 @@ func (p *Printer) emitIdentifierText(node *ast.Identifier) {
 	debug.Assert(f == nil || p.currentSourceFile == nil || f.FileName() == p.currentSourceFile.FileName())
 	text := p.getTextOfNode(node.AsNode(), false /*includeTrivia*/)
 
-	if p.IdToSymbol != nil {
-		if symbol, ok := p.IdToSymbol[node.AsNode()]; ok {
-			p.writeSymbol(text, symbol)
-			return
-		}
+	if symbol, ok := p.IdToSymbol[node.AsNode()]; ok {
+		p.writeSymbol(text, symbol)
+	} else {
+		p.write(text)
 	}
-	p.write(text)
+	p.emitDisplayTypeArguments(node.AsNode(), p.emitContext.DisplayTypeArguments(node.AsNode()))
 }
 
 func (p *Printer) emitIdentifierName(node *ast.Identifier) {
@@ -1226,10 +1227,6 @@ func (p *Printer) emitEntityName(node *ast.EntityName) {
 		p.emitIdentifierReference(node.AsIdentifier())
 	case ast.KindQualifiedName:
 		p.emitQualifiedName(node.AsQualifiedName())
-	case ast.KindPropertyAccessExpression:
-		// TypeQuery nodes may have PropertyAccessExpression as exprName (e.g. typeof foo.x).
-		// TS's emitter handles this via generic emit(); we dispatch to expression emitter here.
-		p.emitExpression(node, ast.OperatorPrecedenceDisallowComma)
 	default:
 		panic(fmt.Sprintf("unexpected EntityName: %v", node.Kind))
 	}
@@ -1458,13 +1455,7 @@ func (p *Printer) emitTypeParameter(node *ast.TypeParameterDeclaration) {
 }
 
 func (p *Printer) emitTypeParameterDeclarationNode(node *ast.TypeParameterDeclarationNode) {
-	// NOTE: QuickInfo uses TypeFormatFlagsWriteTypeArgumentsOfSignature to instruct the NodeBuilder to store type arguments
-	// (i.e. type nodes) instead of type parameter declarations in the type parameter list.
-	if ast.IsTypeParameterDeclaration(node) {
-		p.emitTypeParameter(node.AsTypeParameterDeclaration())
-	} else {
-		p.emitTypeArgument(node)
-	}
+	p.emitTypeParameter(node.AsTypeParameterDeclaration())
 }
 
 func (p *Printer) emitParameterName(node *ast.BindingName) {
@@ -1516,6 +1507,14 @@ func (p *Printer) emitTypeParameters(parentNode *ast.Node, nodes *ast.TypeParame
 		return
 	}
 	p.emitList((*Printer).emitTypeParameterDeclarationNode, parentNode, nodes, LFTypeParameters|core.IfElse(ast.IsArrowFunction(parentNode) /*p.shouldAllowTrailingComma(parentNode, nodes)*/, LFAllowTrailingComma, LFNone)) // TODO: preserve trailing comma after Strada migration
+}
+
+func (p *Printer) emitSignatureTypeArgumentsOrParameters(node *ast.Node) {
+	if arguments := p.emitContext.DisplayTypeArguments(node); arguments != nil {
+		p.emitDisplayTypeArguments(node, arguments)
+	} else {
+		p.emitTypeParameters(node, node.FunctionLikeData().TypeParameters)
+	}
 }
 
 func (p *Printer) emitTypeAnnotation(node *ast.TypeNode) {
@@ -1583,12 +1582,7 @@ func (p *Printer) emitParametersForIndexSignature(parentNode *ast.Node, paramete
 func (p *Printer) emitSignature(node *ast.Node) {
 	n := node.FunctionLikeData()
 
-	// !!! In old emitter, quickinfo used type arguments in place of type parameters on instantiated signatures
-	////if n.TypeArguments != nil {
-	////	p.emitTypeArguments(node, n.TypeArguments)
-	////} else {
-	p.emitTypeParameters(node, n.TypeParameters)
-	////}
+	p.emitSignatureTypeArgumentsOrParameters(node)
 
 	p.emitParameters(node, n.Parameters)
 	p.emitTypeAnnotation(n.Type)
@@ -1902,7 +1896,24 @@ func (p *Printer) emitTypeArguments(parentNode *ast.Node, nodes *ast.TypeArgumen
 	if nodes == nil {
 		return
 	}
-	p.emitList((*Printer).emitTypeParameterDeclarationNode, parentNode, nodes, LFTypeArguments /*|core.IfElse(p.shouldAllowTrailingComma(parentNode, nodes), LFAllowTrailingComma, LFNone)*/) // TODO: preserve trailing comma after Strada migration
+	p.emitList((*Printer).emitTypeArgument, parentNode, nodes, LFTypeArguments /*|core.IfElse(p.shouldAllowTrailingComma(parentNode, nodes), LFAllowTrailingComma, LFNone)*/) // TODO: preserve trailing comma after Strada migration
+}
+
+// emitDisplayTypeArguments prints type arguments recorded for display. They can
+// include type parameter declarations.
+func (p *Printer) emitDisplayTypeArguments(parentNode *ast.Node, nodes *ast.NodeList) {
+	if nodes == nil {
+		return
+	}
+	p.emitList((*Printer).emitDisplayTypeArgument, parentNode, nodes, LFTypeArguments)
+}
+
+func (p *Printer) emitDisplayTypeArgument(node *ast.Node) {
+	if ast.IsTypeParameterDeclaration(node) {
+		p.emitTypeParameter(node.AsTypeParameterDeclaration())
+	} else {
+		p.emitTypeArgument(node)
+	}
 }
 
 func (p *Printer) emitTypeReference(node *ast.TypeReferenceNode) {
@@ -1936,8 +1947,7 @@ func (p *Printer) emitFunctionType(node *ast.FunctionTypeNode) {
 	indented := p.shouldEmitIndented(node.AsNode())
 	p.increaseIndentIf(indented)
 	p.pushNameGenerationScope(node.AsNode())
-	// !!! in the old emitter, quickinfo uses type arguments in place of type parameters for instantiated signatures
-	p.emitTypeParameters(node.AsNode(), node.TypeParameters)
+	p.emitSignatureTypeArgumentsOrParameters(node.AsNode())
 	p.emitParameters(node.AsNode(), node.Parameters)
 	p.writeSpace()
 	p.emitReturnType(node.Type)
@@ -1954,8 +1964,7 @@ func (p *Printer) emitConstructorType(node *ast.ConstructorTypeNode) {
 	indented := p.shouldEmitIndented(node.AsNode())
 	p.increaseIndentIf(indented)
 	p.pushNameGenerationScope(node.AsNode())
-	// !!! in the old emitter, quickinfo uses type arguments in place of type parameters for instantiated signatures
-	p.emitTypeParameters(node.AsNode(), node.TypeParameters)
+	p.emitSignatureTypeArgumentsOrParameters(node.AsNode())
 	p.emitParameters(node.AsNode(), node.Parameters)
 	p.writeSpace()
 	p.emitReturnType(node.Type)
@@ -2178,9 +2187,11 @@ func (p *Printer) emitMappedType(node *ast.MappedTypeNode) {
 			p.writePunctuation("?")
 		}
 	}
-	p.writePunctuation(":")
-	p.writeSpace()
-	p.emitTypeNodeOutsideExtends(node.Type)
+	if node.Type != nil {
+		p.writePunctuation(":")
+		p.writeSpace()
+		p.emitTypeNodeOutsideExtends(node.Type)
+	}
 	p.writeTrailingSemicolon()
 	if node.Members != nil {
 		if len(node.Members.Nodes) > 0 {
@@ -2361,13 +2372,6 @@ func (p *Printer) emitTypeNode(node *ast.TypeNode, precedence ast.TypePrecedence
 		p.emitTemplateTypeSpan(node.AsTemplateLiteralTypeSpan())
 	case ast.KindImportType:
 		p.emitImportTypeNode(node.AsImportTypeNode())
-
-	case ast.KindPropertyAccessExpression:
-		// Occurs in pseudo-types such as `f<T>.C`, where `f` is a generic function and `C` is a local type
-		p.emitPropertyAccessExpression(node.AsPropertyAccessExpression())
-	case ast.KindExpressionWithTypeArguments:
-		// !!! Should this actually be considered a type?
-		p.emitExpressionWithTypeArguments(node.AsExpressionWithTypeArguments())
 
 	case ast.KindJSDocAllType:
 		p.emitJSDocAllType(node)
@@ -2588,8 +2592,9 @@ func (p *Printer) emitNewExpression(node *ast.NewExpression) {
 	state := p.enterNode(node.AsNode())
 	p.emitToken(ast.KindNewKeyword, node.Pos(), WriteKindKeyword, node.AsNode())
 	p.writeSpace()
-	if ast.SkipPartiallyEmittedExpressions(node.Expression).Kind == ast.KindCallExpression {
-		// Parenthesize `C()` inside of a NewExpression so it is treated as `new (C())` and not `new C()`
+	if hasUnparenthesizedCallAtStartOfMemberChain(node.Expression) {
+		// Parenthesize `C()` or `C().D` inside of a NewExpression so it is treated as `new (C())` or `new (C().D)`
+		// and not `new C()` or `new C().D`
 		p.emitExpression(node.Expression, ast.OperatorPrecedenceParentheses)
 	} else {
 		p.emitExpression(node.Expression, ast.OperatorPrecedenceMember)
@@ -2807,7 +2812,6 @@ func (p *Printer) getBinaryExpressionPrecedence(node *ast.BinaryExpression) (lef
 		// No need to parenthesize the right operand when the binary operator and
 		// operand are both ,:
 		//  x,(a,b)     => x,a,b
-		break
 	case ast.OperatorPrecedenceAssignment:
 		// assignment is right-associative
 		leftPrec = ast.OperatorPrecedenceConditional
@@ -2820,17 +2824,14 @@ func (p *Printer) getBinaryExpressionPrecedence(node *ast.BinaryExpression) (lef
 		// No need to parenthesize the right operand when the binary operator and
 		// operand are both | due to the associative property of mathematics:
 		//  x|(a|b)     => x|a|b
-		break
 	case ast.OperatorPrecedenceBitwiseXOR:
 		// No need to parenthesize the right operand when the binary operator and
 		// operand are both ^ due to the associative property of mathematics:
 		//  x^(a^b)     => x^a^b
-		break
 	case ast.OperatorPrecedenceBitwiseAND:
 		// No need to parenthesize the right operand when the binary operator and
 		// operand are both & due to the associative property of mathematics:
 		//  x&(a&b)     => x&a&b
-		break
 	case ast.OperatorPrecedenceEquality:
 		rightPrec = ast.OperatorPrecedenceRelational
 	case ast.OperatorPrecedenceRelational:
@@ -2870,10 +2871,10 @@ func (p *Printer) getBinaryExpressionPrecedence(node *ast.BinaryExpression) (lef
 
 func (p *Printer) emitBinaryExpression(node *ast.BinaryExpression) {
 	leftPrec, rightPrec := p.getBinaryExpressionPrecedence(node)
-	if emittedLeft := ast.SkipPartiallyEmittedExpressions(node.Left); ast.NodeIsSynthesized(emittedLeft) && emittedLeft.Kind == ast.KindBinaryExpression && mixingBinaryOperatorsRequiresParentheses(node.OperatorToken.Kind, emittedLeft.AsBinaryExpression().OperatorToken.Kind) {
+	if emittedLeft := ast.SkipPartiallyEmittedExpressions(node.Left); isSynthesizedForEmit(emittedLeft) && emittedLeft.Kind == ast.KindBinaryExpression && mixingBinaryOperatorsRequiresParentheses(node.OperatorToken.Kind, emittedLeft.AsBinaryExpression().OperatorToken.Kind) {
 		leftPrec = ast.OperatorPrecedenceHighest
 	}
-	if emittedRight := ast.SkipPartiallyEmittedExpressions(node.Right); ast.NodeIsSynthesized(emittedRight) && emittedRight.Kind == ast.KindBinaryExpression && mixingBinaryOperatorsRequiresParentheses(node.OperatorToken.Kind, emittedRight.AsBinaryExpression().OperatorToken.Kind) {
+	if emittedRight := ast.SkipPartiallyEmittedExpressions(node.Right); isSynthesizedForEmit(emittedRight) && emittedRight.Kind == ast.KindBinaryExpression && mixingBinaryOperatorsRequiresParentheses(node.OperatorToken.Kind, emittedRight.AsBinaryExpression().OperatorToken.Kind) {
 		rightPrec = ast.OperatorPrecedenceHighest
 	}
 	state := p.enterNode(node.AsNode())
@@ -3013,8 +3014,8 @@ func (p *Printer) emitNonNullExpression(node *ast.NonNullExpression) {
 
 func (p *Printer) emitMetaProperty(node *ast.MetaProperty) {
 	state := p.enterNode(node.AsNode())
-	p.emitToken(node.KeywordToken, node.Pos(), WriteKindPunctuation, node.AsNode())
-	p.writePunctuation(".")
+	pos := p.emitToken(node.KeywordToken, node.Pos(), WriteKindPunctuation, node.AsNode())
+	p.emitToken(ast.KindDotToken, pos, WriteKindPunctuation, node.AsNode())
 	p.emitIdentifierName(node.Name().AsIdentifier())
 	p.exitNode(node.AsNode(), state)
 }
@@ -3057,37 +3058,42 @@ func (p *Printer) commentWillEmitNewLine(comment ast.CommentRange) bool {
 	return comment.Kind == ast.KindSingleLineCommentTrivia || comment.HasTrailingNewLine
 }
 
-func (p *Printer) syntheticCommentWillEmitNewLine(comment SynthesizedComment) bool {
-	return comment.Kind == ast.KindSingleLineCommentTrivia || comment.HasTrailingNewLine
+func (p *Printer) syntheticLeadingCommentWillEmitNewLine(comment SynthesizedComment) bool {
+	return comment.Kind == ast.KindSingleLineCommentTrivia ||
+		comment.HasLeadingNewLine || comment.HasTrailingNewLine ||
+		strings.ContainsFunc(comment.Text, stringutil.IsLineBreak)
+}
+
+func (p *Printer) hasSyntheticLeadingCommentIntroducingNewLine(node *ast.Expression) bool {
+	return slices.ContainsFunc(p.emitContext.GetSyntheticLeadingComments(node), p.syntheticLeadingCommentWillEmitNewLine)
 }
 
 func (p *Printer) willEmitLeadingNewLine(node *ast.Expression) bool {
-	if p.currentSourceFile == nil {
-		return false
-	}
-	hasLeadingCommentRanges := false
-	hasNewLineComment := false
-	for comment := range scanner.GetLeadingCommentRanges(p.emitContext.Factory.AsNodeFactory(), p.currentSourceFile.Text(), node.Pos()) {
-		hasLeadingCommentRanges = true
-		if p.commentWillEmitNewLine(comment) {
-			hasNewLineComment = true
+	if p.currentSourceFile != nil {
+		hasLeadingCommentRanges := false
+		hasNewLineComment := false
+		for comment := range scanner.GetLeadingCommentRanges(p.emitContext.Factory.AsNodeFactory(), p.currentSourceFile.Text(), node.Pos()) {
+			hasLeadingCommentRanges = true
+			if p.commentWillEmitNewLine(comment) {
+				hasNewLineComment = true
+			}
 		}
-	}
-	if hasLeadingCommentRanges {
-		parseNode := p.emitContext.ParseNode(node)
-		if parseNode != nil && ast.IsParenthesizedExpression(parseNode.Parent) {
+		if hasLeadingCommentRanges {
+			parseNode := p.emitContext.ParseNode(node)
+			if parseNode != nil && ast.IsParenthesizedExpression(parseNode.Parent) {
+				return true
+			}
+		}
+		if hasNewLineComment {
 			return true
 		}
 	}
-	if hasNewLineComment {
-		return true
-	}
-	if slices.ContainsFunc(p.emitContext.GetSyntheticLeadingComments(node), p.syntheticCommentWillEmitNewLine) {
+	if p.hasSyntheticLeadingCommentIntroducingNewLine(node) {
 		return true
 	}
 	if ast.IsPartiallyEmittedExpression(node) {
 		pee := node.AsPartiallyEmittedExpression()
-		if node.Pos() != pee.Expression.Pos() {
+		if p.currentSourceFile != nil && node.Pos() != pee.Expression.Pos() {
 			for comment := range scanner.GetTrailingCommentRanges(p.emitContext.Factory.AsNodeFactory(), p.currentSourceFile.Text(), pee.Expression.Pos()) {
 				if p.commentWillEmitNewLine(comment) {
 					return true
@@ -3103,6 +3109,9 @@ func (p *Printer) willEmitLeadingNewLine(node *ast.Expression) bool {
 // that would introduce a line separator between the node and its parent.
 func (p *Printer) parenthesizeExpressionForNoAsi(node *ast.Expression) *ast.Expression {
 	if !p.commentsDisabled {
+		if node.Kind != ast.KindPartiallyEmittedExpression && p.hasSyntheticLeadingCommentIntroducingNewLine(node) {
+			return p.emitContext.Factory.NewParenthesizedExpression(node)
+		}
 		switch node.Kind {
 		case ast.KindPartiallyEmittedExpression:
 			if p.willEmitLeadingNewLine(node) {
@@ -3310,8 +3319,6 @@ func (p *Printer) emitExpression(node *ast.Expression, precedence ast.OperatorPr
 		p.emitMetaProperty(node.AsMetaProperty())
 	case ast.KindSyntheticExpression:
 		panic("SyntheticExpression should never be printed.")
-	case ast.KindMissingDeclaration:
-		break
 
 	// JSX
 	case ast.KindJsxElement:
@@ -3837,6 +3844,12 @@ func (p *Printer) emitModuleDeclaration(node *ast.ModuleDeclaration) {
 		p.emitNestedModuleName(module.Name())
 		body = module.Body
 	}
+	if node.Attributes != nil {
+		p.writeSpace()
+		p.writeKeyword("with")
+		p.writeSpace()
+		p.emitTypeNode(node.Attributes, ast.TypePrecedenceNonArray)
+	}
 	if body == nil {
 		p.writeTrailingSemicolon()
 	} else {
@@ -4208,7 +4221,7 @@ func (p *Printer) emitStatement(node *ast.Statement) {
 	case ast.KindModuleDeclaration:
 		p.emitModuleDeclaration(node.AsModuleDeclaration())
 	case ast.KindMissingDeclaration:
-		break
+		// Missing declarations do not emit a statement.
 
 	// Import/Export Statements
 	case ast.KindNamespaceExportDeclaration:
@@ -4440,12 +4453,13 @@ func (p *Printer) emitJsxAttributeValue(node *ast.JsxAttributeValue) {
 //
 
 func (p *Printer) emitCaseOrDefaultClauseStatements(node *ast.CaseOrDefaultClause, colonPos int) {
-	emitAsSingleStatement := len(node.Statements.Nodes) == 1 &&
+	statements := node.StatementList()
+	emitAsSingleStatement := len(statements.Nodes) == 1 &&
 		// treat synthesized nodes as located on the same line for emit purposes
 		(p.currentSourceFile == nil ||
-			ast.NodeIsSynthesized(node.AsNode()) ||
-			ast.NodeIsSynthesized(node.Statements.Nodes[0]) ||
-			RangeStartPositionsAreOnSameLine(node.Loc, node.Statements.Nodes[0].Loc, p.currentSourceFile))
+			ast.NodeIsSynthesized(node) ||
+			ast.NodeIsSynthesized(statements.Nodes[0]) ||
+			RangeStartPositionsAreOnSameLine(node.Loc, statements.Nodes[0].Loc, p.currentSourceFile))
 
 	format := LFCaseOrDefaultClauseStatements
 	if emitAsSingleStatement {
@@ -4455,34 +4469,34 @@ func (p *Printer) emitCaseOrDefaultClauseStatements(node *ast.CaseOrDefaultClaus
 		p.writeSpace()
 		format &^= LFMultiLine | LFIndented
 	} else {
-		p.emitToken(ast.KindColonToken, colonPos, WriteKindPunctuation, node.AsNode())
+		p.emitToken(ast.KindColonToken, colonPos, WriteKindPunctuation, node)
 	}
 
-	p.emitList((*Printer).emitStatement, node.AsNode(), node.Statements, format)
+	p.emitList((*Printer).emitStatement, node, statements, format)
 }
 
-func (p *Printer) emitCaseClause(node *ast.CaseOrDefaultClause) {
+func (p *Printer) emitCaseClause(node *ast.CaseClause) {
 	state := p.enterNode(node.AsNode())
 	p.emitToken(ast.KindCaseKeyword, node.Pos(), WriteKindKeyword, node.AsNode())
 	p.writeSpace()
 	p.emitExpression(node.Expression, ast.OperatorPrecedenceLowest)
-	p.emitCaseOrDefaultClauseStatements(node, node.Expression.End())
+	p.emitCaseOrDefaultClauseStatements(node.AsNode(), node.Expression.End())
 	p.exitNode(node.AsNode(), state)
 }
 
-func (p *Printer) emitDefaultClause(node *ast.CaseOrDefaultClause) {
+func (p *Printer) emitDefaultClause(node *ast.DefaultClause) {
 	state := p.enterNode(node.AsNode())
 	pos := p.emitToken(ast.KindDefaultKeyword, node.Pos(), WriteKindKeyword, node.AsNode())
-	p.emitCaseOrDefaultClauseStatements(node, pos)
+	p.emitCaseOrDefaultClauseStatements(node.AsNode(), pos)
 	p.exitNode(node.AsNode(), state)
 }
 
-func (p *Printer) emitCaseOrDefaultClauseNode(node *ast.CaseOrDefaultClauseNode) {
+func (p *Printer) emitCaseOrDefaultClauseNode(node *ast.CaseOrDefaultClause) {
 	switch node.Kind {
 	case ast.KindCaseClause:
-		p.emitCaseClause(node.AsCaseOrDefaultClause())
+		p.emitCaseClause(node.AsCaseClause())
 	case ast.KindDefaultClause:
-		p.emitDefaultClause(node.AsCaseOrDefaultClause())
+		p.emitDefaultClause(node.AsDefaultClause())
 	default:
 		panic(fmt.Sprintf("unhandled CaseOrDefaultClause: %v", node.Kind))
 	}
@@ -4865,10 +4879,14 @@ func (p *Printer) hasTrailingComma(parentNode *ast.Node, children *ast.NodeList)
 	return false
 }
 
+func isArrayHole(node *ast.Node) bool {
+	return ast.IsOmittedExpression(node) || ast.IsBindingElement(node) && node.Name() == nil
+}
+
 func (p *Printer) writeDelimiter(format ListFormat) {
 	switch format & LFDelimitersMask {
 	case LFNone:
-		break
+		// no delimiter for this format
 	case LFCommaDelimited:
 		p.writePunctuation(",")
 	case LFBarDelimited:
@@ -4989,7 +5007,8 @@ func (p *Printer) emitListItems(
 
 	// Write a trailing comma, if requested.
 	skipTrailingComments := p.commentsDisabled || !p.shouldEmitTrailingComments(previousSibling)
-	emitTrailingComma := hasTrailingComma && format&LFAllowTrailingComma != 0 && format&LFCommaDelimited != 0
+	// A trailing hole is only an element if it is followed by a comma.
+	emitTrailingComma := (hasTrailingComma || previousSibling != nil && isArrayHole(previousSibling)) && format&LFAllowTrailingComma != 0 && format&LFCommaDelimited != 0
 	if emitTrailingComma {
 		if previousSibling != nil && !skipTrailingComments {
 			p.emitToken(ast.KindCommaToken, previousSibling.End(), WriteKindPunctuation, previousSibling)
@@ -5088,7 +5107,7 @@ func (p *Printer) Write(node *ast.Node, sourceFile *ast.SourceFile, writer EmitT
 	}
 	p.writer = writer
 	p.writer.Clear()
-	if sourceFile != nil {
+	if sourceFile != nil && node == sourceFile.AsNode() {
 		if grower, ok := p.writer.(interface{ Grow(n int) }); ok {
 			grower.Grow(len(sourceFile.Text()))
 		}
@@ -5220,9 +5239,9 @@ func (p *Printer) Write(node *ast.Node, sourceFile *ast.SourceFile, writer EmitT
 
 	// Clauses
 	case ast.KindCaseClause:
-		p.emitCaseClause(node.AsCaseOrDefaultClause())
+		p.emitCaseClause(node.AsCaseClause())
 	case ast.KindDefaultClause:
-		p.emitDefaultClause(node.AsCaseOrDefaultClause())
+		p.emitDefaultClause(node.AsDefaultClause())
 	case ast.KindHeritageClause:
 		p.emitHeritageClause(node.AsHeritageClause())
 	case ast.KindCatchClause:
@@ -5464,9 +5483,6 @@ func (p *Printer) emitTrailingCommentsOfNode(node *ast.Node, emitFlags EmitFlags
 }
 
 func (p *Printer) emitLeadingSyntheticCommentsOfNode(node *ast.Node, emitFlags EmitFlags) {
-	if emitFlags&EFNoLeadingComments != 0 {
-		return
-	}
 	synth := p.emitContext.GetSyntheticLeadingComments(node)
 	for _, c := range synth {
 		p.emitLeadingSynthesizedComment(c)
@@ -5486,9 +5502,6 @@ func (p *Printer) emitLeadingSynthesizedComment(comment SynthesizedComment) {
 }
 
 func (p *Printer) emitTrailingSyntheticCommentsOfNode(node *ast.Node, emitFlags EmitFlags) {
-	if emitFlags&EFNoTrailingComments != 0 {
-		return
-	}
 	synth := p.emitContext.GetSyntheticTrailingComments(node)
 	for _, c := range synth {
 		p.emitTrailingSynthesizedComment(c)
@@ -5496,11 +5509,14 @@ func (p *Printer) emitTrailingSyntheticCommentsOfNode(node *ast.Node, emitFlags 
 }
 
 func (p *Printer) emitTrailingSynthesizedComment(comment SynthesizedComment) {
-	if !p.writer.IsAtStartOfLine() {
+	if comment.HasLeadingNewLine {
+		p.writer.WriteLine()
+	} else if !p.writer.IsAtStartOfLine() {
 		p.writer.WriteSpace(" ")
 	}
 	p.writeSynthesizedComment(comment)
-	if comment.HasTrailingNewLine {
+	// A single-line comment must end the line, or it would comment out the code that follows it.
+	if comment.HasTrailingNewLine || comment.Kind == ast.KindSingleLineCommentTrivia {
 		p.writer.WriteLine()
 	}
 }
@@ -5814,7 +5830,7 @@ func (p *Printer) setSourceMapSource(source sourcemap.Source) {
 		return
 	}
 
-	p.sourceMapSourceIsJson = tspath.FileExtensionIs(source.FileName(), tspath.ExtensionJson)
+	p.sourceMapSourceIsJson = source.FileName().ExtensionIs(tspath.ExtensionJson)
 	if p.sourceMapSourceIsJson {
 		return
 	}
@@ -5835,11 +5851,38 @@ func (p *Printer) emitPos(pos int) {
 		return
 	}
 
-	sourceLine, sourceCharacter := p.sourceMapLineCharCache.getLineAndCharacter(pos)
+	source := p.sourceMapSource
+	sourceIndex := p.sourceMapSourceIndex
+	lineCharCache := p.sourceMapLineCharCache
+	if p.MapSourcePosition != nil {
+		mappedSource, mappedPos, ok := p.MapSourcePosition(source, pos)
+		if !ok {
+			if err := p.sourceMapGenerator.AddGeneratedMapping(p.writer.GetLine(), p.writer.GetColumn()); err != nil {
+				panic(err)
+			}
+			return
+		}
+		pos = mappedPos
+		if mappedSource != source {
+			savedSource := p.sourceMapSource
+			savedSourceIndex := p.sourceMapSourceIndex
+			savedSourceIsJson := p.sourceMapSourceIsJson
+			savedLineCharCache := p.sourceMapLineCharCache
+			p.setSourceMapSource(mappedSource)
+			sourceIndex = p.sourceMapSourceIndex
+			lineCharCache = p.sourceMapLineCharCache
+			p.sourceMapSource = savedSource
+			p.sourceMapSourceIndex = savedSourceIndex
+			p.sourceMapSourceIsJson = savedSourceIsJson
+			p.sourceMapLineCharCache = savedLineCharCache
+		}
+	}
+
+	sourceLine, sourceCharacter := lineCharCache.getLineAndCharacter(pos)
 	if err := p.sourceMapGenerator.AddSourceMapping(
 		p.writer.GetLine(),
 		p.writer.GetColumn(),
-		p.sourceMapSourceIndex,
+		sourceIndex,
 		sourceLine,
 		sourceCharacter,
 	); err != nil {

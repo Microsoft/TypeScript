@@ -59,11 +59,16 @@ const (
 	HeaderOffsetExtendedData
 	HeaderOffsetStructuredData
 	HeaderOffsetNodes
+	HeaderOffsetSourceFileID
+	_
+	HeaderOffsetSourceFileLease
+	_
+	HeaderOffsetBinderData
 	HeaderSize
 )
 
 const (
-	ProtocolVersion uint8 = 7
+	ProtocolVersion uint8 = 9
 )
 
 // Source File Binary Format
@@ -79,14 +84,14 @@ const (
 //
 // | Section            | Length             | Description                                                                                     |
 // | ------------------ | ------------------ | ----------------------------------------------------------------------------------------------- |
-// | Header             | 44 bytes           | Contains the content hash, parse options, flags, and byte offsets to the start of each section. |
+// | Header             | 64 bytes           | Contains the content hash, parse options, flags, file metadata, and byte offsets to the start of each section. |
 // | String offsets     | 8 bytes per string | Pairs of starting byte offsets and ending byte offsets into the **string data** section.        |
 // | String data        | variable           | UTF-8 encoded string data.                                                                      |
 // | Extended node data | variable           | Extra data for some kinds of nodes.                                                             |
 // | Structured data    | variable           | Msgpack-encoded metadata blobs (e.g. file references).                                         |
 // | Nodes              | 28 bytes per node  | Defines the AST structure of the file, with references to strings and extended data.            |
 //
-// Header (44 bytes)
+// Header (64 bytes)
 // -----------------
 //
 // The header contains the following fields:
@@ -102,6 +107,9 @@ const (
 // | 32-35       | uint32    | Byte offset to extended node data section         |
 // | 36-39       | uint32    | Byte offset to structured data section            |
 // | 40-43       | uint32    | Byte offset to nodes section                      |
+// | 44-51       | uint64    | Source file ID (0 = none)                          |
+// | 52-59       | uint64    | Source file lease ID (0 = none)                    |
+// | 60-63       | uint32    | Byte offset to binder data (0 = none)              |
 //
 // String offsets (8 bytes per string)
 // -----------------------------------
@@ -202,7 +210,8 @@ const (
 // NodeLists are represented as normal nodes with the special `kind` value `0xff_ff_ff_ff`. They are considered the parent
 // of their contents in the encoded format. A client reconstructing an AST similar to TypeScript's internal representation
 // should instead set the `parent` pointers of a NodeList's children to the NodeList's parent. A NodeList's `data` field
-// is the uint32 length of the list, and does not use one of the data types described below.
+// is the uint32 length of the list, and does not use one of the data types described below. A NodeList's `flags` field
+// is not used for AST node flags (NodeLists have none); bit 0 instead encodes `HasTrailingComma`.
 //
 // For node types other than NodeList, the node data field encodes one of the following, determined by the first 2 bits of
 // the field:
@@ -245,7 +254,8 @@ const (
 //
 // If a node has fewer children than its type allows, additional data is needed to determine which properties the children
 // correspond to. The last byte of the 4-byte data field is a bitmask representing the child properties of the node type,
-// in visitor order, where `1` indicates that the child at that property is present and `0` indicates that the property is
+// in member order (which is also visitor order, except for JSDocParameterTag and JSDocPropertyTag, whose visitor order
+// depends on IsNameFirst), where `1` indicates that the child at that property is present and `0` indicates that the property is
 // nil. For example, a `MethodDeclaration` has the following child properties:
 //
 // | Property name  | Bit position |
@@ -354,6 +364,21 @@ func (t *NodeIndexTable) GetIndex(node *ast.Node) uint32 {
 	return 0
 }
 
+// visitChildrenInEncodingOrder visits the children of node in the order of its
+// child property mask bits, which is not always the order VisitEachChild uses.
+func visitChildrenInEncodingOrder(v *ast.NodeVisitor, node *ast.Node) {
+	switch node.Kind {
+	case ast.KindJSDocParameterTag, ast.KindJSDocPropertyTag:
+		tag := node.AsJSDocParameterOrPropertyTag()
+		v.VisitNode(tag.TagName)
+		v.VisitNode(tag.Name())
+		v.VisitNode(tag.TypeExpression)
+		v.Hooks.VisitNodes(tag.Comment, v)
+	default:
+		v.VisitEachChild(node)
+	}
+}
+
 // BuildNodeIndexTable walks the AST in the same order as encodeTree and builds
 // a NodeIndexTable without performing the full binary encoding. This is used to
 // eagerly create index tables for files that need node handles before getSourceFile
@@ -384,7 +409,7 @@ func BuildNodeIndexTable(sourceFile *ast.SourceFile) *NodeIndexTable {
 	visitor.Visit = func(node *ast.Node) *ast.Node {
 		nodeCount++
 		nodeTable = append(nodeTable, node)
-		visitor.VisitEachChild(node)
+		visitChildrenInEncodingOrder(visitor, node)
 		for _, jsdoc := range node.JSDoc(sourceFile) {
 			visitor.Visit(jsdoc)
 		}
@@ -396,7 +421,7 @@ func BuildNodeIndexTable(sourceFile *ast.SourceFile) *NodeIndexTable {
 	nodeCount++
 	nodeTable = append(nodeTable, rootNode)
 
-	visitor.VisitEachChild(rootNode)
+	visitChildrenInEncodingOrder(visitor, rootNode)
 	for _, jsdoc := range rootNode.JSDoc(sourceFile) {
 		visitor.Visit(jsdoc)
 	}
@@ -405,7 +430,7 @@ func BuildNodeIndexTable(sourceFile *ast.SourceFile) *NodeIndexTable {
 }
 
 func GetNodeIndexTable(sourceFile *ast.SourceFile) *NodeIndexTable {
-	return ast.GetOrComputeSourceFileData(sourceFile, nodeIndexTableKey, BuildNodeIndexTable)
+	return sourceFile.GetOrComputeData(nodeIndexTableKey, BuildNodeIndexTable)
 }
 
 // EncodeSourceFile encodes an entire source file AST into the binary format.
@@ -415,10 +440,20 @@ func EncodeSourceFile(sourceFile *ast.SourceFile) ([]byte, *NodeIndexTable, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	nodeTable = ast.GetOrComputeSourceFileData(sourceFile, nodeIndexTableKey, func(*ast.SourceFile) *NodeIndexTable {
+	nodeTable = sourceFile.GetOrComputeData(nodeIndexTableKey, func(*ast.SourceFile) *NodeIndexTable {
 		return nodeTable
 	})
 	return data, nodeTable, nil
+}
+
+// SetSourceFileLease sets the session-scoped lease ID in an encoded source file.
+func SetSourceFileLease(data []byte, lease uint64) {
+	binary.LittleEndian.PutUint64(data[HeaderOffsetSourceFileLease:], lease)
+}
+
+// SetSourceFileID sets the source file node ID used to validate remote references.
+func SetSourceFileID(data []byte, id uint64) {
+	binary.LittleEndian.PutUint64(data[HeaderOffsetSourceFileID:], id)
 }
 
 // EncodeNode encodes an arbitrary AST node and its descendants into the binary format.
@@ -502,7 +537,7 @@ func encodeTree(rootNode *ast.Node, sourceFile *ast.SourceFile) ([]byte, *NodeIn
 					nodes[prevIndex*NodeSize+NodeOffsetNext+3] = b3
 				}
 
-				nodes = appendUint32s(nodes, SyntaxKindNodeList, utf16(nodeList.Pos()), utf16(nodeList.End()), 0, parentIndex, uint32(len(nodeList.Nodes)), 0)
+				nodes = appendUint32s(nodes, SyntaxKindNodeList, utf16(nodeList.Pos()), utf16(nodeList.End()), 0, parentIndex, uint32(len(nodeList.Nodes)), uint32(boolToByte(nodeList.HasTrailingComma())))
 
 				saveParentIndex := parentIndex
 
@@ -548,7 +583,7 @@ func encodeTree(rootNode *ast.Node, sourceFile *ast.SourceFile) ([]byte, *NodeIn
 		currentIndex := nodeCount
 		prevIndex = 0
 		parentIndex = currentIndex
-		visitor.VisitEachChild(node)
+		visitChildrenInEncodingOrder(visitor, node)
 		if sourceFile != nil {
 			for _, jsdoc := range node.JSDoc(sourceFile) {
 				visitor.Visit(jsdoc)
@@ -568,7 +603,7 @@ func encodeTree(rootNode *ast.Node, sourceFile *ast.SourceFile) ([]byte, *NodeIn
 	sfExtendedDataOffset = len(extendedData)
 	nodes = appendUint32s(nodes, uint32(rootNode.Kind), utf16(rootNode.Pos()), utf16(rootNode.End()), 0, 0, getNodeData(rootNode, strs, positionMap, &extendedData, &structuredData), uint32(rootNode.Flags))
 
-	visitor.VisitEachChild(rootNode)
+	visitChildrenInEncodingOrder(visitor, rootNode)
 	if sourceFile != nil {
 		for _, jsdoc := range rootNode.JSDoc(sourceFile) {
 			visitor.Visit(jsdoc)
@@ -620,6 +655,9 @@ func encodeTree(rootNode *ast.Node, sourceFile *ast.SourceFile) ([]byte, *NodeIn
 		uint32(offsetExtendedData),
 		uint32(offsetStructuredData),
 		uint32(offsetNodes),
+		0, 0, // source file ID
+		0, 0, // source file lease ID
+		0, // binder data offset
 	}
 
 	var headerBytes, strsBytes []byte
@@ -665,8 +703,8 @@ func recordExtendedData_SourceFile(node *ast.Node, strs *stringTable, positionMa
 	if sf.OriginalText() != sf.Text() {
 		originalTextIndex = strs.add(sf.OriginalText(), 0, 0, 0)
 	}
-	fileNameIndex := strs.add(sf.FileName(), 0, 0, 0)
-	pathIndex := strs.add(string(sf.Path()), 0, 0, 0)
+	fileNameIndex := strs.add(sf.FileName().AsString(), 0, 0, 0)
+	pathIndex := strs.add(string(sf.PathKey()), 0, 0, 0)
 	referencedFilesOffset := encodeFileReferences(sf.ReferencedFiles, positionMap, structuredData)
 	typeRefDirectivesOffset := encodeFileReferences(sf.TypeReferenceDirectives, positionMap, structuredData)
 	libRefDirectivesOffset := encodeFileReferences(sf.LibReferenceDirectives, positionMap, structuredData)
@@ -674,11 +712,11 @@ func recordExtendedData_SourceFile(node *ast.Node, strs *stringTable, positionMa
 	if spanMap := sf.SpanMap(); spanMap != nil {
 		spanMapOffset = encodeSpanMap(spanMap, positionMap, ast.ComputePositionMap(sf.OriginalText()), structuredData)
 	}
-	supplementalFileNames := core.Map(sf.SupplementalSourceFiles(), func(file *ast.SourceFile) string { return file.FileName() })
+	supplementalFileNames := core.Map(sf.SupplementalSourceFiles(), func(file *ast.SourceFile) string { return file.FileName().AsString() })
 	supplementalFileNamesOffset := encodeStringArray(supplementalFileNames, structuredData)
 	canonicalFileNameIndex := uint32(noStructuredData)
 	if canonical := sf.CanonicalSourceFile(); canonical != nil {
-		canonicalFileNameIndex = strs.add(canonical.FileName(), 0, 0, 0)
+		canonicalFileNameIndex = strs.add(canonical.FileName().AsString(), 0, 0, 0)
 	}
 	contentMapperIndex := uint32(noStructuredData)
 	if contentMapper := sf.ContentMapper(); contentMapper != "" {
@@ -686,7 +724,7 @@ func recordExtendedData_SourceFile(node *ast.Node, strs *stringTable, positionMa
 	}
 	virtualFileNameIndex := uint32(noStructuredData)
 	if virtualFileName := sf.VirtualFileName(); virtualFileName != "" {
-		virtualFileNameIndex = strs.add(virtualFileName, 0, 0, 0)
+		virtualFileNameIndex = strs.add(virtualFileName.AsString(), 0, 0, 0)
 	}
 	diagnosticDirectivesOffset := encodeDiagnosticDirectives(sf.DiagnosticDirectives(), positionMap, ast.ComputePositionMap(sf.OriginalText()), structuredData)
 	// imports, moduleAugmentations, ambientModuleNames offsets are placeholders;
