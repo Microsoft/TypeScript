@@ -90,9 +90,10 @@ func ShouldUseUriStyleNodeCoreModules(file *ast.SourceFile, program *compiler.Pr
 }
 
 // EscapeString escapes s for the contents of a string literal delimited by
-// quoteChar.
+// quoteChar. It also escapes comment terminators, so the literal is safe to
+// write anywhere, including in a JSDoc comment.
 func EscapeString(s string, quoteChar printer.QuoteChar) string {
-	return printer.EscapeString(s, quoteChar)
+	return strings.ReplaceAll(printer.EscapeString(s, quoteChar), "*/", `*\/`)
 }
 
 // QuoteString returns s as a string literal delimited by quoteChar.
