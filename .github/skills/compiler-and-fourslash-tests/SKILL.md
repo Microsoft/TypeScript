@@ -63,6 +63,8 @@ import { greet } from "./utils";
 const msg: number = greet("world"); // type error
 ```
 
+For readability, make sure to add an extra line between the contents of a file and the next `// @filename` directive (as we did above).
+
 #### Generating test variations
 
 Options can specify multiple comma-separated values to generate separate sub-test configurations:
@@ -319,6 +321,12 @@ const content = `
 const x/*1*/ = 42;
 `
 ```
+
+#### Content mapper tests
+
+When writing a test for a content-mapped file, include a comment that shows the virtual
+TS output of the test content mapper implementation, and a description or diagram of the
+mapping spans.
 
 ### 2.3 Verification Methods (Common API)
 

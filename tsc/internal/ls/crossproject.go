@@ -15,9 +15,9 @@ import (
 )
 
 type Project interface {
-	Id() tspath.Path
+	Id() string
 	GetProgram() *compiler.Program
-	HasFile(fileName string) bool
+	HasFile(fileName tspath.RootedFilePath) bool
 }
 
 type projectAndTextDocumentPosition struct {
@@ -25,6 +25,7 @@ type projectAndTextDocumentPosition struct {
 	ls                  *LanguageService
 	Uri                 lsproto.DocumentUri
 	Position            lsproto.Position
+	symbolData          *SymbolAndEntriesData
 	forOriginalLocation bool
 }
 
@@ -39,11 +40,10 @@ type CrossProjectOrchestrator interface {
 	GetAllProjectsForInitialRequest() []Project
 	GetLanguageServiceForProjectWithFile(ctx context.Context, project Project, uri lsproto.DocumentUri) *LanguageService
 	GetProjectsForFile(ctx context.Context, uri lsproto.DocumentUri) ([]Project, error)
-	GetProjectsLoadingProjectTree(ctx context.Context, requestedProjectTrees *collections.Set[tspath.Path]) iter.Seq[Project]
+	GetProjectsLoadingProjectTree(ctx context.Context, requestedProjectTrees *collections.Set[tspath.PathKey]) iter.Seq[Project]
 }
 
-func handleCrossProject[Req lsproto.HasTextDocumentPosition, Resp any](
-	defaultLs *LanguageService,
+func (defaultLs *LanguageService) handleCrossProject[Req lsproto.HasTextDocumentPosition, Resp any](
 	ctx context.Context,
 	params Req,
 	orchestrator CrossProjectOrchestrator,
@@ -52,28 +52,34 @@ func handleCrossProject[Req lsproto.HasTextDocumentPosition, Resp any](
 	isRename bool,
 	implementations bool,
 	options symbolEntryTransformOptions,
+	defaultProjectData *SymbolAndEntriesData,
 ) (Resp, error) {
 	var resp Resp
 	var err error
 
 	// Single project
 	if orchestrator == nil {
-		data, _ := defaultLs.provideSymbolsAndEntries(ctx, params.TextDocumentURI(), params.TextDocumentPosition(), isRename, implementations)
+		var data SymbolAndEntriesData
+		if defaultProjectData != nil {
+			data = *defaultProjectData
+		} else {
+			data, _ = defaultLs.provideSymbolsAndEntries(ctx, params.TextDocumentURI(), params.TextDocumentPosition(), isRename, implementations)
+		}
 		return symbolAndEntriesToResp(defaultLs, ctx, params, data, options)
 	}
 
 	defaultProject := orchestrator.GetDefaultProject()
 	allProjects := orchestrator.GetAllProjectsForInitialRequest()
-	var results collections.SyncMap[tspath.Path, *response[Resp]]
+	var results collections.SyncMap[string, *response[Resp]]
 	var defaultDefinition *nonLocalDefinition
 	canSearchProject := func(project Project) bool {
 		_, searched := results.Load(project.Id())
 		return !searched
 	}
-	wg := core.NewWorkGroup(false)
+	wg := core.NewWorkGroup(0)
 	var errMu sync.Mutex
 	var enqueueItem func(item projectAndTextDocumentPosition)
-	var panicsOccured []string
+	var panicsOccurred []string
 	var panicMu sync.Mutex
 	enqueueItem = func(item projectAndTextDocumentPosition) {
 		var response response[Resp]
@@ -87,9 +93,9 @@ func handleCrossProject[Req lsproto.HasTextDocumentPosition, Resp any](
 			defer func() {
 				if r := recover(); r != nil {
 					stack := debug.Stack()
-					panicOccured := fmt.Sprintf("panic handling request: %v\n%s", r, string(stack))
+					panicOccurred := fmt.Sprintf("panic handling request: %v\n%s", r, string(stack))
 					panicMu.Lock()
-					panicsOccured = append(panicsOccured, panicOccured)
+					panicsOccurred = append(panicsOccurred, panicOccurred)
 					panicMu.Unlock()
 				}
 			}()
@@ -102,7 +108,14 @@ func handleCrossProject[Req lsproto.HasTextDocumentPosition, Resp any](
 					return
 				}
 			}
-			data, ok := ls.provideSymbolsAndEntries(ctx, item.Uri, item.Position, isRename, implementations)
+			var data SymbolAndEntriesData
+			var ok bool
+			if item.symbolData != nil {
+				data = *item.symbolData
+				ok = true
+			} else {
+				data, ok = ls.provideSymbolsAndEntries(ctx, item.Uri, item.Position, isRename, implementations)
+			}
 			if ctx.Err() != nil {
 				return
 			}
@@ -149,12 +162,14 @@ func handleCrossProject[Req lsproto.HasTextDocumentPosition, Resp any](
 	}
 
 	// Initial set of projects and locations in the queue, starting with default project
-	enqueueItem(projectAndTextDocumentPosition{
+	initialItem := projectAndTextDocumentPosition{
 		project:  defaultProject,
 		ls:       defaultLs,
 		Uri:      params.TextDocumentURI(),
 		Position: params.TextDocumentPosition(),
-	})
+	}
+	initialItem.symbolData = defaultProjectData
+	enqueueItem(initialItem)
 	for _, project := range allProjects {
 		if project != defaultProject {
 			enqueueItem(projectAndTextDocumentPosition{
@@ -168,7 +183,7 @@ func handleCrossProject[Req lsproto.HasTextDocumentPosition, Resp any](
 
 	getResultsIterator := func() iter.Seq[Resp] {
 		return func(yield func(Resp) bool) {
-			var seenProjects collections.SyncSet[tspath.Path]
+			var seenProjects collections.SyncSet[string]
 			if response, loaded := results.Load(defaultProject.Id()); loaded && response.complete {
 				if !yield(response.result) {
 					return
@@ -185,14 +200,14 @@ func handleCrossProject[Req lsproto.HasTextDocumentPosition, Resp any](
 				}
 			}
 			// Prefer the searches from locations for default definition
-			results.Range(func(key tspath.Path, response *response[Resp]) bool {
+			results.Range(func(key string, response *response[Resp]) bool {
 				if !response.forOriginalLocation && seenProjects.AddIfAbsent(key) && response.complete {
 					return yield(response.result)
 				}
 				return true
 			})
 			// Then the searches from original locations
-			results.Range(func(key tspath.Path, response *response[Resp]) bool {
+			results.Range(func(key string, response *response[Resp]) bool {
 				if response.forOriginalLocation && seenProjects.AddIfAbsent(key) && response.complete {
 					return yield(response.result)
 				}
@@ -206,8 +221,8 @@ func handleCrossProject[Req lsproto.HasTextDocumentPosition, Resp any](
 		// Process existing known projects first
 		wg.RunAndWait()
 		// No need to use mu here since we are not in parallel at this point
-		if panicsOccured != nil {
-			panic(fmt.Sprintf("Panics occurred during cross-project handling: %v", panicsOccured))
+		if panicsOccurred != nil {
+			panic(fmt.Sprintf("Panics occurred during cross-project handling: %v", panicsOccurred))
 		}
 		if ctx.Err() != nil {
 			return resp, ctx.Err()
@@ -216,13 +231,13 @@ func handleCrossProject[Req lsproto.HasTextDocumentPosition, Resp any](
 			return resp, err
 		}
 
-		wg = core.NewWorkGroup(false)
+		wg = core.NewWorkGroup(0)
 		hasMoreWork := false
 		if defaultDefinition != nil {
-			var requestedProjectTrees collections.Set[tspath.Path]
-			results.Range(func(key tspath.Path, response *response[Resp]) bool {
+			var requestedProjectTrees collections.Set[tspath.PathKey]
+			results.Range(func(key string, response *response[Resp]) bool {
 				if response.complete {
-					requestedProjectTrees.Add(key)
+					requestedProjectTrees.Add(tspath.PathKeyFromCanonical(key))
 				}
 				return true
 			})
