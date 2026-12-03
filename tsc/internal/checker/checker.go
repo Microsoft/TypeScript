@@ -15829,6 +15829,8 @@ func (c *Checker) resolveExternalModule(
 
 		if resolutionDiagnostic != nil {
 			c.error(errorNode, resolutionDiagnostic, moduleReference, resolvedModule.ResolvedFileName)
+		} else if resolvedModule != nil && resolvedModule.UnclaimedContentMapperFile != "" {
+			c.error(errorNode, diagnostics.File_0_has_a_registered_content_mapper_extension_but_does_not_match_any_content_mapper_s_include, resolvedModule.UnclaimedContentMapperFile)
 		} else {
 			isExtensionlessRelativePathImport := tspath.PathIsRelative(moduleReference) && !tspath.HasExtension(moduleReference)
 			resolutionIsNode16OrNext := c.moduleResolutionKind == core.ModuleResolutionKindNode16 || c.moduleResolutionKind == core.ModuleResolutionKindNodeNext
@@ -21092,7 +21094,9 @@ func (c *Checker) checkAndAggregateYieldOperandTypes(fn *ast.Node, checkMode Che
 		if yieldExpr.Expression() != nil && c.isConstContext(yieldExpr.Expression()) {
 			yieldExprType = c.getRegularTypeOfLiteralType(yieldExprType)
 		}
-		yieldTypes = core.AppendIfUnique(yieldTypes, c.getYieldedTypeOfYieldExpression(yieldExpr, yieldExprType, c.anyType, isAsync))
+		if yieldedType := c.getYieldedTypeOfYieldExpression(yieldExpr, yieldExprType, c.anyType, isAsync); yieldedType != nil {
+			yieldTypes = core.AppendIfUnique(yieldTypes, yieldedType)
+		}
 		var nextType *Type
 		if yieldExpr.AsYieldExpression().AsteriskToken != nil {
 			iterationTypes := c.getIterationTypesOfIterable(yieldExprType, core.IfElse(isAsync, IterationUseAsyncYieldStar, IterationUseYieldStar), yieldExpr.Expression())
@@ -23784,6 +23788,14 @@ func (c *Checker) getTypeFromTypeNodeWorker(node *ast.Node) *Type {
 		return c.getTypeFromInferTypeNode(node)
 	case ast.KindImportType:
 		return c.getTypeFromImportTypeNode(node)
+	case ast.KindIdentifier, ast.KindQualifiedName, ast.KindPropertyAccessExpression:
+		// These aren't valid TypeNodes, but we treat them as such because `IsPartOfTypeNode` returns `true` for them
+		// when they name a type. Callers should first ensure the node is a type expression by calling `IsPartOfTypeNode`.
+		symbol := c.getSymbolAtLocation(node, false /*ignoreErrors*/)
+		if symbol != nil {
+			return c.getDeclaredTypeOfSymbol(symbol)
+		}
+		return c.errorType
 	default:
 		return c.errorType
 	}
@@ -26733,9 +26745,16 @@ func (c *Checker) getUnionTypeWorker(types []*Type, unionReduction UnionReductio
 	}
 	if origin == nil && includes&TypeFlagsUnion != 0 {
 		namedUnions := c.addNamedUnions(nil, types)
+		// CompareTypes only returns 0 for identical types, so membership is a pointer lookup.
+		var namedTypes collections.Set[*Type]
+		for _, u := range namedUnions {
+			for _, t := range u.Types() {
+				namedTypes.Add(t)
+			}
+		}
 		var reducedTypes []*Type
 		for _, t := range typeSet {
-			if !core.Some(namedUnions, func(u *Type) bool { return containsType(u.Types(), t) }) {
+			if !namedTypes.Has(t) {
 				reducedTypes = append(reducedTypes, t)
 			}
 		}
@@ -28519,7 +28538,29 @@ func (c *Checker) getBaseConstraintOfType(t *Type) *Type {
 	return nil
 }
 
-func (c *Checker) getResolvedBaseConstraint(t *Type, stack []RecursionId) *Type {
+// baseConstraintFrame records a type's recursion identity and type ID on the
+// getResolvedBaseConstraint stack.
+type baseConstraintFrame struct {
+	identity RecursionId
+	id       TypeId
+}
+
+// repeatsInBaseConstraintWalk reports whether the candidate type shares a
+// recursion identity with a frame on stack and has an equal or higher type ID.
+// Type IDs are assigned in creation order: expanding instantiations
+// (Foo<T> -> Foo<Foo<T>>) create types with higher IDs, while walking into
+// component types with the same identity, such as the object type of an
+// indexed access (T["a"]["a"] -> T["a"]), moves to lower IDs and terminates.
+func repeatsInBaseConstraintWalk(identity RecursionId, id TypeId, stack []baseConstraintFrame) bool {
+	for _, f := range stack {
+		if f.identity == identity && id >= f.id {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Checker) getResolvedBaseConstraint(t *Type, stack []baseConstraintFrame) *Type {
 	constrained := t.AsConstrainedType()
 	if constrained == nil {
 		return t
@@ -28538,8 +28579,8 @@ func (c *Checker) getResolvedBaseConstraint(t *Type, stack []RecursionId) *Type 
 	// yet triggered the deeply nested limiter. We have no test cases that actually get to 50 levels of
 	// nesting, so it is effectively just a safety stop.
 	identity := getRecursionIdentity(t)
-	if len(stack) < 10 || len(stack) < 50 && !slices.Contains(stack, identity) {
-		constraint = c.computeBaseConstraint(c.getSimplifiedType(t /*writing*/, false), append(stack, identity))
+	if len(stack) < 10 || len(stack) < 50 && !repeatsInBaseConstraintWalk(identity, t.id, stack) {
+		constraint = c.computeBaseConstraint(c.getSimplifiedType(t /*writing*/, false), append(stack, baseConstraintFrame{identity, t.id}))
 	}
 	if !c.popTypeResolution() {
 		if t.flags&TypeFlagsTypeParameter != 0 {
@@ -28562,7 +28603,7 @@ func (c *Checker) getResolvedBaseConstraint(t *Type, stack []RecursionId) *Type 
 	return constraint
 }
 
-func (c *Checker) computeBaseConstraint(t *Type, stack []RecursionId) *Type {
+func (c *Checker) computeBaseConstraint(t *Type, stack []baseConstraintFrame) *Type {
 	switch {
 	case t.flags&TypeFlagsTypeParameter != 0:
 		constraint := c.getConstraintFromTypeParameter(t)
@@ -28665,7 +28706,7 @@ func (c *Checker) computeBaseConstraint(t *Type, stack []RecursionId) *Type {
 	return t
 }
 
-func (c *Checker) getNextBaseConstraint(t *Type, stack []RecursionId) *Type {
+func (c *Checker) getNextBaseConstraint(t *Type, stack []baseConstraintFrame) *Type {
 	if t == nil {
 		return nil
 	}
