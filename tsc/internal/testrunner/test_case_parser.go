@@ -345,13 +345,21 @@ func validateGlobalOptionValue(name string, value string) {
 	// (e.g. `@target: es5, es2015`), and may include a `*` wildcard or `-`/`!` exclusion prefix.
 	// Excluded values (e.g. `-es3`) are not validated, matching the test runner's tolerance of
 	// exclusions that no longer correspond to a recognized value (e.g. a removed option like "es3").
+	hasSelector := false
 	for token := range strings.SplitSeq(value, ",") {
 		token = strings.TrimSpace(token)
-		if token == "" || token == "*" || strings.HasPrefix(token, "-") || strings.HasPrefix(token, "!") {
+		if token == "" {
+			continue
+		}
+		hasSelector = true
+		if token == "*" || strings.HasPrefix(token, "-") || strings.HasPrefix(token, "!") {
 			continue
 		}
 		if !isValid(token) {
 			panic(fmt.Sprintf("Illegal value %q for global option '%s'; expected one of: %s", token, name, strings.Join(legalValues(), ", ")))
 		}
+	}
+	if !hasSelector {
+		panic(fmt.Sprintf("Missing value for global option '%s'; expected one of: %s", name, strings.Join(legalValues(), ", ")))
 	}
 }
