@@ -857,7 +857,7 @@ func (r *resolutionState) loadModuleFromSelfNameReference() *resolved {
 	// to ensure that self-name imports of their own package can resolve back to their
 	// input JS files via `tryLoadInputFileForPath` at a higher priority than their output
 	// declaration files, so we need to do a single pass with all extensions for that case.
-	if r.compilerOptions.GetAllowJS() && !r.containingDirectory.ContainsLowercaseDirectorySequence("/node_modules/") {
+	if r.compilerOptions.GetAllowJS() && !r.containingDirectory.ContainsLowercaseDirectorySequence("/node_modules/") && !(r.resolver.pnpApi != nil && r.resolver.pnpApi.IsInPnpModule(r.containingDirectory.AsString(), r.containingDirectory.AsString())) {
 		return r.loadModuleFromExports(scope, r.extensions, subpath)
 	}
 	priorityExtensions := r.extensions & (extensionsTypeScript | extensionsDeclaration)
@@ -1131,6 +1131,7 @@ func (r *resolutionState) tryLoadInputFileForPath(finalCandidate resolutionCandi
 	if !r.isConfigLookup &&
 		(r.compilerOptions.DeclarationDir != "" || r.compilerOptions.OutDir != "") &&
 		!finalFileName.ContainsLowercaseDirectorySequence("/node_modules/") &&
+		!(r.resolver.pnpApi != nil && r.resolver.pnpApi.IsInPnpModule(finalFileName.AsString(), r.containingDirectory.AsString())) &&
 		(r.compilerOptions.ConfigFilePath == "" || caseSensitivity.ContainsFilePath(
 			packagePath.Directory(),
 			r.compilerOptions.ConfigFilePath,
@@ -1425,7 +1426,7 @@ func (r *resolutionState) loadModuleFromSpecificNodeModulesDirectoryImpl(ext ext
 }
 
 func (r *resolutionState) createResolvedModuleHandlingSymlink(resolved *resolved) *ResolvedModule {
-	isExternalLibraryImport := resolved != nil && resolved.path.ContainsLowercaseDirectorySequence("/node_modules/")
+	isExternalLibraryImport := r.isExternalLibraryImport(resolved)
 	if isExternalLibraryImport && resolved.originalPath == "" && r.shouldResolveSymlink(resolved.path) {
 		originalPath, resolvedFileName := r.getOriginalAndResolvedFileName(resolved.path)
 		if originalPath != "" {
@@ -1439,7 +1440,7 @@ func (r *resolutionState) createResolvedModuleHandlingSymlink(resolved *resolved
 // shouldResolveSymlink reports whether a module resolved at fileName is loaded under its realpath.
 func (r *resolutionState) shouldResolveSymlink(fileName tspath.RootedFilePath) bool {
 	return r.compilerOptions.PreserveSymlinks != core.TSTrue &&
-		fileName.ContainsLowercaseDirectorySequence("/node_modules/") &&
+		(fileName.ContainsLowercaseDirectorySequence("/node_modules/")|| (r.resolver.pnpApi != nil && r.resolver.pnpApi.IsInPnpModule(fileName.AsString(), r.containingDirectory.AsString()))) &&
 		!tspath.IsExternalModuleNameRelative(r.name)
 }
 
