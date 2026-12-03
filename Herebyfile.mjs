@@ -3013,7 +3013,10 @@ async function testTypeScriptPackage(platforms) {
         assert(wasmFiles.has("lib/libFiles.json"), "WASI artifact package is missing its library file list");
 
         const packageJson = JSON.parse(await fs.promises.readFile(path.join(mainPackageDir, "package.json"), "utf8"));
-        const binPath = path.resolve(mainPackageDir, packageJson.bin.tsc);
+        const binEntry = typeof packageJson.bin === "string" ? packageJson.bin : packageJson.bin?.tsc;
+        assert(typeof binEntry === "string", "TypeScript package is missing its tsc bin entry");
+        const binPath = path.resolve(mainPackageDir, binEntry);
+        // Node 16/18 cannot load extensionless ESM entrypoints.
         assert.equal(path.extname(binPath), ".js");
         const { stdout: versionOutput } = await runOutput(process.execPath, [binPath, "--version"]);
         assert.equal(versionOutput.trim(), `Version ${getVersion()}`);
