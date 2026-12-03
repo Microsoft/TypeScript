@@ -1613,17 +1613,21 @@ func (tx *esDecoratorTransformer) visitPropertyDeclaration(node *ast.Node) *ast.
 			initializer = f.NewVoidZeroExpression()
 		}
 		call := f.NewRunInitializersHelper(thisArg, result.initializersName, initializer)
-		// The call takes the place of the initializer, so it should also take its text range.
-		// Otherwise the printer sees an argument list whose last argument ends before its
-		// parent does and emits the comments that follow the initializer in the source.
-		// When the field has no trailing semicolon, those are the leading comments of the
-		// next class member, which then get emitted twice.
+		// The call takes the place of the initializer, so it starts where the initializer
+		// starts. It ends where the field ends: after the semicolon, if there is one, so that
+		// the comments between the initializer and the semicolon are still emitted inside the
+		// call. Without a semicolon, it ends with the initializer, so the printer does not emit
+		// the comments that follow: these are the leading comments of the next class member,
+		// which would otherwise be emitted twice.
 		call.Loc = initializer.Loc
+		if !ast.PositionIsSynthesized(initializer.Pos()) {
+			call.Loc = core.NewTextRange(initializer.Pos(), node.End())
+		}
 		// The initializer still emits the comments that precede it, so the call must not
 		// emit them as well. A synthesized start keeps the printer from claiming those
 		// comments for the call, which would stop the initializer from emitting them
 		// when they do not share a line with the `=` token.
-		ec.SetCommentRange(call, core.NewTextRange(-1, initializer.End()))
+		ec.SetCommentRange(call, core.NewTextRange(-1, call.End()))
 		initializer = call
 	}
 

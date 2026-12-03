@@ -36,6 +36,15 @@ class C {
         /* leading comment of p on its own line */ 16;
     @dec #q =
         /* leading comment of q on its own line */ 17;
+    @dec r = 18
+        /* comment of r before its semicolon */;
+    @dec #s = 19
+        /* comment of s before its semicolon */;
+    @dec t = 20 /* trailing comment of t */
+        /* comment of t before its semicolon */;
+    @dec u = 21
+        // line comment of u before its semicolon
+        ;
 }
 
 
@@ -77,6 +86,18 @@ let C = (() => {
     let _private_q_decorators;
     let _private_q_initializers = [];
     let _private_q_extraInitializers = [];
+    let _r_decorators;
+    let _r_initializers = [];
+    let _r_extraInitializers = [];
+    let _private_s_decorators;
+    let _private_s_initializers = [];
+    let _private_s_extraInitializers = [];
+    let _t_decorators;
+    let _t_initializers = [];
+    let _t_extraInitializers = [];
+    let _u_decorators;
+    let _u_initializers = [];
+    let _u_extraInitializers = [];
     return class C {
         static {
             const _metadata = typeof Symbol === "function" && Symbol.metadata ? Object.create(null) : void 0;
@@ -91,6 +112,10 @@ let C = (() => {
             _private_n_decorators = [dec];
             _p_decorators = [dec];
             _private_q_decorators = [dec];
+            _r_decorators = [dec];
+            _private_s_decorators = [dec];
+            _t_decorators = [dec];
+            _u_decorators = [dec];
             __esDecorate(null, null, _static_j_decorators, { kind: "field", name: "j", static: true, private: false, access: { has: obj => "j" in obj, get: obj => obj.j, set: (obj, value) => { obj.j = value; } }, metadata: _metadata }, _static_j_initializers, _static_j_extraInitializers);
             __esDecorate(null, null, _a_decorators, { kind: "field", name: "a", static: false, private: false, access: { has: obj => "a" in obj, get: obj => obj.a, set: (obj, value) => { obj.a = value; } }, metadata: _metadata }, _a_initializers, _a_extraInitializers);
             __esDecorate(null, null, _b_decorators, { kind: "field", name: "b", static: false, private: false, access: { has: obj => "b" in obj, get: obj => obj.b, set: (obj, value) => { obj.b = value; } }, metadata: _metadata }, _b_initializers, _b_extraInitializers);
@@ -102,6 +127,10 @@ let C = (() => {
             __esDecorate(null, null, _private_n_decorators, { kind: "field", name: "#n", static: false, private: true, access: { has: obj => #n in obj, get: obj => obj.#n, set: (obj, value) => { obj.#n = value; } }, metadata: _metadata }, _private_n_initializers, _private_n_extraInitializers);
             __esDecorate(null, null, _p_decorators, { kind: "field", name: "p", static: false, private: false, access: { has: obj => "p" in obj, get: obj => obj.p, set: (obj, value) => { obj.p = value; } }, metadata: _metadata }, _p_initializers, _p_extraInitializers);
             __esDecorate(null, null, _private_q_decorators, { kind: "field", name: "#q", static: false, private: true, access: { has: obj => #q in obj, get: obj => obj.#q, set: (obj, value) => { obj.#q = value; } }, metadata: _metadata }, _private_q_initializers, _private_q_extraInitializers);
+            __esDecorate(null, null, _r_decorators, { kind: "field", name: "r", static: false, private: false, access: { has: obj => "r" in obj, get: obj => obj.r, set: (obj, value) => { obj.r = value; } }, metadata: _metadata }, _r_initializers, _r_extraInitializers);
+            __esDecorate(null, null, _private_s_decorators, { kind: "field", name: "#s", static: false, private: true, access: { has: obj => #s in obj, get: obj => obj.#s, set: (obj, value) => { obj.#s = value; } }, metadata: _metadata }, _private_s_initializers, _private_s_extraInitializers);
+            __esDecorate(null, null, _t_decorators, { kind: "field", name: "t", static: false, private: false, access: { has: obj => "t" in obj, get: obj => obj.t, set: (obj, value) => { obj.t = value; } }, metadata: _metadata }, _t_initializers, _t_extraInitializers);
+            __esDecorate(null, null, _u_decorators, { kind: "field", name: "u", static: false, private: false, access: { has: obj => "u" in obj, get: obj => obj.u, set: (obj, value) => { obj.u = value; } }, metadata: _metadata }, _u_initializers, _u_extraInitializers);
             if (_metadata) Object.defineProperty(this, Symbol.metadata, { enumerable: true, configurable: true, writable: true, value: _metadata });
         }
         a = __runInitializers(this, _a_initializers, 1);
@@ -118,7 +147,7 @@ let C = (() => {
         f = __runInitializers(this, _f_initializers, 6); /* trailing comment of f */
         /** doc g */
         g = (__runInitializers(this, _f_extraInitializers), 7);
-        h = __runInitializers(this, _h_initializers, 8) /* trailing comment of h */;
+        h = __runInitializers(this, _h_initializers, 8 /* trailing comment of h */);
         /** doc i */
         i = (__runInitializers(this, _h_extraInitializers), 9);
         static j = __runInitializers(this, _static_j_initializers, 10);
@@ -134,8 +163,17 @@ let C = (() => {
         /* leading comment of p on its own line */ 16);
         #q = (__runInitializers(this, _p_extraInitializers), __runInitializers(this, _private_q_initializers, 
         /* leading comment of q on its own line */ 17));
+        r = (__runInitializers(this, _private_q_extraInitializers), __runInitializers(this, _r_initializers, 18
+        /* comment of r before its semicolon */ ));
+        #s = (__runInitializers(this, _r_extraInitializers), __runInitializers(this, _private_s_initializers, 19
+        /* comment of s before its semicolon */ ));
+        t = (__runInitializers(this, _private_s_extraInitializers), __runInitializers(this, _t_initializers, 20 /* trailing comment of t */
+        /* comment of t before its semicolon */ ));
+        u = (__runInitializers(this, _t_extraInitializers), __runInitializers(this, _u_initializers, 21
+        // line comment of u before its semicolon
+        ));
         constructor() {
-            __runInitializers(this, _private_q_extraInitializers);
+            __runInitializers(this, _u_extraInitializers);
         }
     };
 })();

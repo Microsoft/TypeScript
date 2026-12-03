@@ -37,4 +37,13 @@ class C {
         /* leading comment of p on its own line */ 16;
     @dec #q =
         /* leading comment of q on its own line */ 17;
+    @dec r = 18
+        /* comment of r before its semicolon */;
+    @dec #s = 19
+        /* comment of s before its semicolon */;
+    @dec t = 20 /* trailing comment of t */
+        /* comment of t before its semicolon */;
+    @dec u = 21
+        // line comment of u before its semicolon
+        ;
 }
