@@ -10,7 +10,10 @@ import (
 
 func (d *astDecoder) createStringNode(kind ast.Kind, data uint32, commonData uint8) (*ast.Node, error) {
 	strIdx := data & NodeDataStringIndexMask
-	text := d.getString(strIdx)
+	text, err := d.getString(strIdx)
+	if err != nil {
+		return nil, err
+	}
 
 	switch kind {
 	case ast.KindIdentifier:
@@ -192,7 +195,6 @@ func (d *astDecoder) createChildrenNode(kind ast.Kind, data uint32, childIndices
 		ast.KindConstructorKeyword,
 		ast.KindDeclareKeyword,
 		ast.KindGetKeyword,
-		ast.KindImmediateKeyword,
 		ast.KindInferKeyword,
 		ast.KindIsKeyword,
 		ast.KindKeyOfKeyword,
@@ -210,7 +212,8 @@ func (d *astDecoder) createChildrenNode(kind ast.Kind, data uint32, childIndices
 		ast.KindGlobalKeyword,
 		ast.KindOverrideKeyword,
 		ast.KindOfKeyword,
-		ast.KindDeferKeyword:
+		ast.KindDeferKeyword,
+		ast.KindSourceKeyword:
 		return d.factory.NewToken(kind), nil
 	case ast.KindQualifiedName:
 		it := newChildIter(childIndices)
@@ -271,11 +274,13 @@ func (d *astDecoder) createChildrenNode(kind ast.Kind, data uint32, childIndices
 		return d.factory.NewSwitchStatement(expression, caseBlock), nil
 	case ast.KindCaseBlock:
 		return d.factory.NewCaseBlock(d.singleNodeListChild(childIndices)), nil
-	case ast.KindCaseClause, ast.KindDefaultClause:
+	case ast.KindCaseClause:
 		it := newChildIter(childIndices)
 		expression := d.nodeAt(it.nextIf(mask, 0))
 		statements := d.nodeListAt(it.nextIf(mask, 1))
-		return d.factory.NewCaseOrDefaultClause(kind, expression, statements), nil
+		return d.factory.NewCaseClause(expression, statements), nil
+	case ast.KindDefaultClause:
+		return d.factory.NewDefaultClause(d.singleNodeListChild(childIndices)), nil
 	case ast.KindThrowStatement:
 		return d.factory.NewThrowStatement(d.singleChild(childIndices)), nil
 	case ast.KindTryStatement:
@@ -907,8 +912,8 @@ func (d *astDecoder) createChildrenNode(kind ast.Kind, data uint32, childIndices
 		return d.factory.NewJsxExpression(dotDotDotToken, expression), nil
 	case ast.KindSyntaxList:
 		nodes := d.allocNodeSlice(len(childIndices))
-		for i, ci := range childIndices {
-			nodes[i] = d.nodes[ci]
+		for _, ci := range childIndices {
+			nodes = append(nodes, d.nodes[ci])
 		}
 		return d.factory.NewSyntaxList(nodes), nil
 	case ast.KindJSDoc:
@@ -1062,8 +1067,9 @@ func (d *astDecoder) createChildrenNode(kind ast.Kind, data uint32, childIndices
 		it := newChildIter(childIndices)
 		modifiers := d.modifierListAt(it.nextIf(mask, 0))
 		name := d.nodeAt(it.nextIf(mask, 1))
-		body := d.nodeAt(it.nextIf(mask, 2))
-		return d.factory.NewModuleDeclaration(modifiers, keyword, name, body), nil
+		attributes := d.nodeAt(it.nextIf(mask, 2))
+		body := d.nodeAt(it.nextIf(mask, 3))
+		return d.factory.NewModuleDeclaration(modifiers, keyword, name, attributes, body), nil
 	case ast.KindImportEqualsDeclaration:
 		isTypeOnly := commonData&1 != 0
 		it := newChildIter(childIndices)
@@ -1094,6 +1100,8 @@ func (d *astDecoder) createChildrenNode(kind ast.Kind, data uint32, childIndices
 			phaseModifier = ast.KindTypeKeyword
 		case 2:
 			phaseModifier = ast.KindDeferKeyword
+		case 3:
+			phaseModifier = ast.KindSourceKeyword
 		}
 		it := newChildIter(childIndices)
 		name := d.nodeAt(it.nextIf(mask, 0))
@@ -1121,8 +1129,8 @@ func (d *astDecoder) createChildrenNode(kind ast.Kind, data uint32, childIndices
 	case ast.KindJSDocTypeLiteral:
 		isArrayType := commonData&1 != 0
 		nodes := d.allocNodeSlice(len(childIndices))
-		for i, ci := range childIndices {
-			nodes[i] = d.nodes[ci]
+		for _, ci := range childIndices {
+			nodes = append(nodes, d.nodes[ci])
 		}
 		return d.factory.NewJSDocTypeLiteral(nodes, isArrayType), nil
 	case ast.KindJSDocParameterTag, ast.KindJSDocPropertyTag:

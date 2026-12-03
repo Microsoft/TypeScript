@@ -1,10 +1,11 @@
+// @checkOrder: default, typesfirst
 // @target: es2015
 // @Filename: weird.js
 // @allowJs: true
 // @checkJs: true
 // @strict: true
 // @noEmit: true
-// @outFile: foo.js
+// @outDir: out
 someFunction(function(BaseClass) {
     'use strict';
     const DEFAULT_MESSAGE = "nop!";
