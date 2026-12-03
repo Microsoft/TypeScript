@@ -20222,7 +20222,9 @@ func (c *Checker) instantiateSignatureInContextOf(signature *Signature, contextu
 		// Type parameters from outer context referenced by source type are fixed by instantiation of the source type
 		c.inferTypes(context.inferences, source, target, InferencePriorityNone, false)
 	})
-	if inferenceContext == nil {
+	// Inferences from return types have lower priority than inferences from parameter types, so they can only
+	// affect type parameters for which the parameters provided no inferences.
+	if inferenceContext == nil && core.Some(context.inferences, func(info *InferenceInfo) bool { return info.priority >= InferencePriorityReturnType }) {
 		c.applyToReturnTypes(contextualSignature, signature, func(source *Type, target *Type) {
 			c.inferTypes(context.inferences, source, target, InferencePriorityReturnType, false)
 		})
