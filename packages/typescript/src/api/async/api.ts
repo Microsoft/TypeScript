@@ -11,6 +11,7 @@ import { ModuleResolutionKind } from "../../../enums/moduleResolutionKind.js";
 import { NewLineKind } from "../../../enums/newLineKind.js";
 import { NodeBuilderFlags } from "../../../enums/nodeBuilderFlags.js";
 import { ObjectFlags } from "../../../enums/objectFlags.js";
+import { OrganizeImportsMode } from "../../../enums/organizeImportsMode.js";
 import { ScriptKind } from "../../../enums/scriptKind.js";
 import { SignatureFlags } from "../../../enums/signatureFlags.js";
 import { SignatureKind } from "../../../enums/signatureKind.js";
@@ -90,6 +91,8 @@ import type {
     CleanBuildResponse,
     CompactSymbolReference,
     CompilerOptions,
+    CompletionEntryDetails,
+    CompletionItemData,
     CompletionPreferences,
     ConditionalTypeRootResponse,
     ConfiguredProjectId,
@@ -99,19 +102,24 @@ import type {
     CreateSnapshotProgramParams as ProtocolCreateSnapshotProgramParams,
     CreateSnapshotResponse,
     CreateSourceFileOptions,
+    DefinitionInfo,
+    DefinitionInfoAndBoundSpan,
     Diagnostic,
     DocumentIdentifier,
     DocumentPosition,
     EmitOutputResponse as ProtocolEmitOutputResponse,
     FileNotifications,
+    FileTextChanges,
     FormatCodeSettings,
+    ImplementationLocation,
     ImportAdderAction,
     InferredProjectId,
     IntrinsicTypeMethod,
+    JsxClosingTagInfo,
     LanguageServerSnapshotChanges as ProtocolLanguageServerSnapshotChanges,
+    LinkedEditingInfo,
     ModuleResolutionEntry,
     ModuleResolutionSpec,
-    OrganizeImportsMode,
     PackageId,
     ParsedCommandLine,
     ProgramStatisticsResponse,
@@ -119,10 +127,15 @@ import type {
     ProjectReference,
     ProjectResponse,
     ProtocolSymbolResponse,
+    QuickInfo,
     RawCompilerOptions,
     ReadConfigFileResponse,
     ReconfigureSnapshotProgramParams as ProtocolReconfigureSnapshotProgramParams,
+    ReferencedSymbol,
+    ReferenceEntry,
     RelationCacheSizes,
+    RenameInfoResponse as RenameInfo,
+    RenameLocation,
     ResolutionMode,
     ResolvedModule,
     ResolvedTypeReferenceDirective,
@@ -137,6 +150,7 @@ import type {
     SymbolResponse,
     SymbolsPropertyMethod,
     SyntheticProjectId,
+    TextChange,
     TextEdit,
     TypeAcquisition,
     TypePropertyMethod,
@@ -219,8 +233,9 @@ export { sortAndDeduplicateDiagnostics } from "../diagnosticUtils.ts";
 export type { AsyncClientTransportOptions, TransportOptionsBase } from "../options.ts"; // @sync: export type { ClientTransportOptions, TransportOptionsBase } from "../options.ts";
 export { documentURIToFileName, fileNameToDocumentURI } from "../path.ts";
 export type { EmitContext, PrintNodeOptions, SynthesizedComment } from "../printer.ts";
+export type { CompletionEntryDetails, CompletionItemData as CompletionEntryData, DefinitionInfo, DefinitionInfoAndBoundSpan, DisplayJSDocTagInfo, DocumentSpan, FileTextChanges, ImplementationLocation, JsxClosingTagInfo, LinkedEditingInfo, QuickInfo, ReferencedSymbol, ReferencedSymbolDefinitionInfo, ReferenceEntry, RenameLocation, SymbolDisplayPart, TextChange, TextSpan } from "../proto.ts";
 export type { CompletionEntryLabelDetails, ImportSymbolAction } from "./types.ts";
-export { CheckFlags, CompletionItemKind, DiagnosticCategory, ElementFlags, EmitFlags, EmitOnly, IndexKind, JsxEmit, ModifierFlags, ModuleKind, ModuleResolutionKind, NodeBuilderFlags, ObjectFlags, ScriptKind, SignatureFlags, SignatureKind, SymbolFlags, SymbolFormatFlags, SymbolOwnerKind, TypeFlags, TypeFormatFlags, TypePredicateKind };
+export { CheckFlags, CompletionItemKind, DiagnosticCategory, ElementFlags, EmitFlags, EmitOnly, IndexKind, JsxEmit, ModifierFlags, ModuleKind, ModuleResolutionKind, NodeBuilderFlags, ObjectFlags, OrganizeImportsMode, ScriptKind, SignatureFlags, SignatureKind, SymbolFlags, SymbolFormatFlags, SymbolOwnerKind, TypeFlags, TypeFormatFlags, TypePredicateKind };
 export type {
     APIImportAdderAction as ImportAdderAction,
     APIOptions,
@@ -1757,6 +1772,86 @@ export class LanguageService {
         this.snapshotId = snapshotId;
         this.project = project;
         this.objectRegistry = objectRegistry;
+    }
+
+    async getDefinitionAtPosition(file: DocumentIdentifier, position: number): Promise<readonly DefinitionInfo[] | undefined> {
+        return (await this.client.apiRequest("getDefinitionAtPosition", { snapshot: this.snapshotId, project: this.project.handle, file, position })) ?? undefined;
+    }
+
+    async getDefinitionAndBoundSpan(file: DocumentIdentifier, position: number): Promise<DefinitionInfoAndBoundSpan | undefined> {
+        return (await this.client.apiRequest("getDefinitionAndBoundSpan", { snapshot: this.snapshotId, project: this.project.handle, file, position })) ?? undefined;
+    }
+
+    async getTypeDefinitionAtPosition(file: DocumentIdentifier, position: number): Promise<readonly DefinitionInfo[] | undefined> {
+        return (await this.client.apiRequest("getTypeDefinitionAtPosition", { snapshot: this.snapshotId, project: this.project.handle, file, position })) ?? undefined;
+    }
+
+    async getImplementationAtPosition(file: DocumentIdentifier, position: number): Promise<readonly ImplementationLocation[] | undefined> {
+        return (await this.client.apiRequest("getImplementationAtPosition", { snapshot: this.snapshotId, project: this.project.handle, file, position })) ?? undefined;
+    }
+
+    async findReferences(file: DocumentIdentifier, position: number): Promise<ReferencedSymbol[] | undefined> {
+        return (await this.client.apiRequest("findReferences", { snapshot: this.snapshotId, project: this.project.handle, file, position })) ?? undefined;
+    }
+
+    async getReferencesAtPosition(file: DocumentIdentifier, position: number): Promise<ReferenceEntry[] | undefined> {
+        return (await this.client.apiRequest("getReferencesAtPosition", { snapshot: this.snapshotId, project: this.project.handle, file, position })) ?? undefined;
+    }
+
+    async getFileReferences(file: DocumentIdentifier): Promise<ReferenceEntry[]> {
+        return this.client.apiRequest("getFileReferences", { snapshot: this.snapshotId, project: this.project.handle, file });
+    }
+
+    async getRenameInfo(file: DocumentIdentifier, position: number, preferences?: UserPreferences): Promise<RenameInfo> {
+        return this.client.apiRequest("getRenameInfo", { snapshot: this.snapshotId, project: this.project.handle, file, position, preferences });
+    }
+
+    async findRenameLocations(file: DocumentIdentifier, position: number, findInStrings: boolean, findInComments: boolean, options?: UserPreferences | boolean): Promise<readonly RenameLocation[] | undefined> {
+        const preferences = typeof options === "boolean" ? { providePrefixAndSuffixTextForRename: options } : options;
+        return (await this.client.apiRequest("findRenameLocations", { snapshot: this.snapshotId, project: this.project.handle, file, position, findInStrings, findInComments, preferences })) ?? undefined;
+    }
+
+    async getEditsForFileRename(oldFilePath: DocumentIdentifier, newFilePath: DocumentIdentifier, formatOptions: FormatCodeSettings = {}, preferences?: UserPreferences): Promise<readonly FileTextChanges[]> {
+        return this.client.apiRequest("getEditsForFileRename", { snapshot: this.snapshotId, project: this.project.handle, file: oldFilePath, newFile: newFilePath, formatOptions, preferences });
+    }
+
+    async getQuickInfoAtPosition(file: DocumentIdentifier, position: number): Promise<QuickInfo | undefined> {
+        return (await this.client.apiRequest("getQuickInfoAtPosition", { snapshot: this.snapshotId, project: this.project.handle, file, position })) ?? undefined;
+    }
+
+    async getCompletionEntryDetails(file: DocumentIdentifier, position: number, entryName: string, formatOptions?: FormatCodeSettings, source?: string, preferences?: UserPreferences, data?: CompletionItemData): Promise<CompletionEntryDetails | undefined> {
+        return (await this.client.apiRequest("getCompletionEntryDetails", { snapshot: this.snapshotId, project: this.project.handle, file, position, name: entryName, formatOptions, source, preferences, data })) ?? undefined;
+    }
+
+    async organizeImports(file: DocumentIdentifier, mode?: OrganizeImportsMode, formatOptions?: FormatCodeSettings, preferences?: UserPreferences): Promise<readonly FileTextChanges[]> {
+        return this.client.apiRequest("organizeImports", {
+            snapshot: this.snapshotId,
+            project: this.project.handle,
+            file,
+            formatOptions,
+            preferences,
+            mode,
+        });
+    }
+
+    async getJsxClosingTagAtPosition(file: DocumentIdentifier, position: number): Promise<JsxClosingTagInfo | undefined> {
+        return (await this.client.apiRequest("getJsxClosingTagAtPosition", { snapshot: this.snapshotId, project: this.project.handle, file, position })) ?? undefined;
+    }
+
+    async getLinkedEditingRangeAtPosition(file: DocumentIdentifier, position: number): Promise<LinkedEditingInfo | undefined> {
+        return (await this.client.apiRequest("getLinkedEditingRangeAtPosition", { snapshot: this.snapshotId, project: this.project.handle, file, position })) ?? undefined;
+    }
+
+    async getFormattingEditsAfterKeystroke(file: DocumentIdentifier, position: number, key: string, formatOptions: FormatCodeSettings): Promise<TextChange[]> {
+        return this.client.apiRequest("getFormattingEditsAfterKeystroke", { snapshot: this.snapshotId, project: this.project.handle, file, start: position, key, formatOptions });
+    }
+
+    async getFormattingEditsForDocument(file: DocumentIdentifier, formatOptions: FormatCodeSettings): Promise<TextChange[]> {
+        return this.client.apiRequest("getFormattingEditsForDocument", { snapshot: this.snapshotId, project: this.project.handle, file, formatOptions });
+    }
+
+    async getFormattingEditsForRange(file: DocumentIdentifier, start: number, end: number, formatOptions: FormatCodeSettings): Promise<TextChange[]> {
+        return this.client.apiRequest("getFormattingEditsForRange", { snapshot: this.snapshotId, project: this.project.handle, file, start, end, formatOptions });
     }
 
     async getProgram(): Promise<Program> {

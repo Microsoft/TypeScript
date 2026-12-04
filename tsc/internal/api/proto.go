@@ -261,8 +261,26 @@ const (
 	MethodGetSignatureUsages          Method = "getSignatureUsages"
 
 	// Language service methods
-	MethodGetCompletionsAtPosition Method = "getCompletionsAtPosition"
-	MethodFormatNodeForInsertion   Method = "formatNodeForInsertion"
+	MethodGetCompletionsAtPosition         Method = "getCompletionsAtPosition"
+	MethodFormatNodeForInsertion           Method = "formatNodeForInsertion"
+	MethodGetDefinitionAtPosition          Method = "getDefinitionAtPosition"
+	MethodGetDefinitionAndBoundSpan        Method = "getDefinitionAndBoundSpan"
+	MethodGetTypeDefinitionAtPosition      Method = "getTypeDefinitionAtPosition"
+	MethodGetImplementationAtPosition      Method = "getImplementationAtPosition"
+	MethodFindReferences                   Method = "findReferences"
+	MethodGetReferencesAtPosition          Method = "getReferencesAtPosition"
+	MethodGetFileReferences                Method = "getFileReferences"
+	MethodGetRenameInfo                    Method = "getRenameInfo"
+	MethodFindRenameLocations              Method = "findRenameLocations"
+	MethodGetEditsForFileRename            Method = "getEditsForFileRename"
+	MethodGetQuickInfoAtPosition           Method = "getQuickInfoAtPosition"
+	MethodGetCompletionEntryDetails        Method = "getCompletionEntryDetails"
+	MethodOrganizeImports                  Method = "organizeImports"
+	MethodGetJsxClosingTagAtPosition       Method = "getJsxClosingTagAtPosition"
+	MethodGetLinkedEditingRangeAtPosition  Method = "getLinkedEditingRangeAtPosition"
+	MethodGetFormattingEditsAfterKeystroke Method = "getFormattingEditsAfterKeystroke"
+	MethodGetFormattingEditsForDocument    Method = "getFormattingEditsForDocument"
+	MethodGetFormattingEditsForRange       Method = "getFormattingEditsForRange"
 
 	// Diagnostic methods
 	MethodGetSyntacticDiagnostics         Method = "getSyntacticDiagnostics"
@@ -841,6 +859,24 @@ var unmarshalers = map[Method]func([]byte) (any, error){
 	MethodGetCompletionsAtPosition:                   unmarshallerFor[GetCompletionsAtPositionParams],
 	MethodPrintNode:                                  unmarshallerFor[PrintNodeParams],
 	MethodFormatNodeForInsertion:                     unmarshallerFor[FormatNodeForInsertionParams],
+	MethodGetDefinitionAtPosition:                    unmarshallerFor[EditorPositionParams],
+	MethodGetDefinitionAndBoundSpan:                  unmarshallerFor[EditorPositionParams],
+	MethodGetTypeDefinitionAtPosition:                unmarshallerFor[EditorPositionParams],
+	MethodGetImplementationAtPosition:                unmarshallerFor[EditorPositionParams],
+	MethodFindReferences:                             unmarshallerFor[EditorPositionParams],
+	MethodGetReferencesAtPosition:                    unmarshallerFor[EditorPositionParams],
+	MethodGetFileReferences:                          unmarshallerFor[EditorFileParams],
+	MethodGetRenameInfo:                              unmarshallerFor[EditorPositionParams],
+	MethodFindRenameLocations:                        unmarshallerFor[RenameLocationsParams],
+	MethodGetEditsForFileRename:                      unmarshallerFor[FileRenameParams],
+	MethodGetQuickInfoAtPosition:                     unmarshallerFor[EditorPositionParams],
+	MethodGetCompletionEntryDetails:                  unmarshallerFor[CompletionDetailsParams],
+	MethodOrganizeImports:                            unmarshallerFor[OrganizeImportsParams],
+	MethodGetJsxClosingTagAtPosition:                 unmarshallerFor[EditorPositionParams],
+	MethodGetLinkedEditingRangeAtPosition:            unmarshallerFor[EditorPositionParams],
+	MethodGetFormattingEditsAfterKeystroke:           unmarshallerFor[EditorFormattingParams],
+	MethodGetFormattingEditsForDocument:              unmarshallerFor[EditorFormattingParams],
+	MethodGetFormattingEditsForRange:                 unmarshallerFor[EditorFormattingParams],
 	MethodEmit:                                       unmarshallerFor[EmitParams],
 	MethodEmitToString:                               unmarshallerFor[EmitParams],
 	MethodGetEmitOutput:                              unmarshallerFor[GetEmitOutputParams],
@@ -1777,6 +1813,7 @@ type CompletionEntryResponse struct {
 	Detail       *string                              `json:"detail,omitempty"`
 	LabelDetails *CompletionEntryLabelDetailsResponse `json:"labelDetails,omitempty"`
 	Symbol       *SymbolResponse                      `json:"symbol,omitempty"`
+	Data         *lsproto.CompletionItemData          `json:"data,omitempty"`
 }
 
 // CompletionInfoResponse wraps a list of completion entries.

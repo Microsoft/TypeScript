@@ -190,6 +190,10 @@ func (p *UserPreferences) UnmarshalJSONFrom(dec *json.Decoder) error {
 	return nil
 }
 
+func (p UserPreferences) WithConfiguration(config map[string]any) UserPreferences {
+	return p.withConfig(config)
+}
+
 // IsATADisabled returns whether Automatic Type Acquisition is disabled based on user preferences.
 // It checks the unified setting (tsserver.automaticTypeAcquisition.enabled) first,
 // then falls back to the deprecated setting (disableAutomaticTypeAcquisition).

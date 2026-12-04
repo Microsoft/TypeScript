@@ -2,6 +2,7 @@ package contentmappertest_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -21,8 +22,14 @@ import (
 // stdio, exercising the same handler code that the in-process spawner runs over a pipe.
 const helperEnv = "TS_CONTENT_MAPPER_HELPER"
 
+const helperReady = "ready\n"
+
 func TestMain(m *testing.M) {
 	if os.Getenv(helperEnv) == "1" {
+		if _, err := io.WriteString(os.Stdout, helperReady); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 		_ = contentmappertest.Serve(context.Background(), stdio{})
 		os.Exit(0)
 	}
@@ -99,7 +106,18 @@ func (execSpawner) Spawn(command []string, dir string, stderr io.Writer) (io.Rea
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}
-	return &process{cmd: cmd, stdin: stdin, stdout: stdout}, nil
+	p := &process{cmd: cmd, stdin: stdin, stdout: stdout}
+	// Exclude subprocess startup from the host's protocol initialization deadline.
+	ready := make([]byte, len(helperReady))
+	if _, err := io.ReadFull(stdout, ready); err != nil {
+		_ = p.Close()
+		return nil, fmt.Errorf("wait for mapper helper startup: %w", err)
+	}
+	if string(ready) != helperReady {
+		_ = p.Close()
+		return nil, fmt.Errorf("unexpected mapper helper startup response: %q", ready)
+	}
+	return p, nil
 }
 
 // process adapts a spawned subprocess's stdio to an io.ReadWriteCloser: reads come from its stdout, writes

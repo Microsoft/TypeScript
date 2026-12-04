@@ -30,6 +30,7 @@ import { ModuleResolutionKind } from "../../../enums/moduleResolutionKind.js";
 import { NewLineKind } from "../../../enums/newLineKind.js";
 import { NodeBuilderFlags } from "../../../enums/nodeBuilderFlags.js";
 import { ObjectFlags } from "../../../enums/objectFlags.js";
+import { OrganizeImportsMode } from "../../../enums/organizeImportsMode.js";
 import { ScriptKind } from "../../../enums/scriptKind.js";
 import { SignatureFlags } from "../../../enums/signatureFlags.js";
 import { SignatureKind } from "../../../enums/signatureKind.js";
@@ -109,6 +110,8 @@ import type {
     CleanBuildResponse,
     CompactSymbolReference,
     CompilerOptions,
+    CompletionEntryDetails,
+    CompletionItemData,
     CompletionPreferences,
     ConditionalTypeRootResponse,
     ConfiguredProjectId,
@@ -118,19 +121,24 @@ import type {
     CreateSnapshotProgramParams as ProtocolCreateSnapshotProgramParams,
     CreateSnapshotResponse,
     CreateSourceFileOptions,
+    DefinitionInfo,
+    DefinitionInfoAndBoundSpan,
     Diagnostic,
     DocumentIdentifier,
     DocumentPosition,
     EmitOutputResponse as ProtocolEmitOutputResponse,
     FileNotifications,
+    FileTextChanges,
     FormatCodeSettings,
+    ImplementationLocation,
     ImportAdderAction,
     InferredProjectId,
     IntrinsicTypeMethod,
+    JsxClosingTagInfo,
     LanguageServerSnapshotChanges as ProtocolLanguageServerSnapshotChanges,
+    LinkedEditingInfo,
     ModuleResolutionEntry,
     ModuleResolutionSpec,
-    OrganizeImportsMode,
     PackageId,
     ParsedCommandLine,
     ProgramStatisticsResponse,
@@ -138,10 +146,15 @@ import type {
     ProjectReference,
     ProjectResponse,
     ProtocolSymbolResponse,
+    QuickInfo,
     RawCompilerOptions,
     ReadConfigFileResponse,
     ReconfigureSnapshotProgramParams as ProtocolReconfigureSnapshotProgramParams,
+    ReferencedSymbol,
+    ReferenceEntry,
     RelationCacheSizes,
+    RenameInfoResponse as RenameInfo,
+    RenameLocation,
     ResolutionMode,
     ResolvedModule,
     ResolvedTypeReferenceDirective,
@@ -156,6 +169,7 @@ import type {
     SymbolResponse,
     SymbolsPropertyMethod,
     SyntheticProjectId,
+    TextChange,
     TextEdit,
     TypeAcquisition,
     TypePropertyMethod,
@@ -237,8 +251,9 @@ export { sortAndDeduplicateDiagnostics } from "../diagnosticUtils.ts";
 export type { ClientTransportOptions, TransportOptionsBase } from "../options.ts";
 export { documentURIToFileName, fileNameToDocumentURI } from "../path.ts";
 export type { EmitContext, PrintNodeOptions, SynthesizedComment } from "../printer.ts";
+export type { CompletionEntryDetails, CompletionItemData as CompletionEntryData, DefinitionInfo, DefinitionInfoAndBoundSpan, DisplayJSDocTagInfo, DocumentSpan, FileTextChanges, ImplementationLocation, JsxClosingTagInfo, LinkedEditingInfo, QuickInfo, ReferencedSymbol, ReferencedSymbolDefinitionInfo, ReferenceEntry, RenameLocation, SymbolDisplayPart, TextChange, TextSpan } from "../proto.ts";
 export type { CompletionEntryLabelDetails, ImportSymbolAction } from "./types.ts";
-export { CheckFlags, CompletionItemKind, DiagnosticCategory, ElementFlags, EmitFlags, EmitOnly, IndexKind, JsxEmit, ModifierFlags, ModuleKind, ModuleResolutionKind, NodeBuilderFlags, ObjectFlags, ScriptKind, SignatureFlags, SignatureKind, SymbolFlags, SymbolFormatFlags, SymbolOwnerKind, TypeFlags, TypeFormatFlags, TypePredicateKind };
+export { CheckFlags, CompletionItemKind, DiagnosticCategory, ElementFlags, EmitFlags, EmitOnly, IndexKind, JsxEmit, ModifierFlags, ModuleKind, ModuleResolutionKind, NodeBuilderFlags, ObjectFlags, OrganizeImportsMode, ScriptKind, SignatureFlags, SignatureKind, SymbolFlags, SymbolFormatFlags, SymbolOwnerKind, TypeFlags, TypeFormatFlags, TypePredicateKind };
 export type {
     APIImportAdderAction as ImportAdderAction,
     APIOptions,
@@ -2893,6 +2908,328 @@ export class LanguageService {
         this.snapshotId = snapshotId;
         this.project = project;
         this.objectRegistry = objectRegistry;
+    }
+
+    get getDefinitionAtPosition(): {
+        (file: DocumentIdentifier, position: number): readonly DefinitionInfo[] | undefined;
+        gen(file: DocumentIdentifier, position: number): Generator<ProtocolRequest, readonly DefinitionInfo[] | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getDefinitionAtPosition",
+            function (file: DocumentIdentifier, position: number): readonly DefinitionInfo[] | undefined {
+                return (owner.client.apiRequest("getDefinitionAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+            function* (file: DocumentIdentifier, position: number): Generator<ProtocolRequest, readonly DefinitionInfo[] | undefined, ProtocolResponse["result"]> {
+                return (yield* apiRequest("getDefinitionAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+        );
+    }
+
+    get getDefinitionAndBoundSpan(): {
+        (file: DocumentIdentifier, position: number): DefinitionInfoAndBoundSpan | undefined;
+        gen(file: DocumentIdentifier, position: number): Generator<ProtocolRequest, DefinitionInfoAndBoundSpan | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getDefinitionAndBoundSpan",
+            function (file: DocumentIdentifier, position: number): DefinitionInfoAndBoundSpan | undefined {
+                return (owner.client.apiRequest("getDefinitionAndBoundSpan", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+            function* (file: DocumentIdentifier, position: number): Generator<ProtocolRequest, DefinitionInfoAndBoundSpan | undefined, ProtocolResponse["result"]> {
+                return (yield* apiRequest("getDefinitionAndBoundSpan", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+        );
+    }
+
+    get getTypeDefinitionAtPosition(): {
+        (file: DocumentIdentifier, position: number): readonly DefinitionInfo[] | undefined;
+        gen(file: DocumentIdentifier, position: number): Generator<ProtocolRequest, readonly DefinitionInfo[] | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getTypeDefinitionAtPosition",
+            function (file: DocumentIdentifier, position: number): readonly DefinitionInfo[] | undefined {
+                return (owner.client.apiRequest("getTypeDefinitionAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+            function* (file: DocumentIdentifier, position: number): Generator<ProtocolRequest, readonly DefinitionInfo[] | undefined, ProtocolResponse["result"]> {
+                return (yield* apiRequest("getTypeDefinitionAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+        );
+    }
+
+    get getImplementationAtPosition(): {
+        (file: DocumentIdentifier, position: number): readonly ImplementationLocation[] | undefined;
+        gen(file: DocumentIdentifier, position: number): Generator<ProtocolRequest, readonly ImplementationLocation[] | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getImplementationAtPosition",
+            function (file: DocumentIdentifier, position: number): readonly ImplementationLocation[] | undefined {
+                return (owner.client.apiRequest("getImplementationAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+            function* (file: DocumentIdentifier, position: number): Generator<ProtocolRequest, readonly ImplementationLocation[] | undefined, ProtocolResponse["result"]> {
+                return (yield* apiRequest("getImplementationAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+        );
+    }
+
+    get findReferences(): {
+        (file: DocumentIdentifier, position: number): ReferencedSymbol[] | undefined;
+        gen(file: DocumentIdentifier, position: number): Generator<ProtocolRequest, ReferencedSymbol[] | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "findReferences",
+            function (file: DocumentIdentifier, position: number): ReferencedSymbol[] | undefined {
+                return (owner.client.apiRequest("findReferences", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+            function* (file: DocumentIdentifier, position: number): Generator<ProtocolRequest, ReferencedSymbol[] | undefined, ProtocolResponse["result"]> {
+                return (yield* apiRequest("findReferences", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+        );
+    }
+
+    get getReferencesAtPosition(): {
+        (file: DocumentIdentifier, position: number): ReferenceEntry[] | undefined;
+        gen(file: DocumentIdentifier, position: number): Generator<ProtocolRequest, ReferenceEntry[] | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getReferencesAtPosition",
+            function (file: DocumentIdentifier, position: number): ReferenceEntry[] | undefined {
+                return (owner.client.apiRequest("getReferencesAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+            function* (file: DocumentIdentifier, position: number): Generator<ProtocolRequest, ReferenceEntry[] | undefined, ProtocolResponse["result"]> {
+                return (yield* apiRequest("getReferencesAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+        );
+    }
+
+    get getFileReferences(): {
+        (file: DocumentIdentifier): ReferenceEntry[];
+        gen(file: DocumentIdentifier): Generator<ProtocolRequest, ReferenceEntry[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getFileReferences",
+            function (file: DocumentIdentifier): ReferenceEntry[] {
+                return owner.client.apiRequest("getFileReferences", { snapshot: owner.snapshotId, project: owner.project.handle, file });
+            },
+            function* (file: DocumentIdentifier): Generator<ProtocolRequest, ReferenceEntry[], ProtocolResponse["result"]> {
+                return yield* apiRequest("getFileReferences", { snapshot: owner.snapshotId, project: owner.project.handle, file });
+            },
+        );
+    }
+
+    get getRenameInfo(): {
+        (file: DocumentIdentifier, position: number, preferences?: UserPreferences): RenameInfo;
+        gen(file: DocumentIdentifier, position: number, preferences?: UserPreferences): Generator<ProtocolRequest, RenameInfo, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getRenameInfo",
+            function (file: DocumentIdentifier, position: number, preferences?: UserPreferences): RenameInfo {
+                return owner.client.apiRequest("getRenameInfo", { snapshot: owner.snapshotId, project: owner.project.handle, file, position, preferences });
+            },
+            function* (file: DocumentIdentifier, position: number, preferences?: UserPreferences): Generator<ProtocolRequest, RenameInfo, ProtocolResponse["result"]> {
+                return yield* apiRequest("getRenameInfo", { snapshot: owner.snapshotId, project: owner.project.handle, file, position, preferences });
+            },
+        );
+    }
+
+    get findRenameLocations(): {
+        (file: DocumentIdentifier, position: number, findInStrings: boolean, findInComments: boolean, options?: UserPreferences | boolean): readonly RenameLocation[] | undefined;
+        gen(file: DocumentIdentifier, position: number, findInStrings: boolean, findInComments: boolean, options?: UserPreferences | boolean): Generator<ProtocolRequest, readonly RenameLocation[] | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "findRenameLocations",
+            function (file: DocumentIdentifier, position: number, findInStrings: boolean, findInComments: boolean, options?: UserPreferences | boolean): readonly RenameLocation[] | undefined {
+                const preferences = typeof options === "boolean" ? { providePrefixAndSuffixTextForRename: options } : options;
+                return (owner.client.apiRequest("findRenameLocations", { snapshot: owner.snapshotId, project: owner.project.handle, file, position, findInStrings, findInComments, preferences })) ?? undefined;
+            },
+            function* (file: DocumentIdentifier, position: number, findInStrings: boolean, findInComments: boolean, options?: UserPreferences | boolean): Generator<ProtocolRequest, readonly RenameLocation[] | undefined, ProtocolResponse["result"]> {
+                const preferences = typeof options === "boolean" ? { providePrefixAndSuffixTextForRename: options } : options;
+                return (yield* apiRequest("findRenameLocations", { snapshot: owner.snapshotId, project: owner.project.handle, file, position, findInStrings, findInComments, preferences })) ?? undefined;
+            },
+        );
+    }
+
+    get getEditsForFileRename(): {
+        (oldFilePath: DocumentIdentifier, newFilePath: DocumentIdentifier, formatOptions?: FormatCodeSettings, preferences?: UserPreferences): readonly FileTextChanges[];
+        gen(oldFilePath: DocumentIdentifier, newFilePath: DocumentIdentifier, formatOptions?: FormatCodeSettings, preferences?: UserPreferences): Generator<ProtocolRequest, readonly FileTextChanges[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getEditsForFileRename",
+            function (oldFilePath: DocumentIdentifier, newFilePath: DocumentIdentifier, formatOptions: FormatCodeSettings = {}, preferences?: UserPreferences): readonly FileTextChanges[] {
+                return owner.client.apiRequest("getEditsForFileRename", { snapshot: owner.snapshotId, project: owner.project.handle, file: oldFilePath, newFile: newFilePath, formatOptions, preferences });
+            },
+            function* (oldFilePath: DocumentIdentifier, newFilePath: DocumentIdentifier, formatOptions: FormatCodeSettings = {}, preferences?: UserPreferences): Generator<ProtocolRequest, readonly FileTextChanges[], ProtocolResponse["result"]> {
+                return yield* apiRequest("getEditsForFileRename", { snapshot: owner.snapshotId, project: owner.project.handle, file: oldFilePath, newFile: newFilePath, formatOptions, preferences });
+            },
+        );
+    }
+
+    get getQuickInfoAtPosition(): {
+        (file: DocumentIdentifier, position: number): QuickInfo | undefined;
+        gen(file: DocumentIdentifier, position: number): Generator<ProtocolRequest, QuickInfo | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getQuickInfoAtPosition",
+            function (file: DocumentIdentifier, position: number): QuickInfo | undefined {
+                return (owner.client.apiRequest("getQuickInfoAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+            function* (file: DocumentIdentifier, position: number): Generator<ProtocolRequest, QuickInfo | undefined, ProtocolResponse["result"]> {
+                return (yield* apiRequest("getQuickInfoAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+        );
+    }
+
+    get getCompletionEntryDetails(): {
+        (file: DocumentIdentifier, position: number, entryName: string, formatOptions?: FormatCodeSettings, source?: string, preferences?: UserPreferences, data?: CompletionItemData): CompletionEntryDetails | undefined;
+        gen(file: DocumentIdentifier, position: number, entryName: string, formatOptions?: FormatCodeSettings, source?: string, preferences?: UserPreferences, data?: CompletionItemData): Generator<ProtocolRequest, CompletionEntryDetails | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getCompletionEntryDetails",
+            function (file: DocumentIdentifier, position: number, entryName: string, formatOptions?: FormatCodeSettings, source?: string, preferences?: UserPreferences, data?: CompletionItemData): CompletionEntryDetails | undefined {
+                return (owner.client.apiRequest("getCompletionEntryDetails", { snapshot: owner.snapshotId, project: owner.project.handle, file, position, name: entryName, formatOptions, source, preferences, data })) ?? undefined;
+            },
+            function* (file: DocumentIdentifier, position: number, entryName: string, formatOptions?: FormatCodeSettings, source?: string, preferences?: UserPreferences, data?: CompletionItemData): Generator<ProtocolRequest, CompletionEntryDetails | undefined, ProtocolResponse["result"]> {
+                return (yield* apiRequest("getCompletionEntryDetails", { snapshot: owner.snapshotId, project: owner.project.handle, file, position, name: entryName, formatOptions, source, preferences, data })) ?? undefined;
+            },
+        );
+    }
+
+    get organizeImports(): {
+        (file: DocumentIdentifier, mode?: OrganizeImportsMode, formatOptions?: FormatCodeSettings, preferences?: UserPreferences): readonly FileTextChanges[];
+        gen(file: DocumentIdentifier, mode?: OrganizeImportsMode, formatOptions?: FormatCodeSettings, preferences?: UserPreferences): Generator<ProtocolRequest, readonly FileTextChanges[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "organizeImports",
+            function (file: DocumentIdentifier, mode?: OrganizeImportsMode, formatOptions?: FormatCodeSettings, preferences?: UserPreferences): readonly FileTextChanges[] {
+                return owner.client.apiRequest("organizeImports", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    file,
+                    formatOptions,
+                    preferences,
+                    mode,
+                });
+            },
+            function* (file: DocumentIdentifier, mode?: OrganizeImportsMode, formatOptions?: FormatCodeSettings, preferences?: UserPreferences): Generator<ProtocolRequest, readonly FileTextChanges[], ProtocolResponse["result"]> {
+                return yield* apiRequest("organizeImports", {
+                    snapshot: owner.snapshotId,
+                    project: owner.project.handle,
+                    file,
+                    formatOptions,
+                    preferences,
+                    mode,
+                });
+            },
+        );
+    }
+
+    get getJsxClosingTagAtPosition(): {
+        (file: DocumentIdentifier, position: number): JsxClosingTagInfo | undefined;
+        gen(file: DocumentIdentifier, position: number): Generator<ProtocolRequest, JsxClosingTagInfo | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getJsxClosingTagAtPosition",
+            function (file: DocumentIdentifier, position: number): JsxClosingTagInfo | undefined {
+                return (owner.client.apiRequest("getJsxClosingTagAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+            function* (file: DocumentIdentifier, position: number): Generator<ProtocolRequest, JsxClosingTagInfo | undefined, ProtocolResponse["result"]> {
+                return (yield* apiRequest("getJsxClosingTagAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+        );
+    }
+
+    get getLinkedEditingRangeAtPosition(): {
+        (file: DocumentIdentifier, position: number): LinkedEditingInfo | undefined;
+        gen(file: DocumentIdentifier, position: number): Generator<ProtocolRequest, LinkedEditingInfo | undefined, ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getLinkedEditingRangeAtPosition",
+            function (file: DocumentIdentifier, position: number): LinkedEditingInfo | undefined {
+                return (owner.client.apiRequest("getLinkedEditingRangeAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+            function* (file: DocumentIdentifier, position: number): Generator<ProtocolRequest, LinkedEditingInfo | undefined, ProtocolResponse["result"]> {
+                return (yield* apiRequest("getLinkedEditingRangeAtPosition", { snapshot: owner.snapshotId, project: owner.project.handle, file, position })) ?? undefined;
+            },
+        );
+    }
+
+    get getFormattingEditsAfterKeystroke(): {
+        (file: DocumentIdentifier, position: number, key: string, formatOptions: FormatCodeSettings): TextChange[];
+        gen(file: DocumentIdentifier, position: number, key: string, formatOptions: FormatCodeSettings): Generator<ProtocolRequest, TextChange[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getFormattingEditsAfterKeystroke",
+            function (file: DocumentIdentifier, position: number, key: string, formatOptions: FormatCodeSettings): TextChange[] {
+                return owner.client.apiRequest("getFormattingEditsAfterKeystroke", { snapshot: owner.snapshotId, project: owner.project.handle, file, start: position, key, formatOptions });
+            },
+            function* (file: DocumentIdentifier, position: number, key: string, formatOptions: FormatCodeSettings): Generator<ProtocolRequest, TextChange[], ProtocolResponse["result"]> {
+                return yield* apiRequest("getFormattingEditsAfterKeystroke", { snapshot: owner.snapshotId, project: owner.project.handle, file, start: position, key, formatOptions });
+            },
+        );
+    }
+
+    get getFormattingEditsForDocument(): {
+        (file: DocumentIdentifier, formatOptions: FormatCodeSettings): TextChange[];
+        gen(file: DocumentIdentifier, formatOptions: FormatCodeSettings): Generator<ProtocolRequest, TextChange[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getFormattingEditsForDocument",
+            function (file: DocumentIdentifier, formatOptions: FormatCodeSettings): TextChange[] {
+                return owner.client.apiRequest("getFormattingEditsForDocument", { snapshot: owner.snapshotId, project: owner.project.handle, file, formatOptions });
+            },
+            function* (file: DocumentIdentifier, formatOptions: FormatCodeSettings): Generator<ProtocolRequest, TextChange[], ProtocolResponse["result"]> {
+                return yield* apiRequest("getFormattingEditsForDocument", { snapshot: owner.snapshotId, project: owner.project.handle, file, formatOptions });
+            },
+        );
+    }
+
+    get getFormattingEditsForRange(): {
+        (file: DocumentIdentifier, start: number, end: number, formatOptions: FormatCodeSettings): TextChange[];
+        gen(file: DocumentIdentifier, start: number, end: number, formatOptions: FormatCodeSettings): Generator<ProtocolRequest, TextChange[], ProtocolResponse["result"]>;
+    } {
+        const owner = this;
+        return cacheGeneratorMethod(
+            owner,
+            "getFormattingEditsForRange",
+            function (file: DocumentIdentifier, start: number, end: number, formatOptions: FormatCodeSettings): TextChange[] {
+                return owner.client.apiRequest("getFormattingEditsForRange", { snapshot: owner.snapshotId, project: owner.project.handle, file, start, end, formatOptions });
+            },
+            function* (file: DocumentIdentifier, start: number, end: number, formatOptions: FormatCodeSettings): Generator<ProtocolRequest, TextChange[], ProtocolResponse["result"]> {
+                return yield* apiRequest("getFormattingEditsForRange", { snapshot: owner.snapshotId, project: owner.project.handle, file, start, end, formatOptions });
+            },
+        );
     }
 
     get getProgram(): {

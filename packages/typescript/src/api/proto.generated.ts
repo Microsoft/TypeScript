@@ -224,6 +224,24 @@ export interface APIMethodInfo {
     getSignatureUsages: APIMethod<GetSignatureUsagesParams, SignatureUsageResponse[] | null>;
     getCompletionsAtPosition: APIMethod<GetCompletionsAtPositionParams, CompletionInfoResponse | null>;
     formatNodeForInsertion: APIMethod<FormatNodeForInsertionParams, string>;
+    getDefinitionAtPosition: APIMethod<EditorPositionParams, DefinitionInfo[] | null>;
+    getDefinitionAndBoundSpan: APIMethod<EditorPositionParams, DefinitionInfoAndBoundSpan | null>;
+    getTypeDefinitionAtPosition: APIMethod<EditorPositionParams, DefinitionInfo[] | null>;
+    getImplementationAtPosition: APIMethod<EditorPositionParams, ImplementationLocation[] | null>;
+    findReferences: APIMethod<EditorPositionParams, ReferencedSymbol[] | null>;
+    getReferencesAtPosition: APIMethod<EditorPositionParams, ReferenceEntry[] | null>;
+    getFileReferences: APIMethod<EditorFileParams, ReferenceEntry[]>;
+    getRenameInfo: APIMethod<EditorPositionParams, RenameInfoResponse>;
+    findRenameLocations: APIMethod<RenameLocationsParams, RenameLocation[] | null>;
+    getEditsForFileRename: APIMethod<FileRenameParams, FileTextChanges[]>;
+    getQuickInfoAtPosition: APIMethod<EditorPositionParams, QuickInfo | null>;
+    getCompletionEntryDetails: APIMethod<CompletionDetailsParams, CompletionEntryDetails | null>;
+    organizeImports: APIMethod<OrganizeImportsParams, FileTextChanges[]>;
+    getJsxClosingTagAtPosition: APIMethod<EditorPositionParams, JsxClosingTagInfo | null>;
+    getLinkedEditingRangeAtPosition: APIMethod<EditorPositionParams, LinkedEditingInfo | null>;
+    getFormattingEditsAfterKeystroke: APIMethod<EditorFormattingParams, TextChange[]>;
+    getFormattingEditsForDocument: APIMethod<EditorFormattingParams, TextChange[]>;
+    getFormattingEditsForRange: APIMethod<EditorFormattingParams, TextChange[]>;
     getSyntacticDiagnostics: APIMethod<GetDiagnosticsParams, DiagnosticResponse[] | null>;
     getBindDiagnostics: APIMethod<GetDiagnosticsParams, DiagnosticResponse[] | null>;
     getSemanticDiagnostics: APIMethod<GetDiagnosticsParams, DiagnosticResponse[] | null>;
@@ -1211,6 +1229,129 @@ export interface FormatNodeForInsertionParams {
     data: string;
 }
 
+export interface EditorPositionParams extends EditorFileParams {
+    position: number;
+}
+
+export interface DefinitionInfo extends DocumentSpan {
+    kind: string;
+    name: string;
+    containerKind: string;
+    containerName: string;
+    unverified?: boolean | undefined;
+}
+
+export interface DefinitionInfoAndBoundSpan {
+    definitions?: DefinitionInfo[] | undefined;
+    textSpan: TextSpan;
+}
+
+export interface ImplementationLocation extends DocumentSpan {
+    kind: string;
+    displayParts: SymbolDisplayPart[];
+}
+
+export interface ReferencedSymbol {
+    definition: ReferencedSymbolDefinitionInfo;
+    references: ReferenceEntry[];
+}
+
+export interface ReferenceEntry extends DocumentSpan {
+    isWriteAccess: boolean;
+    isInString?: boolean | undefined;
+    isDefinition?: boolean | undefined;
+}
+
+export interface EditorFileParams {
+    snapshot: number;
+    project: number;
+    file: DocumentIdentifier;
+    preferences?: unknown | undefined;
+    formatOptions?: unknown | undefined;
+}
+
+export interface RenameInfoResponse {
+    canRename: boolean;
+    localizedErrorMessage: string;
+    displayName: string;
+    fullDisplayName: string;
+    kind: string;
+    kindModifiers: string;
+    triggerSpan: TextSpan;
+    fileToRename?: RootedPath | undefined;
+}
+
+export interface RenameLocationsParams extends EditorPositionParams {
+    findInStrings: boolean;
+    findInComments: boolean;
+}
+
+export interface RenameLocation extends DocumentSpan {
+    prefixText?: string | undefined;
+    suffixText?: string | undefined;
+}
+
+export interface FileRenameParams extends EditorFileParams {
+    newFile: DocumentIdentifier;
+}
+
+export interface FileTextChanges {
+    fileName: RootedFilePath;
+    textChanges: TextChange[];
+    isNewFile?: boolean | undefined;
+}
+
+export interface QuickInfo {
+    kind: string;
+    kindModifiers: string;
+    textSpan: TextSpan;
+    displayParts: SymbolDisplayPart[];
+    documentation: SymbolDisplayPart[];
+    tags: DisplayJSDocTagInfo[];
+}
+
+export interface CompletionDetailsParams extends EditorPositionParams {
+    name: string;
+    source?: string | undefined;
+    data?: CompletionItemData | undefined;
+}
+
+export interface CompletionEntryDetails {
+    name: string;
+    kind: string;
+    kindModifiers: string;
+    displayParts: SymbolDisplayPart[];
+    documentation: SymbolDisplayPart[];
+    tags: DisplayJSDocTagInfo[];
+    codeActions?: CompletionCodeAction[] | undefined;
+    source?: SymbolDisplayPart[] | undefined;
+    sourceDisplay?: SymbolDisplayPart[] | undefined;
+}
+
+export interface OrganizeImportsParams extends EditorFileParams {
+    mode?: OrganizeImportsMode | undefined;
+}
+
+export interface JsxClosingTagInfo {
+    newText: string;
+}
+
+export interface LinkedEditingInfo {
+    ranges: TextSpan[];
+    wordPattern?: string | undefined;
+}
+
+export interface EditorFormattingParams extends EditorFileParams {
+    start?: number | undefined;
+    end?: number | undefined;
+    key?: string | undefined;
+}
+
+export interface TextChange {
+    span: TextSpan;
+    newText: string;
+}
+
 /** GetDiagnosticsParams are parameters for per-file diagnostic methods. */
 export interface GetDiagnosticsParams {
     snapshot: number;
@@ -1374,6 +1515,8 @@ export interface BatchRequest {
         | "disposeBuildOrchestrator"
         | "emit"
         | "emitToString"
+        | "findReferences"
+        | "findRenameLocations"
         | "formatNodeForInsertion"
         | "getAliasSymbolOfType"
         | "getAliasTypeArgumentsOfType"
@@ -1393,6 +1536,7 @@ export interface BatchRequest {
         | "getBooleanType"
         | "getCachedSourceFile"
         | "getCheckTypeOfType"
+        | "getCompletionEntryDetails"
         | "getCompletionsAtPosition"
         | "getConfigFileNames"
         | "getConfigFileParsingDiagnostics"
@@ -1410,8 +1554,11 @@ export interface BatchRequest {
         | "getDefaultFormatCodeSettings"
         | "getDefaultFromTypeParameter"
         | "getDefaultProjectForFile"
+        | "getDefinitionAndBoundSpan"
+        | "getDefinitionAtPosition"
         | "getDocumentationComment"
         | "getESSymbolType"
+        | "getEditsForFileRename"
         | "getEffectiveTypeRoots"
         | "getEmitOutput"
         | "getExportSpecifierLocalTargetSymbol"
@@ -1422,17 +1569,24 @@ export interface BatchRequest {
         | "getExtendsTypeOfType"
         | "getFalseType"
         | "getFalseTypeOfConditionalType"
+        | "getFileReferences"
+        | "getFormattingEditsAfterKeystroke"
+        | "getFormattingEditsForDocument"
+        | "getFormattingEditsForRange"
         | "getFreshTypeOfType"
         | "getFullyQualifiedName"
         | "getGlobalDiagnostics"
         | "getImmediateAliasedSymbol"
+        | "getImplementationAtPosition"
         | "getImportAdderEdits"
         | "getIndexInfoOfType"
         | "getIndexInfosOfType"
         | "getIndexTypeOfType"
         | "getJavaScriptEmit"
         | "getJsDocTags"
+        | "getJsxClosingTagAtPosition"
         | "getJsxIntrinsicTagNamesAt"
+        | "getLinkedEditingRangeAtPosition"
         | "getLocalTypeParametersOfType"
         | "getMemberInModuleExports"
         | "getMembersOfSymbol"
@@ -1461,10 +1615,13 @@ export interface BatchRequest {
         | "getPropertiesOfType"
         | "getPropertyOfType"
         | "getPropertySymbolOfDestructuringAssignment"
+        | "getQuickInfoAtPosition"
         | "getReducedType"
         | "getReferencedSymbolsForNode"
+        | "getReferencesAtPosition"
         | "getReferencesToSymbolInFile"
         | "getRegularTypeOfType"
+        | "getRenameInfo"
         | "getResolvedModule"
         | "getResolvedModuleFromModuleSpecifier"
         | "getResolvedSignature"
@@ -1512,6 +1669,7 @@ export interface BatchRequest {
         | "getTypeAtLocation"
         | "getTypeAtLocations"
         | "getTypeAtPosition"
+        | "getTypeDefinitionAtPosition"
         | "getTypeFromTypeNode"
         | "getTypeOfAssignmentPattern"
         | "getTypeOfPropertyOfType"
@@ -1541,6 +1699,7 @@ export interface BatchRequest {
         | "isReadonlySymbol"
         | "isTypeAssignableTo"
         | "isValidPropertyAccess"
+        | "organizeImports"
         | "parseCommandLine"
         | "parseConfigFile"
         | "parseConfigFileTextToJson"
@@ -1592,6 +1751,8 @@ export interface BatchResponse {
         | "disposeBuildOrchestrator"
         | "emit"
         | "emitToString"
+        | "findReferences"
+        | "findRenameLocations"
         | "formatNodeForInsertion"
         | "getAliasSymbolOfType"
         | "getAliasTypeArgumentsOfType"
@@ -1611,6 +1772,7 @@ export interface BatchResponse {
         | "getBooleanType"
         | "getCachedSourceFile"
         | "getCheckTypeOfType"
+        | "getCompletionEntryDetails"
         | "getCompletionsAtPosition"
         | "getConfigFileNames"
         | "getConfigFileParsingDiagnostics"
@@ -1628,8 +1790,11 @@ export interface BatchResponse {
         | "getDefaultFormatCodeSettings"
         | "getDefaultFromTypeParameter"
         | "getDefaultProjectForFile"
+        | "getDefinitionAndBoundSpan"
+        | "getDefinitionAtPosition"
         | "getDocumentationComment"
         | "getESSymbolType"
+        | "getEditsForFileRename"
         | "getEffectiveTypeRoots"
         | "getEmitOutput"
         | "getExportSpecifierLocalTargetSymbol"
@@ -1640,17 +1805,24 @@ export interface BatchResponse {
         | "getExtendsTypeOfType"
         | "getFalseType"
         | "getFalseTypeOfConditionalType"
+        | "getFileReferences"
+        | "getFormattingEditsAfterKeystroke"
+        | "getFormattingEditsForDocument"
+        | "getFormattingEditsForRange"
         | "getFreshTypeOfType"
         | "getFullyQualifiedName"
         | "getGlobalDiagnostics"
         | "getImmediateAliasedSymbol"
+        | "getImplementationAtPosition"
         | "getImportAdderEdits"
         | "getIndexInfoOfType"
         | "getIndexInfosOfType"
         | "getIndexTypeOfType"
         | "getJavaScriptEmit"
         | "getJsDocTags"
+        | "getJsxClosingTagAtPosition"
         | "getJsxIntrinsicTagNamesAt"
+        | "getLinkedEditingRangeAtPosition"
         | "getLocalTypeParametersOfType"
         | "getMemberInModuleExports"
         | "getMembersOfSymbol"
@@ -1679,10 +1851,13 @@ export interface BatchResponse {
         | "getPropertiesOfType"
         | "getPropertyOfType"
         | "getPropertySymbolOfDestructuringAssignment"
+        | "getQuickInfoAtPosition"
         | "getReducedType"
         | "getReferencedSymbolsForNode"
+        | "getReferencesAtPosition"
         | "getReferencesToSymbolInFile"
         | "getRegularTypeOfType"
+        | "getRenameInfo"
         | "getResolvedModule"
         | "getResolvedModuleFromModuleSpecifier"
         | "getResolvedSignature"
@@ -1730,6 +1905,7 @@ export interface BatchResponse {
         | "getTypeAtLocation"
         | "getTypeAtLocations"
         | "getTypeAtPosition"
+        | "getTypeDefinitionAtPosition"
         | "getTypeFromTypeNode"
         | "getTypeOfAssignmentPattern"
         | "getTypeOfPropertyOfType"
@@ -1759,6 +1935,7 @@ export interface BatchResponse {
         | "isReadonlySymbol"
         | "isTypeAssignableTo"
         | "isValidPropertyAccess"
+        | "organizeImports"
         | "parseCommandLine"
         | "parseConfigFile"
         | "parseConfigFileTextToJson"
@@ -1986,6 +2163,57 @@ export interface CompletionEntryResponse {
     detail?: string | undefined;
     labelDetails?: CompletionEntryLabelDetailsResponse | undefined;
     symbol?: SymbolResponse | undefined;
+    data?: CompletionItemData | undefined;
+}
+
+export interface DocumentSpan {
+    textSpan: TextSpan;
+    fileName: RootedFilePath;
+    contextSpan?: TextSpan | undefined;
+    originalTextSpan?: TextSpan | undefined;
+    originalFileName?: RootedFilePath | undefined;
+    originalContextSpan?: TextSpan | undefined;
+}
+
+export interface TextSpan {
+    start: number;
+    length: number;
+}
+
+export interface SymbolDisplayPart {
+    text: string;
+    kind: string;
+}
+
+export interface ReferencedSymbolDefinitionInfo extends DefinitionInfo {
+    displayParts: SymbolDisplayPart[];
+}
+
+export interface DisplayJSDocTagInfo {
+    name: string;
+    text?: SymbolDisplayPart[] | undefined;
+}
+
+/** CompletionItemData is preserved on a CompletionItem between CompletionRequest and CompletionResolveRequest. */
+export interface CompletionItemData {
+    /** The file name where the completion was requested. */
+    fileName?: string | undefined;
+    /** The position where the completion was requested. */
+    position?: number | undefined;
+    /** Zero-based index into the canonical file's supplemental source files. Absent when the completion was requested in the canonical file. */
+    supplementalFileIndex?: number | undefined;
+    /** Special source value for disambiguation. */
+    source?: string | undefined;
+    /** The name of the completion item. */
+    name?: string | undefined;
+    /** Auto-import data for this completion item. */
+    autoImport?: AutoImportFix | undefined;
+    isImportStatementCompletion?: boolean | undefined;
+}
+
+export interface CompletionCodeAction {
+    description: string;
+    changes: FileTextChanges[];
 }
 
 export interface DiagnosticPositionResponse {
@@ -2091,6 +2319,21 @@ export interface CompletionEntryLabelDetailsResponse {
     description?: string | undefined;
 }
 
+/** AutoImportFix contains information about an auto-import suggestion. */
+export interface AutoImportFix {
+    kind?: number | undefined;
+    name?: string | undefined;
+    importKind: number;
+    useRequire?: boolean | undefined;
+    addAsTypeOnly: number;
+    /** The module specifier for this auto-import. */
+    moduleSpecifier?: string | undefined;
+    /** Index of the import to modify when adding to an existing import declaration. */
+    importIndex: number;
+    usagePosition?: Position | undefined;
+    namespacePrefix?: string | undefined;
+}
+
 /** PrintSynthesizedComment is a synthetic comment attached to a node via EmitContext */
 export interface PrintSynthesizedComment {
     kind: number;
@@ -2109,6 +2352,47 @@ export interface StaticModuleResolution {
     resolvedFileName?: DocumentIdentifier | undefined;
     originalPath?: DocumentIdentifier | undefined;
     packageId?: PackageId | undefined;
+}
+
+/**
+ * Position in a text document expressed as zero-based line and character
+ * offset. Prior to 3.17 the offsets were always based on a UTF-16 string
+ * representation. So a string of the form `a𐐀b` the character offset of the
+ * character `a` is 0, the character offset of `𐐀` is 1 and the character
+ * offset of b is 3 since `𐐀` is represented using two code units in UTF-16.
+ * Since 3.17 clients and servers can agree on a different string encoding
+ * representation (e.g. UTF-8). The client announces it's supported encoding
+ * via the client capability [`general.positionEncodings`](https://microsoft.github.io/language-server-protocol/specifications/specification-current/#clientCapabilities).
+ * The value is an array of position encodings the client supports, with
+ * decreasing preference (e.g. the encoding at index `0` is the most preferred
+ * one). To stay backwards compatible the only mandatory encoding is UTF-16
+ * represented via the string `utf-16`. The server can pick one of the
+ * encodings offered by the client and signals that encoding back to the
+ * client via the initialize result's property
+ * [`capabilities.positionEncoding`](https://microsoft.github.io/language-server-protocol/specifications/specification-current/#serverCapabilities). If the string value
+ * `utf-16` is missing from the client's capability `general.positionEncodings`
+ * servers can safely assume that the client supports UTF-16. If the server
+ * omits the position encoding in its initialize result the encoding defaults
+ * to the string value `utf-16`. Implementation considerations: since the
+ * conversion from one encoding into another requires the content of the
+ * file / line the conversion is best done where the file is read which is
+ * usually on the server side.
+ *
+ * Positions are line end character agnostic. So you can not specify a position
+ * that denotes `\r|\n` or `\n|` where `|` represents the character offset.
+ *
+ * Since: 3.17.0 - support for negotiated position encoding.
+ */
+export interface Position {
+    /** Line position in a document (zero-based). */
+    line: number;
+    /**
+     * Character offset on a line in a document (zero-based).
+     *
+     * The meaning of this offset is determined by the negotiated
+     * `PositionEncodingKind`.
+     */
+    character: number;
 }
 
 /**

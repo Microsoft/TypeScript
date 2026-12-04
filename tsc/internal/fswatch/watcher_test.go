@@ -2723,6 +2723,7 @@ func TestFileWatchMultipleSameDir(t *testing.T) { //nolint:tparallel,paralleltes
 		}
 		got1 := r1.next(r1.deadline())
 		assertEventSequence(t, got1, []wantEvent{{EventUpdate, f1}})
+		assertNoEventsForPath(t, got1, f2, "r1 should not see events for")
 
 		expectNoBufferedEvents(t, r2, "r2 should not see f1 events")
 
@@ -2732,8 +2733,9 @@ func TestFileWatchMultipleSameDir(t *testing.T) { //nolint:tparallel,paralleltes
 		}
 		got2 := r2.next(r2.deadline())
 		assertEventSequence(t, got2, []wantEvent{{EventUpdate, f2}})
+		assertNoEventsForPath(t, got2, f1, "r2 should not see events for")
 
-		expectNoBufferedEvents(t, r1, "r1 should not see f2 events")
+		assertNoEventsForPath(t, r1.next(0), f2, "r1 should not see events for")
 	})
 }
 

@@ -3000,6 +3000,63 @@ describe("LanguageService - imports", { concurrency }, () => {
     });
 });
 
+describe("LanguageService - getProgram", { concurrency }, () => {
+    test("keeps configured and synthetic project programs separate", async () => {
+        await using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { noLib: true, strict: true }, files: ["src/main.ts"] }),
+            "/src/main.ts": 'import { value } from "./dependency";\nexport const result = value;\n',
+            "/src/dependency.ts": "export const value = 1;",
+            "/synthetic.ts": "export const value: string = 1;",
+        });
+        const snapshot = await api.createSnapshot({
+            openProjects: ["/tsconfig.json"],
+            createPrograms: [{ rootFiles: ["/synthetic.ts"], compilerOptions: { noLib: true, strict: false } }],
+        });
+        const configuredProject = snapshot.getConfiguredProject("/tsconfig.json")!;
+        const configured = await configuredProject.languageService.getProgram();
+        assert.strictEqual(configured, configuredProject.program);
+        assert.deepEqual([...await configured.getSourceFileNames()].sort(), ["/src/dependency.ts", "/src/main.ts"]);
+        assert.equal(configured.getCompilerOptions().strict, true);
+        assert.deepEqual(await configured.getSemanticDiagnostics("/src/main.ts"), []);
+
+        const createdProgram = snapshot.operation.createdPrograms[0];
+        const synthetic = await createdProgram.getProject().languageService.getProgram();
+        assert.strictEqual(synthetic, createdProgram);
+        assert.deepEqual(await synthetic.getSourceFileNames(), ["/synthetic.ts"]);
+        assert.equal(synthetic.getCompilerOptions().strict, false);
+        assert.deepEqual((await synthetic.getSemanticDiagnostics("/synthetic.ts")).map(diagnostic => diagnostic.code), [2322]);
+    });
+
+    test("retains a previously obtained program across snapshot updates", async () => {
+        const original = "export const value: string = 1;\n";
+        const changed = 'export const value: string = "updated";\n';
+        await using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { noLib: true } }),
+            "/main.ts": original,
+        });
+        const snapshot = await api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const originalService = snapshot.getConfiguredProject("/tsconfig.json")!.languageService;
+        const originalProgram = await originalService.getProgram();
+        assert.equal((await originalProgram.getSourceFile("/main.ts"))!.text, original);
+        assert.deepEqual((await originalProgram.getSemanticDiagnostics("/main.ts")).map(diagnostic => diagnostic.code), [2322]);
+
+        const updated = await snapshot.update({
+            ensurePrograms: true,
+            fileSystem: createFileSystemLayer([["/main.ts", changed]]),
+        });
+        const updatedProject = updated.getConfiguredProject("/tsconfig.json")!;
+        const updatedProgram = await updatedProject.languageService.getProgram();
+        assert.strictEqual(updatedProgram, updatedProject.program);
+        assert.equal((await updatedProgram.getSourceFile("/main.ts"))!.text, changed);
+        assert.deepEqual(await updatedProgram.getSemanticDiagnostics("/main.ts"), []);
+
+        assert.strictEqual(await originalService.getProgram(), originalProgram);
+        assert.notStrictEqual(originalProgram, updatedProgram);
+        assert.equal((await originalProgram.getSourceFile("/main.ts"))!.text, original);
+        assert.deepEqual((await originalProgram.getSemanticDiagnostics("/main.ts")).map(diagnostic => diagnostic.code), [2322]);
+    });
+});
+
 describe("LanguageService - program accessors", { concurrency }, () => {
     test("diagnostics delegate to the program and include declaration errors", async () => {
         await using api = spawnAPI({
@@ -3070,8 +3127,8 @@ describe("LanguageService - program accessors", { concurrency }, () => {
         const output = await service.getEmitOutput("/src/main.ts");
         assert.equal(output.emitSkipped, false);
         assert.deepEqual([...output.outputFiles.keys()], ["/src/main.d.ts", "/src/main.js"]);
-        assert.equal(fs.readFile(toRootedFilePath("/src/main.js", undefined)), serverFS.useOS);
-        assert.deepEqual([...(await service.getEmitOutput("/src/main.ts", true)).outputFiles.keys()], ["/src/main.d.ts"]);
+        assert.equal(fs.readFile(toRootedFilePath("/src/main.js", /*currentDirectory*/ undefined)), serverFS.useOS);
+        assert.deepEqual([...(await service.getEmitOutput("/src/main.ts", /*emitOnlyDtsFiles*/ true)).outputFiles.keys()], ["/src/main.d.ts"]);
         // @sync-skip-block-start
         await assert.rejects(service.getEmitOutput("/src/missing.ts"), /not found/);
         // @sync-skip-block-end
@@ -3091,10 +3148,10 @@ describe("LanguageService - program accessors", { concurrency }, () => {
             const skipped = await service.getEmitOutput("/src/main.ts");
             assert.equal(skipped.emitSkipped, true);
             assert.equal(skipped.outputFiles.size, 0);
-            const forced = await service.getEmitOutput("/src/main.ts", true, true);
+            const forced = await service.getEmitOutput("/src/main.ts", /*emitOnlyDtsFiles*/ true, /*forceDtsEmit*/ true);
             assert.equal(forced.emitSkipped, false);
             assert.deepEqual([...forced.outputFiles.keys()], ["/src/main.d.ts"]);
-            const all = await service.getEmitOutput("/src/main.ts", false, true);
+            const all = await service.getEmitOutput("/src/main.ts", /*emitOnlyDtsFiles*/ false, /*forceDtsEmit*/ true);
             assert.equal(all.emitSkipped, false);
             assert.deepEqual([...all.outputFiles.keys()], ["/src/main.d.ts", "/src/main.js"]);
         }
@@ -3130,6 +3187,37 @@ describe("LanguageService - editor API", { concurrency }, () => {
         assert.equal(await service.getDefinitionAtPosition("/main.ts", source.length), undefined);
     });
 
+    test("cross-file navigation accepts URI identifiers and returns UTF-16 spans", async () => {
+        const dependency = "// \u{1F600}\r\nexport interface Shape { size: number }\r\nexport class Box implements Shape { size = 1 }\r\n";
+        const source = 'import { Box, type Shape } from "./space name";\r\nconst shape: Shape = new Box();\r\nshape.size;\r\n';
+        await using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { noLib: true }, files: ["main.ts", "space name.ts"] }),
+            "/main.ts": source,
+            "/space name.ts": dependency,
+        });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        const file = { uri: "file:///main.ts" };
+        const position = source.lastIndexOf("Box");
+        const definitions = await service.getDefinitionAtPosition(file, position);
+        assert.deepEqual(definitions?.map(({ fileName, textSpan, name }) => ({ fileName, textSpan, name })), [
+            { fileName: "/space name.ts", textSpan: { start: dependency.indexOf("Box"), length: 3 }, name: "Box" },
+        ]);
+        const bound = await service.getDefinitionAndBoundSpan(file, position);
+        assert.deepEqual(bound?.definitions, definitions);
+        assert.deepEqual(bound?.textSpan, { start: position, length: 3 });
+        const types = await service.getTypeDefinitionAtPosition(file, source.indexOf("shape.size"));
+        assert.equal(types?.[0]?.fileName, "/space name.ts");
+        assert.deepEqual(types?.[0]?.textSpan, { start: dependency.indexOf("Shape"), length: 5 });
+        const implementations = await service.getImplementationAtPosition({ uri: "file:///space%20name.ts" }, dependency.indexOf("Shape"));
+        assert.ok(implementations?.some(entry => entry.fileName === "/space name.ts" && entry.textSpan.start === dependency.indexOf("Box")));
+        const groups = await service.findReferences(file, position);
+        assert.ok(groups?.some(group => group.references.some(entry => entry.fileName === "/space name.ts" && entry.isDefinition)));
+        const references = await service.getReferencesAtPosition(file, position);
+        assert.ok(references?.some(entry => entry.fileName === "/main.ts" && entry.textSpan.start === position));
+        assert.ok(references?.some(entry => entry.fileName === "/space name.ts" && entry.textSpan.start === dependency.indexOf("Box")));
+        assert.ok(references?.every(entry => entry.isDefinition === undefined));
+    });
+
     test("rename preserves shorthand prefixes and optional strings and comments", async () => {
         const source = `const value = 1;\nconst object = { value };\n// value\nconst text = "value";\nvalue;\nexport {};\n`;
         await using api = spawnAPI({ "/tsconfig.json": "{}", "/main.ts": source });
@@ -3142,14 +3230,14 @@ describe("LanguageService - editor API", { concurrency }, () => {
             assert.deepEqual(info.triggerSpan, { start: source.indexOf("value"), length: 5 });
         }
         assert.equal((await service.getRenameInfo("/main.ts", source.indexOf("1;"))).canRename, false);
-        const locations = await service.findRenameLocations("/main.ts", source.indexOf("value"), false, false, { providePrefixAndSuffixTextForRename: true });
+        const locations = await service.findRenameLocations("/main.ts", source.indexOf("value"), /*findInStrings*/ false, /*findInComments*/ false, { providePrefixAndSuffixTextForRename: true });
         assert.equal(locations?.length, 3);
         assert.equal(locations?.find(entry => entry.textSpan.start === source.indexOf("value }"))?.prefixText, "value: ");
-        const expanded = await service.findRenameLocations("/main.ts", source.indexOf("value"), true, true, true);
+        const expanded = await service.findRenameLocations("/main.ts", source.indexOf("value"), /*findInStrings*/ true, /*findInComments*/ true, /*options*/ true);
         assert.equal(expanded?.length, 5);
-        assert.equal((await service.findRenameLocations("/main.ts", source.indexOf("value"), true, false))?.length, 4);
-        assert.equal((await service.findRenameLocations("/main.ts", source.indexOf("value"), false, true))?.length, 4);
-        assert.equal(await service.findRenameLocations("/main.ts", source.length, false, false), undefined);
+        assert.equal((await service.findRenameLocations("/main.ts", source.indexOf("value"), /*findInStrings*/ true, /*findInComments*/ false))?.length, 4);
+        assert.equal((await service.findRenameLocations("/main.ts", source.indexOf("value"), /*findInStrings*/ false, /*findInComments*/ true))?.length, 4);
+        assert.equal(await service.findRenameLocations("/main.ts", source.length, /*findInStrings*/ false, /*findInComments*/ false), undefined);
     });
 
     test("rename text matches use absolute offsets within local scopes", async () => {
@@ -3159,9 +3247,24 @@ describe("LanguageService - editor API", { concurrency }, () => {
             "/main.ts": source,
         });
         const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
-        const locations = await service.findRenameLocations("/main.ts", source.indexOf("value ="), true, true);
+        const locations = await service.findRenameLocations("/main.ts", source.indexOf("value ="), /*findInStrings*/ true, /*findInComments*/ true);
         assert.equal(locations?.length, 4);
         assert.ok(locations?.every(location => location.textSpan.start > source.indexOf("function") && source.slice(location.textSpan.start, location.textSpan.start + location.textSpan.length) === "value"));
+    });
+
+    test("rename suffix preferences apply per request without leaking to later requests", async () => {
+        const source = "const value = 1;\nconst object = { value };\nobject.value;\n";
+        await using api = spawnAPI({ "/tsconfig.json": "{}", "/main.ts": source });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        const position = source.lastIndexOf("value");
+        const original = await service.findRenameLocations("/main.ts", position, /*findInStrings*/ false, /*findInComments*/ false);
+        assert.ok(original);
+        assert.ok(original.some(entry => entry.textSpan.start === source.indexOf("value }")));
+        assert.ok(original.every(entry => entry.prefixText === undefined && entry.suffixText === undefined));
+        const withAffixes = await service.findRenameLocations("/main.ts", position, /*findInStrings*/ false, /*findInComments*/ false, /*options*/ true);
+        assert.equal(withAffixes?.find(entry => entry.textSpan.start === source.indexOf("value }"))?.suffixText, ": value");
+        assert.deepEqual(await service.findRenameLocations("/main.ts", position, /*findInStrings*/ false, /*findInComments*/ false, /*options*/ false), original);
+        assert.deepEqual(await service.findRenameLocations("/main.ts", position, /*findInStrings*/ false, /*findInComments*/ false), original);
     });
 
     test("file references and file rename return file text changes", async () => {
@@ -3187,6 +3290,20 @@ describe("LanguageService - editor API", { concurrency }, () => {
         }
     });
 
+    test("file references include triple-slash directives for global scripts", async () => {
+        const source = '/// <reference path="./globals.d.ts" />\r\nlet model: Model;\r\n';
+        await using api = spawnAPI({
+            "/tsconfig.json": JSON.stringify({ compilerOptions: { noLib: true }, files: ["main.ts"] }),
+            "/main.ts": source,
+            "/globals.d.ts": "interface Model { value: number }",
+        });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        const references = await service.getFileReferences("/globals.d.ts");
+        assert.deepEqual(references.map(({ fileName, textSpan }) => ({ fileName, textSpan })), [
+            { fileName: "/main.ts", textSpan: { start: source.indexOf("./globals.d.ts"), length: "./globals.d.ts".length } },
+        ]);
+    });
+
     test("quick info and completion details expose display parts and documentation", async () => {
         const source = `/** Adds one.\n * @param value input\n */\nfunction increment(value: number): number { return value + 1; }\nincrement(1);\nconst item = { increment };\nitem.`;
         await using api = spawnAPI({ "/tsconfig.json": "{}", "/main.ts": source });
@@ -3197,10 +3314,10 @@ describe("LanguageService - editor API", { concurrency }, () => {
         assert.ok(quickInfo?.displayParts?.some(part => part.text === "increment" && part.kind === "functionName"));
         assert.ok(quickInfo?.documentation?.map(part => part.text).join("").includes("Adds one."));
         assert.ok(quickInfo?.tags?.some(tag => tag.name === "param"));
-        const details = await service.getCompletionEntryDetails("/main.ts", source.length, "increment", {}, undefined, {});
+        const details = await service.getCompletionEntryDetails("/main.ts", source.length, "increment", {}, /*source*/ undefined, {});
         assert.equal(details?.name, "increment");
         assert.ok(details?.displayParts.map(part => part.text).join("").includes("increment"));
-        assert.equal(await service.getCompletionEntryDetails("/main.ts", source.length, "missing", {}, undefined, {}), undefined);
+        assert.equal(await service.getCompletionEntryDetails("/main.ts", source.length, "missing", {}, /*source*/ undefined, {}), undefined);
     });
 
     test("auto-import completion details retain data and import preferences", async () => {
@@ -3235,7 +3352,7 @@ describe("LanguageService - editor API", { concurrency }, () => {
         assert.ok(apply(await service.getFormattingEditsForDocument("/main.ts", settings)).includes("const pair = { z, a };"));
         assert.ok(apply(await service.getFormattingEditsForRange("/main.ts", source.indexOf("const"), source.length, settings)).includes("const pair = { z, a };"));
         assert.ok(apply(await service.getFormattingEditsAfterKeystroke("/main.ts", source.lastIndexOf(";") + 1, ";", settings)).includes("const pair = { z, a };"));
-        const organized = await service.organizeImports("/main.ts", undefined, settings, {});
+        const organized = await service.organizeImports("/main.ts", /*mode*/ undefined, settings, {});
         assert.ok(apply(organized.find(change => change.fileName === "/main.ts")!.textChanges).includes("{ a, z }"));
         const indented = await service.getFormattingEditsForDocument("/indented.ts", { ...settings, tabSize: 4, indentStyle: "smart" });
         assert.ok(apply(indented, indentedSource).includes("\n  return 1;\n"));
@@ -3277,6 +3394,61 @@ describe("LanguageService - editor API", { concurrency }, () => {
         assert.equal(await service.getLinkedEditingRangeAtPosition("/main.tsx", 0), undefined);
         assert.deepEqual(await service.getJsxClosingTagAtPosition("/namespaced.tsx", "const element = <Panel . $Body>".length), { newText: "</Panel . $Body>" });
         assert.deepEqual(await service.getJsxClosingTagAtPosition("/fragment.tsx", "const element = <>".length), { newText: "</>" });
+    });
+
+    test("editor requests retain their snapshot after source changes", async () => {
+        const original = "export const value = 1;\nvalue;\n";
+        const changed = '// shifted declaration\nexport const value = "updated";\nvalue;\n';
+        await using api = spawnAPI({ "/tsconfig.json": "{}", "/main.ts": original });
+        const snapshot = await api.createSnapshot({ openProjects: ["/tsconfig.json"] });
+        const originalService = snapshot.getConfiguredProject("/tsconfig.json")!.languageService;
+        const updated = await snapshot.update({
+            ensurePrograms: true,
+            fileSystem: createFileSystemLayer([["/main.ts", changed]]),
+        });
+        const updatedService = updated.getConfiguredProject("/tsconfig.json")!.languageService;
+        for (
+            const [service, source, expected] of [
+                [originalService, original, "const value: 1"],
+                [updatedService, changed, 'const value: "updated"'],
+                [originalService, original, "const value: 1"],
+            ] as const
+        ) {
+            const position = source.lastIndexOf("value");
+            const info = await service.getQuickInfoAtPosition("/main.ts", position);
+            assert.equal(info?.displayParts.map(part => part.text).join(""), expected);
+            assert.deepEqual((await service.getDefinitionAtPosition("/main.ts", position))?.[0]?.textSpan, { start: source.indexOf("value"), length: 5 });
+            assert.deepEqual(info?.textSpan, { start: position, length: 5 });
+        }
+    });
+
+    test("editor requests return absent results when there is no symbol or JSX tag", async () => {
+        const source = "export {};\n";
+        await using api = spawnAPI({ "/tsconfig.json": "{}", "/main.ts": source });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        assert.equal(await service.getDefinitionAndBoundSpan("/main.ts", source.length), undefined);
+        assert.equal(await service.getTypeDefinitionAtPosition("/main.ts", source.length), undefined);
+        assert.equal(await service.getImplementationAtPosition("/main.ts", source.length), undefined);
+        assert.equal(await service.findReferences("/main.ts", source.length), undefined);
+        assert.equal(await service.getReferencesAtPosition("/main.ts", source.length), undefined);
+        assert.equal(await service.getQuickInfoAtPosition("/main.ts", source.length), undefined);
+        assert.equal(await service.getJsxClosingTagAtPosition("/main.ts", source.length), undefined);
+        assert.equal(await service.getLinkedEditingRangeAtPosition("/main.ts", source.length), undefined);
+        const rename = await service.getRenameInfo("/main.ts", source.length);
+        assert.equal(rename.canRename, false);
+        if (!rename.canRename) {
+            assert.ok(rename.localizedErrorMessage);
+        }
+    });
+
+    test("editor requests reject missing files and invalid UTF-16 positions and ranges", async () => {
+        const source = "// \u{1F600}\nconst value = 1;\n";
+        await using api = spawnAPI({ "/tsconfig.json": "{}", "/main.ts": source });
+        const service = (await api.createSnapshot({ openProjects: ["/tsconfig.json"] })).getConfiguredProject("/tsconfig.json")!.languageService;
+        await assert.rejects(service.getDefinitionAtPosition("/main.ts", /*position*/ -1), /position -1 is outside/); // @sync: assert.throws(() => service.getDefinitionAtPosition("/main.ts", /*position*/ -1), /position -1 is outside/);
+        await assert.rejects(service.getQuickInfoAtPosition("/main.ts", source.length + 1), /position \d+ is outside/); // @sync: assert.throws(() => service.getQuickInfoAtPosition("/main.ts", source.length + 1), /position \d+ is outside/);
+        await assert.rejects(service.getRenameInfo("/missing.ts", /*position*/ 0), /source file not found/); // @sync: assert.throws(() => service.getRenameInfo("/missing.ts", /*position*/ 0), /source file not found/);
+        await assert.rejects(service.getFormattingEditsForRange("/main.ts", source.length, /*end*/ 0, {}), /range end 0 precedes start/); // @sync: assert.throws(() => service.getFormattingEditsForRange("/main.ts", source.length, /*end*/ 0, {}), /range end 0 precedes start/);
     });
 });
 

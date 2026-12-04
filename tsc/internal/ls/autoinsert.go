@@ -26,38 +26,14 @@ func (l *LanguageService) ProvideOnAutoInsert(ctx context.Context, params *lspro
 	sourceFile = positions[0].Script
 	position := positions[0].Position
 
-	token := astnav.FindPrecedingToken(sourceFile, int(position))
-	if token == nil {
+	node := getUnclosedJsxNodeAtPosition(sourceFile, int(position))
+	if node == nil {
 		return lsproto.VSOnAutoInsertResponse{}, nil
 	}
-
-	var closingText string
-	var element *ast.Node
-	if token.Kind == ast.KindGreaterThanToken && ast.IsJsxOpeningElement(token.Parent) {
-		element = token.Parent.Parent
-	} else if ast.IsJsxText(token) && ast.IsJsxElement(token.Parent) {
-		element = token.Parent
-	}
-
-	if element != nil && isUnclosedTag(element.AsJsxElement()) {
-		tagNameNode := element.AsJsxElement().OpeningElement.TagName()
-		// Slight divergence from Strada - we don't use the verbatim text from the opening tag.
+	closingText := "</>"
+	if ast.IsJsxElement(node) {
+		tagNameNode := node.AsJsxElement().OpeningElement.TagName()
 		closingText = "</" + ast.EntityNameToString(tagNameNode, scanner.GetTextOfNode) + ">"
-	} else {
-		var fragment *ast.Node
-		if token.Kind == ast.KindGreaterThanToken && ast.IsJsxOpeningFragment(token.Parent) {
-			fragment = token.Parent.Parent
-		} else if ast.IsJsxText(token) && ast.IsJsxFragment(token.Parent) {
-			fragment = token.Parent
-		}
-
-		if fragment != nil && isUnclosedFragment(fragment.AsJsxFragment()) {
-			closingText = "</>"
-		}
-	}
-
-	if closingText == "" {
-		return lsproto.VSOnAutoInsertResponse{}, nil
 	}
 
 	return lsproto.VSOnAutoInsertResponse{
@@ -72,6 +48,32 @@ func (l *LanguageService) ProvideOnAutoInsert(ctx context.Context, params *lspro
 			},
 		},
 	}, nil
+}
+
+func getUnclosedJsxNodeAtPosition(sourceFile *ast.SourceFile, position int) *ast.Node {
+	token := astnav.FindPrecedingToken(sourceFile, position)
+	if token == nil {
+		return nil
+	}
+	var element *ast.Node
+	if token.Kind == ast.KindGreaterThanToken && ast.IsJsxOpeningElement(token.Parent) {
+		element = token.Parent.Parent
+	} else if ast.IsJsxText(token) && ast.IsJsxElement(token.Parent) {
+		element = token.Parent
+	}
+	if element != nil && isUnclosedTag(element.AsJsxElement()) {
+		return element
+	}
+	var fragment *ast.Node
+	if token.Kind == ast.KindGreaterThanToken && ast.IsJsxOpeningFragment(token.Parent) {
+		fragment = token.Parent.Parent
+	} else if ast.IsJsxText(token) && ast.IsJsxFragment(token.Parent) {
+		fragment = token.Parent
+	}
+	if fragment != nil && isUnclosedFragment(fragment.AsJsxFragment()) {
+		return fragment
+	}
+	return nil
 }
 
 func isUnclosedTag(node *ast.JsxElement) bool {

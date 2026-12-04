@@ -1318,6 +1318,42 @@ func (s *Session) HandleRequest(ctx context.Context, method string, params json.
 		return s.handleGetCompletionsAtPosition(ctx, parsed.(*GetCompletionsAtPositionParams))
 	case string(MethodFormatNodeForInsertion):
 		return s.handleFormatNodeForInsertion(ctx, parsed.(*FormatNodeForInsertionParams))
+	case string(MethodGetDefinitionAtPosition):
+		return s.handleGetDefinitionAtPosition(ctx, parsed.(*EditorPositionParams))
+	case string(MethodGetDefinitionAndBoundSpan):
+		return s.handleGetDefinitionAndBoundSpan(ctx, parsed.(*EditorPositionParams))
+	case string(MethodGetTypeDefinitionAtPosition):
+		return s.handleGetTypeDefinitionAtPosition(ctx, parsed.(*EditorPositionParams))
+	case string(MethodGetImplementationAtPosition):
+		return s.handleGetImplementationAtPosition(ctx, parsed.(*EditorPositionParams))
+	case string(MethodFindReferences):
+		return s.handleFindReferences(ctx, parsed.(*EditorPositionParams))
+	case string(MethodGetReferencesAtPosition):
+		return s.handleGetReferencesAtPosition(ctx, parsed.(*EditorPositionParams))
+	case string(MethodGetFileReferences):
+		return s.handleGetFileReferences(ctx, parsed.(*EditorFileParams))
+	case string(MethodGetRenameInfo):
+		return s.handleGetRenameInfo(ctx, parsed.(*EditorPositionParams))
+	case string(MethodFindRenameLocations):
+		return s.handleFindRenameLocations(ctx, parsed.(*RenameLocationsParams))
+	case string(MethodGetEditsForFileRename):
+		return s.handleGetEditsForFileRename(ctx, parsed.(*FileRenameParams))
+	case string(MethodGetQuickInfoAtPosition):
+		return s.handleGetQuickInfoAtPosition(ctx, parsed.(*EditorPositionParams))
+	case string(MethodGetCompletionEntryDetails):
+		return s.handleGetCompletionEntryDetails(ctx, parsed.(*CompletionDetailsParams))
+	case string(MethodOrganizeImports):
+		return s.handleOrganizeImports(ctx, parsed.(*OrganizeImportsParams))
+	case string(MethodGetJsxClosingTagAtPosition):
+		return s.handleGetJsxClosingTagAtPosition(ctx, parsed.(*EditorPositionParams))
+	case string(MethodGetLinkedEditingRangeAtPosition):
+		return s.handleGetLinkedEditingRangeAtPosition(ctx, parsed.(*EditorPositionParams))
+	case string(MethodGetFormattingEditsAfterKeystroke):
+		return s.handleGetFormattingEditsAfterKeystroke(ctx, parsed.(*EditorFormattingParams))
+	case string(MethodGetFormattingEditsForDocument):
+		return s.handleGetFormattingEditsForDocument(ctx, parsed.(*EditorFormattingParams))
+	case string(MethodGetFormattingEditsForRange):
+		return s.handleGetFormattingEditsForRange(ctx, parsed.(*EditorFormattingParams))
 	default:
 		return nil, fmt.Errorf("unknown method: %s", method)
 	}
@@ -6260,6 +6296,7 @@ func (s *Session) handleGetCompletionsAtPosition(ctx context.Context, params *Ge
 	for _, item := range result.Items {
 		entry := &CompletionEntryResponse{
 			Name:       item.Label,
+			Data:       item.Data,
 			SortText:   item.SortText,
 			InsertText: item.InsertText,
 			FilterText: item.FilterText,
