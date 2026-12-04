@@ -10,17 +10,11 @@
  *   "m"|"n")[]} T
  */
 
-/**
- * @param {{
- *   value: string
- * }} options
- */
-function foo(options) {}
-
 
 
 
 //// [a.d.ts]
+type T = ("a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m" | "n")[];
 /**
  * @typedef {("a"|"b"|"c"|
  *   "d"|"e"|"f"|"g"|
@@ -29,12 +23,3 @@ function foo(options) {}
  *   "k"|"l"|
  *   "m"|"n")[]} T
  */
-type T = ("a" | "b" | "c" | "d" | "e" | "f" | "g" | "h" | "i" | "j" | "k" | "l" | "m" | "n")[];
-/**
- * @param {{
- *   value: string
- * }} options
- */
-declare function foo(options: {
-    value: string;
-}): void;

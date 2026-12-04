@@ -5,6 +5,7 @@ import (
 	"iter"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/microsoft/TypeScript/tsc/internal/ast"
@@ -167,6 +168,33 @@ func TestIncompleteDottedHeritageClauseElementKinds(t *testing.T) {
 
 	classDecl := file.Statements.Nodes[1].AsClassDeclaration()
 	assert.Equal(t, classDecl.HeritageClauses.Nodes[0].AsHeritageClause().Types.Nodes[0].Kind, ast.KindExpressionWithTypeArguments)
+}
+
+func TestJSDocTypeSourcePropagatesToConstructedReparse(t *testing.T) {
+	t.Parallel()
+	sourceText := `/**
+ * @param {{
+ *   value: string
+ * }} options
+ */
+function foo(options) {}`
+	opts := ast.SourceFileParseOptions{
+		FileName: "/index.js",
+		PathKey:  "/index.js",
+	}
+
+	file := parser.ParseSourceFile(opts, sourceText, core.ScriptKindJS)
+	function := file.Statements.Nodes[0]
+	assert.Assert(t, ast.IsFunctionDeclaration(function))
+	assert.Equal(t, len(function.Parameters()), 1)
+
+	typeNode := function.Parameters()[0].Type()
+	assert.Assert(t, typeNode != nil)
+	assert.Assert(t, typeNode.Flags&ast.NodeFlagsReparsed != 0)
+
+	expected := strings.Join([]string{"{", "value: string", "}"}, core.NewLineKindLF.GetNewLineCharacter())
+	assert.Equal(t, scanner.GetTextOfNode(typeNode), expected)
+	assert.Equal(t, scanner.GetTokenPosOfNode(typeNode, file, false /*includeJSDoc*/), strings.Index(sourceText, "{{")+1)
 }
 
 func TestJSDocAugmentsHeritage(t *testing.T) {

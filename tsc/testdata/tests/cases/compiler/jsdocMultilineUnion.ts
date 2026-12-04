@@ -13,10 +13,3 @@
  *   "k"|"l"|
  *   "m"|"n")[]} T
  */
-
-/**
- * @param {{
- *   value: string
- * }} options
- */
-function foo(options) {}
