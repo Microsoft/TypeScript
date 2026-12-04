@@ -261,6 +261,10 @@ func (s *superAccessState) trackSuperAccess(node *ast.Node) {
 		if node.Expression().Kind == ast.KindSuperKeyword {
 			s.hasSuperElementAccess = true
 		}
+	case ast.KindForInStatement, ast.KindForOfStatement:
+		if assignmentTargetContainsSuperProperty(node.AsForInOrOfStatement().Initializer) {
+			s.hasSuperPropertyAssignment = true
+		}
 	case ast.KindBinaryExpression:
 		if ast.IsAssignmentOperator(node.AsBinaryExpression().OperatorToken.Kind) && assignmentTargetContainsSuperProperty(node.AsBinaryExpression().Left) {
 			s.hasSuperPropertyAssignment = true

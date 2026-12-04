@@ -232,6 +232,7 @@ func (tx *asyncTransformer) visitVariableStatementInAsyncBody(node *ast.Node) *a
 }
 
 func (tx *asyncTransformer) visitForInStatementInAsyncBody(node *ast.ForInOrOfStatement) *ast.Node {
+	tx.trackSuperAccess(node.AsNode())
 	var visitedInitializer *ast.Node
 	if tx.isVariableDeclarationListWithCollidingName(node.Initializer) {
 		visitedInitializer = tx.visitVariableDeclarationListWithCollidingNames(node.Initializer.AsVariableDeclarationList(), true)
@@ -249,6 +250,7 @@ func (tx *asyncTransformer) visitForInStatementInAsyncBody(node *ast.ForInOrOfSt
 }
 
 func (tx *asyncTransformer) visitForOfStatementInAsyncBody(node *ast.ForInOrOfStatement) *ast.Node {
+	tx.trackSuperAccess(node.AsNode())
 	var visitedInitializer *ast.Node
 	if tx.isVariableDeclarationListWithCollidingName(node.Initializer) {
 		visitedInitializer = tx.visitVariableDeclarationListWithCollidingNames(node.Initializer.AsVariableDeclarationList(), true)
