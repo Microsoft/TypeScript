@@ -16,6 +16,7 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/ls/lsconv"
 	"github.com/microsoft/TypeScript/tsc/internal/ls/lsutil"
 	"github.com/microsoft/TypeScript/tsc/internal/lsp/lsproto"
+	"github.com/microsoft/TypeScript/tsc/internal/pnp"
 	"github.com/microsoft/TypeScript/tsc/internal/scanner"
 	"github.com/microsoft/TypeScript/tsc/internal/sourcemap"
 	"github.com/microsoft/TypeScript/tsc/internal/tspath"
@@ -256,4 +257,8 @@ func (h *fuzzLSHost) DirectoryExists(path tspath.RootedDirectoryPath) bool {
 
 func (h *fuzzLSHost) FileExists(path tspath.RootedFilePath) bool {
 	return h.program.Host().FS().FileExists(path)
+}
+
+func (h *fuzzLSHost) PnpApi() *pnp.PnpApi {
+	return h.program.Host().PnpApi()
 }
