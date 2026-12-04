@@ -30,3 +30,44 @@ type ClickEventSupport = ListenActionable<{ Click: 'some-click-event-payload' }>
 		Index: 0,
 	})
 }
+
+func TestCodeFixClassImplementInterfaceMappedUniqueSymbolKey(t *testing.T) {
+	t.Parallel()
+	defer testutil.RecoverAndFail(t, "Panic on fourslash test")
+	const content = `declare const key: unique symbol;
+type I = { [K in typeof key]: number };
+class C implements I {}`
+	f, done := fourslash.NewFourslash(t, nil /*capabilities*/, content)
+	defer done()
+	f.VerifyCodeFix(t, fourslash.VerifyCodeFixOptions{
+		Description: "Implement interface 'I'",
+		NewFileContent: `declare const key: unique symbol;
+type I = { [K in typeof key]: number };
+class C implements I {
+    [key]: number;
+}`,
+		Index: 0,
+	})
+}
+
+func TestCodeFixClassImplementInterfaceMappedUniqueSymbolKeyImport(t *testing.T) {
+	t.Parallel()
+	defer testutil.RecoverAndFail(t, "Panic on fourslash test")
+	const content = `// @Filename: /dep.ts
+export declare const key: unique symbol;
+export type I = { [K in typeof key]: number };
+// @Filename: /a.ts
+import { I } from "./dep";
+class C implements I {}`
+	f, done := fourslash.NewFourslash(t, nil /*capabilities*/, content)
+	defer done()
+	f.GoToFile(t, "/a.ts")
+	f.VerifyCodeFix(t, fourslash.VerifyCodeFixOptions{
+		Description: "Implement interface 'I'",
+		NewFileContent: `import { I, key } from "./dep";
+class C implements I {
+    [key]: number;
+}`,
+		Index: 0,
+	})
+}
