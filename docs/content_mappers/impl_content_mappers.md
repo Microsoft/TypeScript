@@ -649,7 +649,7 @@ On the CLI, when the `TS_CONTENT_MAPPER_DEBUG` environment variable is set, JSON
 
 In the LSP, when the LSP log level is set to Trace, JSON-RPC communication and mapper STDERR flow to the LSP client (you can see the content mapper debug logs in the “TypeScript 7” output channel in VS Code, for example). At lower log levels, mapper STDERR is discarded.
 
-<!-- TODO: I also have a prototype of a VS Code extension that lets you see the virtual content and span mappings, which I’ll share after this PR is merged. -->
+There is also a [VS Code extension](https://marketplace.visualstudio.com/items?itemName=andrewbranch.vscode-content-mapper-inspector) that lets you see the virtual content and span mappings and can help with debugging your content mapper implementation.
 
 ## Editor extension
 
