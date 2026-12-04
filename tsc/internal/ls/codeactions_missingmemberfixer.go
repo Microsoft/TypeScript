@@ -491,10 +491,9 @@ func (f *missingMemberFixer) createDeclarationName(symbol *ast.Symbol, declarati
 	if symbol != nil && symbol.CheckFlags()&ast.CheckFlagsMapped != 0 {
 		nameType := f.typeChecker.GetNameTypeOfSymbol(symbol)
 		if nameType != nil && nameType.Flags()&checker.TypeFlagsUniqueESSymbol != 0 {
-			nodeBuilder, idToSymbol := f.createNodeBuilder()
-			expression := nodeBuilder.SymbolToExpression(nameType.Symbol(), ast.SymbolFlagsValue, enclosingDeclaration, nodebuilder.FlagsNone, nodebuilder.InternalFlagsNone, nil /*tracker*/)
-			f.importValueSymbols(idToSymbol)
-			return factory.NewComputedPropertyName(expression)
+			if expression := f.createUniqueSymbolReference(nameType, enclosingDeclaration); expression != nil {
+				return factory.NewComputedPropertyName(expression)
+			}
 		}
 		if nameType != nil && checker.IsTypeUsableAsPropertyName(nameType) {
 			return factory.NewIdentifier(checker.GetPropertyNameFromType(nameType))
@@ -509,20 +508,29 @@ func (f *missingMemberFixer) createDeclarationName(symbol *ast.Symbol, declarati
 	return nil
 }
 
-func (f *missingMemberFixer) importValueSymbols(idToSymbol map[*ast.IdentifierNode]*ast.Symbol) {
-	if f.importAdder == nil {
-		return
-	}
-	seen := make(map[*ast.Symbol]bool)
-	for _, symbol := range idToSymbol {
-		if symbol == nil || seen[symbol] {
-			continue
+// createUniqueSymbolReference returns an expression referring to the unique
+// symbol of a type, importing the symbol when it is only reachable through an
+// import type.
+func (f *missingMemberFixer) createUniqueSymbolReference(uniqueSymbolType *checker.Type, enclosingDeclaration *ast.Node) *ast.Expression {
+	factory := f.changeTracker.NodeFactory
+	nodeBuilder, idToSymbol := f.createNodeBuilder()
+	typeNode := nodeBuilder.TypeToTypeNode(uniqueSymbolType, enclosingDeclaration, nodebuilder.FlagsNoTruncation, nodebuilder.InternalFlagsNone, nil /*typeArguments*/)
+	switch {
+	case typeNode != nil && ast.IsTypeQueryNode(typeNode):
+		return entityNameToExpression(typeNode.AsTypeQueryNode().ExprName, factory)
+	case typeNode != nil && ast.IsImportTypeNode(typeNode) && f.importAdder != nil:
+		if imported, symbols := autoimport.TryGetAutoImportableReferenceFromTypeNode(typeNode, idToSymbol); imported != nil && ast.IsTypeReferenceNode(imported) {
+			for _, symbol := range symbols {
+				if exportSymbol := f.getExportedSymbol(symbol); exportSymbol != nil {
+					f.importAdder.AddImportFromExportedSymbol(exportSymbol, false /*isValidTypeOnlyUseSite*/)
+				}
+			}
+			return entityNameToExpression(imported.AsTypeReferenceNode().TypeName, factory)
 		}
-		seen[symbol] = true
-		if exportSymbol := f.getExportedSymbol(symbol); exportSymbol != nil {
-			f.importAdder.AddImportFromExportedSymbol(exportSymbol, false /*isValidTypeOnlyUseSite*/)
-		}
 	}
+	// The symbol has no name the destination can import, so refer to it by its
+	// declared name and leave the unresolved name for the user to fix.
+	return nodeBuilder.SymbolToExpression(uniqueSymbolType.Symbol(), ast.SymbolFlagsValue, enclosingDeclaration, nodebuilder.FlagsNone, nodebuilder.InternalFlagsNone, nil /*tracker*/)
 }
 
 func createPropertyName(factory *ast.NodeFactory, node *ast.Node, quotePreference lsutil.QuotePreference) *ast.PropertyName {

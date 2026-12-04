@@ -71,3 +71,70 @@ class C implements I {
 		Index: 0,
 	})
 }
+
+func TestCodeFixClassImplementInterfaceMappedUniqueSymbolKeyNamespaceImport(t *testing.T) {
+	t.Parallel()
+	defer testutil.RecoverAndFail(t, "Panic on fourslash test")
+	const content = `// @Filename: /dep.ts
+export declare const key: unique symbol;
+export type I = { [K in typeof key]: number };
+// @Filename: /a.ts
+import * as dep from "./dep";
+class C implements dep.I {}`
+	f, done := fourslash.NewFourslash(t, nil /*capabilities*/, content)
+	defer done()
+	f.GoToFile(t, "/a.ts")
+	f.VerifyCodeFix(t, fourslash.VerifyCodeFixOptions{
+		Description: "Implement interface 'dep.I'",
+		NewFileContent: `import * as dep from "./dep";
+class C implements dep.I {
+    [dep.key]: number;
+}`,
+		Index: 0,
+	})
+}
+
+func TestCodeFixClassImplementInterfaceMappedUniqueSymbolKeyTypeOnlyImport(t *testing.T) {
+	t.Parallel()
+	defer testutil.RecoverAndFail(t, "Panic on fourslash test")
+	const content = `// @Filename: /dep.ts
+export declare const key: unique symbol;
+export type I = { [K in typeof key]: number };
+// @Filename: /a.ts
+import type { I, key } from "./dep";
+class C implements I {}`
+	f, done := fourslash.NewFourslash(t, nil /*capabilities*/, content)
+	defer done()
+	f.GoToFile(t, "/a.ts")
+	f.VerifyCodeFix(t, fourslash.VerifyCodeFixOptions{
+		Description: "Implement interface 'I'",
+		NewFileContent: `import type { I, key } from "./dep";
+class C implements I {
+    [key]: number;
+}`,
+		Index: 0,
+	})
+}
+
+func TestCodeFixClassImplementInterfaceMappedUniqueSymbolKeyExportList(t *testing.T) {
+	t.Parallel()
+	defer testutil.RecoverAndFail(t, "Panic on fourslash test")
+	const content = `// @Filename: /dep.ts
+declare const key: unique symbol;
+export { key };
+export type I = { [K in typeof key]: number };
+// @Filename: /a.ts
+import { I } from "./dep";
+class C implements I {}`
+	f, done := fourslash.NewFourslash(t, nil /*capabilities*/, content)
+	defer done()
+	f.GoToFile(t, "/a.ts")
+	f.VerifyCodeFix(t, fourslash.VerifyCodeFixOptions{
+		Description: "Implement interface 'I'",
+		NewFileContent: `import { I } from "./dep";
+class C implements I {
+    [key]: number;
+}`,
+		Index: 0,
+	})
+}
