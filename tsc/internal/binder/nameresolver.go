@@ -500,7 +500,11 @@ func isSelfReferenceLocation(node *ast.Node, lastLocation *ast.Node) bool {
 	switch node.Kind {
 	case ast.KindParameter:
 		return lastLocation != nil && lastLocation == node.Name()
-	case ast.KindFunctionDeclaration, ast.KindClassDeclaration, ast.KindInterfaceDeclaration, ast.KindEnumDeclaration,
+	case ast.KindClassDeclaration:
+		// A static block runs when the class is defined, so a reference to the
+		// class from its own static block is a real use, not a self reference.
+		return lastLocation == nil || !ast.IsClassStaticBlockDeclaration(lastLocation)
+	case ast.KindFunctionDeclaration, ast.KindInterfaceDeclaration, ast.KindEnumDeclaration,
 		ast.KindTypeAliasDeclaration, ast.KindJSTypeAliasDeclaration, ast.KindModuleDeclaration: // For `namespace N { N; }`
 		return true
 	}

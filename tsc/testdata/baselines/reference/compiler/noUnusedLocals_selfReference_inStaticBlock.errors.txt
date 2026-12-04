@@ -1,0 +1,27 @@
+noUnusedLocals_selfReference_inStaticBlock.ts(17,7): error TS6196: 'StillUnusedInMethod' is declared but never used.
+
+
+==== noUnusedLocals_selfReference_inStaticBlock.ts (1 errors) ====
+    export {};
+    
+    class UsedInStaticBlock {
+        static {
+            new UsedInStaticBlock();
+        }
+    }
+    
+    class UsedInNestedBlock {
+        static {
+            if (true) {
+                new UsedInNestedBlock();
+            }
+        }
+    }
+    
+    class StillUnusedInMethod {
+          ~~~~~~~~~~~~~~~~~~~
+!!! error TS6196: 'StillUnusedInMethod' is declared but never used.
+        m() {
+            StillUnusedInMethod;
+        }
+    }
