@@ -1540,9 +1540,6 @@ func (c *Checker) compareSignaturesRelated(source *Signature, target *Signature,
 		return TernaryFalse
 	}
 	if len(source.TypeParameters()) != 0 && !core.Same(source.TypeParameters(), target.TypeParameters()) {
-		if len(target.TypeParameters()) != 0 {
-			target = c.getSignatureInstantiation(target, target.TypeParameters(), ast.IsInJSFile(target.declaration), nil /*inferredTypeParameters*/)
-		}
 		source = c.instantiateSignatureInContextOf(source, target /*inferenceContext*/, nil, compareTypes)
 	}
 	sourceCount := c.getParameterCount(source)
