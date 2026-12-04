@@ -23,6 +23,23 @@ class StillUnusedInMethod {
     }
 }
 
+class StillUnusedInDeferredFunction {
+    static {
+        const later = () => {
+            StillUnusedInDeferredFunction;
+        };
+        void later;
+    }
+}
+
+class UsedInIifeInStaticBlock {
+    static {
+        (() => {
+            UsedInIifeInStaticBlock;
+        })();
+    }
+}
+
 //// [noUnusedLocals_selfReference_inStaticBlock.js]
 class UsedInStaticBlock {
     static {
@@ -39,6 +56,21 @@ class UsedInNestedBlock {
 class StillUnusedInMethod {
     m() {
         StillUnusedInMethod;
+    }
+}
+class StillUnusedInDeferredFunction {
+    static {
+        const later = () => {
+            StillUnusedInDeferredFunction;
+        };
+        void later;
+    }
+}
+class UsedInIifeInStaticBlock {
+    static {
+        (() => {
+            UsedInIifeInStaticBlock;
+        })();
     }
 }
 export {};

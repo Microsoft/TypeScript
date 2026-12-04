@@ -1,7 +1,8 @@
 noUnusedLocals_selfReference_inStaticBlock.ts(17,7): error TS6196: 'StillUnusedInMethod' is declared but never used.
+noUnusedLocals_selfReference_inStaticBlock.ts(23,7): error TS6196: 'StillUnusedInDeferredFunction' is declared but never used.
 
 
-==== noUnusedLocals_selfReference_inStaticBlock.ts (1 errors) ====
+==== noUnusedLocals_selfReference_inStaticBlock.ts (2 errors) ====
     export {};
     
     class UsedInStaticBlock {
@@ -23,5 +24,24 @@ noUnusedLocals_selfReference_inStaticBlock.ts(17,7): error TS6196: 'StillUnusedI
 !!! error TS6196: 'StillUnusedInMethod' is declared but never used.
         m() {
             StillUnusedInMethod;
+        }
+    }
+    
+    class StillUnusedInDeferredFunction {
+          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+!!! error TS6196: 'StillUnusedInDeferredFunction' is declared but never used.
+        static {
+            const later = () => {
+                StillUnusedInDeferredFunction;
+            };
+            void later;
+        }
+    }
+    
+    class UsedInIifeInStaticBlock {
+        static {
+            (() => {
+                UsedInIifeInStaticBlock;
+            })();
         }
     }

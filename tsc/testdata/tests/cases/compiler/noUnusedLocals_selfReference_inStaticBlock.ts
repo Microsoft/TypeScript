@@ -22,3 +22,20 @@ class StillUnusedInMethod {
         StillUnusedInMethod;
     }
 }
+
+class StillUnusedInDeferredFunction {
+    static {
+        const later = () => {
+            StillUnusedInDeferredFunction;
+        };
+        void later;
+    }
+}
+
+class UsedInIifeInStaticBlock {
+    static {
+        (() => {
+            UsedInIifeInStaticBlock;
+        })();
+    }
+}

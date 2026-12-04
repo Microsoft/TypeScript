@@ -37,3 +37,37 @@ class StillUnusedInMethod {
 >StillUnusedInMethod : typeof StillUnusedInMethod
     }
 }
+
+class StillUnusedInDeferredFunction {
+>StillUnusedInDeferredFunction : StillUnusedInDeferredFunction
+
+    static {
+        const later = () => {
+>later : () => void
+>() => {            StillUnusedInDeferredFunction;        } : () => void
+
+            StillUnusedInDeferredFunction;
+>StillUnusedInDeferredFunction : typeof StillUnusedInDeferredFunction
+
+        };
+        void later;
+>void later : undefined
+>later : () => void
+    }
+}
+
+class UsedInIifeInStaticBlock {
+>UsedInIifeInStaticBlock : UsedInIifeInStaticBlock
+
+    static {
+        (() => {
+>(() => {            UsedInIifeInStaticBlock;        })() : void
+>(() => {            UsedInIifeInStaticBlock;        }) : () => void
+>() => {            UsedInIifeInStaticBlock;        } : () => void
+
+            UsedInIifeInStaticBlock;
+>UsedInIifeInStaticBlock : typeof UsedInIifeInStaticBlock
+
+        })();
+    }
+}
