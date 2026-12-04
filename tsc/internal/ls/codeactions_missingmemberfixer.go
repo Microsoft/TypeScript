@@ -61,7 +61,7 @@ func (f *missingMemberFixer) createMemberFromSymbol(symbol *ast.Symbol, enclosin
 	if declaration != nil {
 		kind = declaration.Kind
 	}
-	declarationName := createDeclarationName(f.changeTracker.NodeFactory, f.typeChecker, symbol, declaration)
+	declarationName := f.createDeclarationName(symbol, declaration, enclosingDeclaration)
 	modifiers := f.createModifiers(symbol, declaration)
 
 	flags := nodebuilder.FlagsNoTruncation
@@ -486,9 +486,16 @@ func createDummyParameters(factory *ast.NodeFactory, argCount int, names []strin
 	return factory.NewNodeList(parameters)
 }
 
-func createDeclarationName(factory *ast.NodeFactory, typeChecker *checker.Checker, symbol *ast.Symbol, declaration *ast.Node) *ast.PropertyName {
+func (f *missingMemberFixer) createDeclarationName(symbol *ast.Symbol, declaration *ast.Node, enclosingDeclaration *ast.Node) *ast.PropertyName {
+	factory := f.changeTracker.NodeFactory
 	if symbol != nil && symbol.CheckFlags()&ast.CheckFlagsMapped != 0 {
-		nameType := typeChecker.GetNameTypeOfSymbol(symbol)
+		nameType := f.typeChecker.GetNameTypeOfSymbol(symbol)
+		if nameType != nil && nameType.Flags()&checker.TypeFlagsUniqueESSymbol != 0 {
+			nodeBuilder, idToSymbol := f.createNodeBuilder()
+			expression := nodeBuilder.SymbolToExpression(nameType.Symbol(), ast.SymbolFlagsValue, enclosingDeclaration, nodebuilder.FlagsNone, nodebuilder.InternalFlagsNone, nil /*tracker*/)
+			f.importValueSymbols(idToSymbol)
+			return factory.NewComputedPropertyName(expression)
+		}
 		if nameType != nil && checker.IsTypeUsableAsPropertyName(nameType) {
 			return factory.NewIdentifier(checker.GetPropertyNameFromType(nameType))
 		}
@@ -500,6 +507,22 @@ func createDeclarationName(factory *ast.NodeFactory, typeChecker *checker.Checke
 		return factory.NewIdentifier(symbol.Name())
 	}
 	return nil
+}
+
+func (f *missingMemberFixer) importValueSymbols(idToSymbol map[*ast.IdentifierNode]*ast.Symbol) {
+	if f.importAdder == nil {
+		return
+	}
+	seen := make(map[*ast.Symbol]bool)
+	for _, symbol := range idToSymbol {
+		if symbol == nil || seen[symbol] {
+			continue
+		}
+		seen[symbol] = true
+		if exportSymbol := f.getExportedSymbol(symbol); exportSymbol != nil {
+			f.importAdder.AddImportFromExportedSymbol(exportSymbol, false /*isValidTypeOnlyUseSite*/)
+		}
+	}
 }
 
 func createPropertyName(factory *ast.NodeFactory, node *ast.Node, quotePreference lsutil.QuotePreference) *ast.PropertyName {
