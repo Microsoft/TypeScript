@@ -43547,6 +43547,29 @@ declare namespace WebAssembly {
         (message?: string): RuntimeError;
     };
 
+    /** The **`WebAssembly.SuspendError`** object indicates an error during WebAssembly function suspension. */
+    interface SuspendError extends Error {
+    }
+
+    var SuspendError: {
+        prototype: SuspendError;
+        new(message?: string): SuspendError;
+        (message?: string): SuspendError;
+    };
+
+    /**
+     * The **`WebAssembly.Suspending`** object represents a suspending function — an asynchronous (Promise-based) JavaScript function that, when imported into a Wasm module and called from inside, will result in execution being suspended until the promise resolves.
+     *
+     * [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/Suspending)
+     */
+    interface Suspending {
+    }
+
+    var Suspending: {
+        prototype: Suspending;
+        new(jsFun: Function): Suspending;
+    };
+
     /**
      * The **`WebAssembly.Table`** object is a JavaScript wrapper object — an array-like structure representing a WebAssembly table, which stores homogeneous references. A table created by JavaScript or in WebAssembly code will be accessible and mutable from both JavaScript and WebAssembly.
      *
@@ -43661,7 +43684,7 @@ declare namespace WebAssembly {
     type AddressValue = number;
     type ExportValue = Function | Global | Memory | Table;
     type Exports = Record<string, ExportValue>;
-    type ImportValue = ExportValue | number;
+    type ImportValue = ExportValue | Suspending | number;
     type Imports = Record<string, ModuleImports>;
     type ModuleImports = Record<string, ImportValue>;
     type ValueType = keyof ValueTypeMap;
@@ -43675,6 +43698,8 @@ declare namespace WebAssembly {
     function instantiate(moduleObject: Module, importObject?: Imports): Promise<Instance>;
     /** [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/instantiateStreaming_static) */
     function instantiateStreaming(source: Response | PromiseLike<Response>, importObject?: Imports, options?: WebAssemblyCompileOptions): Promise<WebAssemblyInstantiatedSource>;
+    /** [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/promising_static) */
+    function promising(wasmFunc: Function): Function;
     /** [MDN Reference](https://developer.mozilla.org/docs/WebAssembly/Reference/JavaScript_interface/validate_static) */
     function validate(bytes: AllowSharedBufferSource, options?: WebAssemblyCompileOptions): boolean;
 }

@@ -17,8 +17,10 @@ function someAsyncFunction() {
 const suspending: WebAssembly.Suspending = new WebAssembly.Suspending(someAsyncFunction);
 >suspending : Symbol(suspending, Decl(webAssemblyPromiseIntegration.ts, 4, 5))
 >WebAssembly : Symbol(WebAssembly, Decl(lib.dom.d.ts, --, --))
->Suspending : Symbol(WebAssembly.Suspending)
+>Suspending : Symbol(WebAssembly.Suspending, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
+>WebAssembly.Suspending : Symbol(WebAssembly.Suspending, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 >WebAssembly : Symbol(WebAssembly, Decl(lib.dom.d.ts, --, --))
+>Suspending : Symbol(WebAssembly.Suspending, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 >someAsyncFunction : Symbol(someAsyncFunction, Decl(webAssemblyPromiseIntegration.ts, 0, 0))
 
 const importObj = {
@@ -44,7 +46,9 @@ async function main() {
     const run: Function = WebAssembly.promising(instance.exports.run as Function);
 >run : Symbol(run, Decl(webAssemblyPromiseIntegration.ts, 12, 9))
 >Function : Symbol(Function, Decl(lib.es5.d.ts, --, --), Decl(lib.es5.d.ts, --, --), Decl(lib.es2015.core.d.ts, --, --), Decl(lib.es2015.symbol.wellknown.d.ts, --, --), Decl(lib.esnext.decorators.d.ts, --, --))
+>WebAssembly.promising : Symbol(WebAssembly.promising, Decl(lib.dom.d.ts, --, --))
 >WebAssembly : Symbol(WebAssembly, Decl(lib.dom.d.ts, --, --))
+>promising : Symbol(WebAssembly.promising, Decl(lib.dom.d.ts, --, --))
 >instance.exports : Symbol(WebAssembly.Instance.exports, Decl(lib.dom.d.ts, --, --))
 >instance : Symbol(instance, Decl(webAssemblyPromiseIntegration.ts, 11, 11))
 >exports : Symbol(WebAssembly.Instance.exports, Decl(lib.dom.d.ts, --, --))
@@ -67,7 +71,9 @@ const imports: WebAssembly.Imports = {
 
         async: new WebAssembly.Suspending(async () => 0),
 >async : Symbol(async, Decl(webAssemblyPromiseIntegration.ts, 18, 22))
+>WebAssembly.Suspending : Symbol(WebAssembly.Suspending, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 >WebAssembly : Symbol(WebAssembly, Decl(lib.dom.d.ts, --, --))
+>Suspending : Symbol(WebAssembly.Suspending, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 
     },
 };
@@ -78,7 +84,9 @@ function handle(e: unknown) {
 
     if (e instanceof WebAssembly.SuspendError) {
 >e : Symbol(e, Decl(webAssemblyPromiseIntegration.ts, 23, 16))
+>WebAssembly.SuspendError : Symbol(WebAssembly.SuspendError, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 >WebAssembly : Symbol(WebAssembly, Decl(lib.dom.d.ts, --, --))
+>SuspendError : Symbol(WebAssembly.SuspendError, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 
         const err: Error = e;
 >err : Symbol(err, Decl(webAssemblyPromiseIntegration.ts, 25, 13))
@@ -90,18 +98,26 @@ function handle(e: unknown) {
 const err1: WebAssembly.SuspendError = new WebAssembly.SuspendError("message");
 >err1 : Symbol(err1, Decl(webAssemblyPromiseIntegration.ts, 29, 5))
 >WebAssembly : Symbol(WebAssembly, Decl(lib.dom.d.ts, --, --))
->SuspendError : Symbol(WebAssembly.SuspendError)
+>SuspendError : Symbol(WebAssembly.SuspendError, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
+>WebAssembly.SuspendError : Symbol(WebAssembly.SuspendError, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 >WebAssembly : Symbol(WebAssembly, Decl(lib.dom.d.ts, --, --))
+>SuspendError : Symbol(WebAssembly.SuspendError, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 
 const err2: WebAssembly.SuspendError = WebAssembly.SuspendError();
 >err2 : Symbol(err2, Decl(webAssemblyPromiseIntegration.ts, 30, 5))
 >WebAssembly : Symbol(WebAssembly, Decl(lib.dom.d.ts, --, --))
->SuspendError : Symbol(WebAssembly.SuspendError)
+>SuspendError : Symbol(WebAssembly.SuspendError, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
+>WebAssembly.SuspendError : Symbol(WebAssembly.SuspendError, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 >WebAssembly : Symbol(WebAssembly, Decl(lib.dom.d.ts, --, --))
+>SuspendError : Symbol(WebAssembly.SuspendError, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 
 new WebAssembly.Suspending(42); // error
+>WebAssembly.Suspending : Symbol(WebAssembly.Suspending, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 >WebAssembly : Symbol(WebAssembly, Decl(lib.dom.d.ts, --, --))
+>Suspending : Symbol(WebAssembly.Suspending, Decl(lib.dom.d.ts, --, --), Decl(lib.dom.d.ts, --, --))
 
 WebAssembly.promising("not a function"); // error
+>WebAssembly.promising : Symbol(WebAssembly.promising, Decl(lib.dom.d.ts, --, --))
 >WebAssembly : Symbol(WebAssembly, Decl(lib.dom.d.ts, --, --))
+>promising : Symbol(WebAssembly.promising, Decl(lib.dom.d.ts, --, --))
 

@@ -21,10 +21,10 @@ function someAsyncFunction() {
 const suspending: WebAssembly.Suspending = new WebAssembly.Suspending(someAsyncFunction);
 >suspending : WebAssembly.Suspending
 >WebAssembly : any
->new WebAssembly.Suspending(someAsyncFunction) : any
->WebAssembly.Suspending : any
+>new WebAssembly.Suspending(someAsyncFunction) : WebAssembly.Suspending
+>WebAssembly.Suspending : { new (jsFun: Function): WebAssembly.Suspending; prototype: WebAssembly.Suspending; }
 >WebAssembly : typeof WebAssembly
->Suspending : any
+>Suspending : { new (jsFun: Function): WebAssembly.Suspending; prototype: WebAssembly.Suspending; }
 >someAsyncFunction : () => Promise<number>
 
 const importObj = {
@@ -55,10 +55,10 @@ async function main() {
 
     const run: Function = WebAssembly.promising(instance.exports.run as Function);
 >run : Function
->WebAssembly.promising(instance.exports.run as Function) : any
->WebAssembly.promising : any
+>WebAssembly.promising(instance.exports.run as Function) : Function
+>WebAssembly.promising : (wasmFunc: Function) => Function
 >WebAssembly : typeof WebAssembly
->promising : any
+>promising : (wasmFunc: Function) => Function
 >instance.exports.run as Function : Function
 >instance.exports.run : WebAssembly.ExportValue
 >instance.exports : WebAssembly.Exports
@@ -75,11 +75,11 @@ async function main() {
 const imports: WebAssembly.Imports = {
 >imports : WebAssembly.Imports
 >WebAssembly : any
->{    env: {        sync: () => 0,        async: new WebAssembly.Suspending(async () => 0),    },} : { env: { sync: () => number; async: any; }; }
+>{    env: {        sync: () => 0,        async: new WebAssembly.Suspending(async () => 0),    },} : { env: { sync: () => number; async: WebAssembly.Suspending; }; }
 
     env: {
->env : { sync: () => number; async: any; }
->{        sync: () => 0,        async: new WebAssembly.Suspending(async () => 0),    } : { sync: () => number; async: any; }
+>env : { sync: () => number; async: WebAssembly.Suspending; }
+>{        sync: () => 0,        async: new WebAssembly.Suspending(async () => 0),    } : { sync: () => number; async: WebAssembly.Suspending; }
 
         sync: () => 0,
 >sync : () => number
@@ -87,11 +87,11 @@ const imports: WebAssembly.Imports = {
 >0 : 0
 
         async: new WebAssembly.Suspending(async () => 0),
->async : any
->new WebAssembly.Suspending(async () => 0) : any
->WebAssembly.Suspending : any
+>async : WebAssembly.Suspending
+>new WebAssembly.Suspending(async () => 0) : WebAssembly.Suspending
+>WebAssembly.Suspending : { new (jsFun: Function): WebAssembly.Suspending; prototype: WebAssembly.Suspending; }
 >WebAssembly : typeof WebAssembly
->Suspending : any
+>Suspending : { new (jsFun: Function): WebAssembly.Suspending; prototype: WebAssembly.Suspending; }
 >async () => 0 : () => Promise<number>
 >0 : 0
 
@@ -105,44 +105,44 @@ function handle(e: unknown) {
     if (e instanceof WebAssembly.SuspendError) {
 >e instanceof WebAssembly.SuspendError : boolean
 >e : unknown
->WebAssembly.SuspendError : any
+>WebAssembly.SuspendError : { (message?: string): WebAssembly.SuspendError; new (message?: string): WebAssembly.SuspendError; prototype: WebAssembly.SuspendError; }
 >WebAssembly : typeof WebAssembly
->SuspendError : any
+>SuspendError : { (message?: string): WebAssembly.SuspendError; new (message?: string): WebAssembly.SuspendError; prototype: WebAssembly.SuspendError; }
 
         const err: Error = e;
 >err : Error
->e : unknown
+>e : WebAssembly.SuspendError
     }
 }
 
 const err1: WebAssembly.SuspendError = new WebAssembly.SuspendError("message");
 >err1 : WebAssembly.SuspendError
 >WebAssembly : any
->new WebAssembly.SuspendError("message") : any
->WebAssembly.SuspendError : any
+>new WebAssembly.SuspendError("message") : WebAssembly.SuspendError
+>WebAssembly.SuspendError : { (message?: string): WebAssembly.SuspendError; new (message?: string): WebAssembly.SuspendError; prototype: WebAssembly.SuspendError; }
 >WebAssembly : typeof WebAssembly
->SuspendError : any
+>SuspendError : { (message?: string): WebAssembly.SuspendError; new (message?: string): WebAssembly.SuspendError; prototype: WebAssembly.SuspendError; }
 >"message" : "message"
 
 const err2: WebAssembly.SuspendError = WebAssembly.SuspendError();
 >err2 : WebAssembly.SuspendError
 >WebAssembly : any
->WebAssembly.SuspendError() : any
->WebAssembly.SuspendError : any
+>WebAssembly.SuspendError() : WebAssembly.SuspendError
+>WebAssembly.SuspendError : { (message?: string): WebAssembly.SuspendError; new (message?: string): WebAssembly.SuspendError; prototype: WebAssembly.SuspendError; }
 >WebAssembly : typeof WebAssembly
->SuspendError : any
+>SuspendError : { (message?: string): WebAssembly.SuspendError; new (message?: string): WebAssembly.SuspendError; prototype: WebAssembly.SuspendError; }
 
 new WebAssembly.Suspending(42); // error
->new WebAssembly.Suspending(42) : any
->WebAssembly.Suspending : any
+>new WebAssembly.Suspending(42) : WebAssembly.Suspending
+>WebAssembly.Suspending : { new (jsFun: Function): WebAssembly.Suspending; prototype: WebAssembly.Suspending; }
 >WebAssembly : typeof WebAssembly
->Suspending : any
+>Suspending : { new (jsFun: Function): WebAssembly.Suspending; prototype: WebAssembly.Suspending; }
 >42 : 42
 
 WebAssembly.promising("not a function"); // error
->WebAssembly.promising("not a function") : any
->WebAssembly.promising : any
+>WebAssembly.promising("not a function") : Function
+>WebAssembly.promising : (wasmFunc: Function) => Function
 >WebAssembly : typeof WebAssembly
->promising : any
+>promising : (wasmFunc: Function) => Function
 >"not a function" : "not a function"
 
