@@ -57,6 +57,48 @@ class B extends A {
         }
     }
 
+    async nestedArrowReadBeforeForOfAssignment() {
+>nestedArrowReadBeforeForOfAssignment : () => Promise<any>
+
+        const read = async () => super["x"];
+>read : () => Promise<any>
+>async () => super["x"] : () => Promise<any>
+>super["x"] : any
+>super : A
+>"x" : "x"
+
+        for (super.x of []) {
+>super.x : any
+>super : A
+>x : any
+>[] : never[]
+        }
+        return read();
+>read() : Promise<any>
+>read : () => Promise<any>
+    }
+
+    async nestedArrowReadBeforeForInAssignment() {
+>nestedArrowReadBeforeForInAssignment : () => Promise<any>
+
+        const read = async () => super["x"];
+>read : () => Promise<any>
+>async () => super["x"] : () => Promise<any>
+>super["x"] : any
+>super : A
+>"x" : "x"
+
+        for (super.x in {}) {
+>super.x : any
+>super : A
+>x : any
+>{} : {}
+        }
+        return read();
+>read() : Promise<any>
+>read : () => Promise<any>
+    }
+
     async readOnly() {
 >readOnly : () => Promise<void>
 

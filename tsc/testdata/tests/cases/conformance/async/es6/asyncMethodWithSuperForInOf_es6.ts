@@ -25,6 +25,20 @@ class B extends A {
         }
     }
 
+    async nestedArrowReadBeforeForOfAssignment() {
+        const read = async () => super["x"];
+        for (super.x of []) {
+        }
+        return read();
+    }
+
+    async nestedArrowReadBeforeForInAssignment() {
+        const read = async () => super["x"];
+        for (super.x in {}) {
+        }
+        return read();
+    }
+
     async readOnly() {
         const a = super.x;
     }

@@ -25,6 +25,20 @@ class B extends A {
         }
     }
 
+    async nestedArrowReadBeforeForOfAssignment() {
+        const read = async () => super["x"];
+        for (super.x of []) {
+        }
+        return read();
+    }
+
+    async nestedArrowReadBeforeForInAssignment() {
+        const read = async () => super["x"];
+        for (super.x in {}) {
+        }
+        return read();
+    }
+
     async readOnly() {
         const a = super.x;
     }
@@ -66,6 +80,36 @@ class B extends A {
         return __awaiter(this, void 0, void 0, function* () {
             for (_superIndex("x").value of [1]) {
             }
+        });
+    }
+    nestedArrowReadBeforeForOfAssignment() {
+        const _superIndex = (function (geti, seti) {
+            const cache = Object.create(null);
+            return name => cache[name] || (cache[name] = { get value() { return geti(name); }, set value(v) { seti(name, v); } });
+        })(name => super[name], (name, value) => super[name] = value);
+        const _super = Object.create(null, {
+            x: { get: () => super.x, set: v => super.x = v }
+        });
+        return __awaiter(this, void 0, void 0, function* () {
+            const read = () => __awaiter(this, void 0, void 0, function* () { return _superIndex("x").value; });
+            for (_super.x of []) {
+            }
+            return read();
+        });
+    }
+    nestedArrowReadBeforeForInAssignment() {
+        const _superIndex = (function (geti, seti) {
+            const cache = Object.create(null);
+            return name => cache[name] || (cache[name] = { get value() { return geti(name); }, set value(v) { seti(name, v); } });
+        })(name => super[name], (name, value) => super[name] = value);
+        const _super = Object.create(null, {
+            x: { get: () => super.x, set: v => super.x = v }
+        });
+        return __awaiter(this, void 0, void 0, function* () {
+            const read = () => __awaiter(this, void 0, void 0, function* () { return _superIndex("x").value; });
+            for (_super.x in {}) {
+            }
+            return read();
         });
     }
     readOnly() {
