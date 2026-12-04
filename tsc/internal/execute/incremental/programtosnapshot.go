@@ -110,6 +110,7 @@ func (t *toProgramSnapshot) computeProgramFileChanges() {
 			version := t.snapshot.computeHash(versionText)
 			impliedNodeFormat := t.program.GetSourceFileMetaData(file.PathKey()).ImpliedNodeFormat
 			affectsGlobalScope := fileAffectsGlobalScope(file)
+			moduleAugmentations := moduleAugmentationsFingerprint(file.ModuleAugmentations)
 			var signature string
 			newReferences := getReferencedFiles(t.program, file)
 			if newReferences != nil {
@@ -161,14 +162,91 @@ func (t *toProgramSnapshot) computeProgramFileChanges() {
 				signature = version
 			}
 			t.snapshot.fileInfos.Store(file.PathKey(), &FileInfo{
-				version:            version,
-				signature:          signature,
-				affectsGlobalScope: affectsGlobalScope,
-				impliedNodeFormat:  impliedNodeFormat,
+				version:             version,
+				signature:           signature,
+				affectsGlobalScope:  affectsGlobalScope,
+				impliedNodeFormat:   impliedNodeFormat,
+				moduleAugmentations: moduleAugmentations,
 			})
 		})
 	}
 	wg.RunAndWait()
+
+	t.invalidateChangedModuleAugmentationTargets()
+}
+
+func (t *toProgramSnapshot) invalidateChangedModuleAugmentationTargets() {
+	if t.oldProgram == nil {
+		return
+	}
+
+	invalidateReferences := func(refs *referenceMap, owner tspath.PathKey) {
+		// Follow references transitively so augmentations of barrel modules also
+			// invalidate diagnostics in the declaration files they re-export.
+		seen := map[tspath.PathKey]struct{}{owner: {}}
+		queue := []tspath.PathKey{owner}
+		for len(queue) > 0 {
+			current := queue[0]
+			queue = queue[1:]
+			references, ok := refs.getReferences(current)
+			if !ok {
+				continue
+			}
+			for path := range references.Keys() {
+				if _, visited := seen[path]; visited {
+					continue
+				}
+				seen[path] = struct{}{}
+				t.snapshot.semanticDiagnosticsPerFile.Delete(path)
+				t.snapshot.emitDiagnosticsPerFile.Delete(path)
+				if file := t.program.GetSourceFileByPath(path); file != nil &&
+					t.snapshot.options.GetEmitDeclarations() &&
+					t.program.SourceFileMayBeEmitted(file, false) {
+					t.snapshot.addFileToAffectedFilesPendingEmit(path, FileEmitKindAllDts)
+				}
+				queue = append(queue, path)
+			}
+		}
+	}
+
+	// Invalidate targets from removed or changed augmentations. Resolved references
+	// are compared as well as the source fingerprint because package resolution can
+	// move an unchanged augmentation to a different declaration file.
+	t.oldProgram.snapshot.fileInfos.Range(func(path tspath.PathKey, oldInfo *FileInfo) bool {
+		newInfo, exists := t.snapshot.fileInfos.Load(path)
+		if oldInfo.moduleAugmentations != "" {
+			changed := !exists || oldInfo.moduleAugmentations != newInfo.moduleAugmentations
+			if exists {
+				oldReferences, _ := t.oldProgram.snapshot.referencedMap.getReferences(path)
+				newReferences, _ := t.snapshot.referencedMap.getReferences(path)
+				changed = changed || !newReferences.Equals(oldReferences)
+			}
+			if changed {
+				invalidateReferences(&t.oldProgram.snapshot.referencedMap, path)
+				if exists {
+					invalidateReferences(&t.snapshot.referencedMap, path)
+				}
+			}
+		}
+		return true
+	})
+
+	// Invalidate targets from added augmentations.
+	t.snapshot.fileInfos.Range(func(path tspath.PathKey, newInfo *FileInfo) bool {
+		oldInfo, exists := t.oldProgram.snapshot.fileInfos.Load(path)
+		if newInfo.moduleAugmentations != "" {
+			changed := !exists || newInfo.moduleAugmentations != oldInfo.moduleAugmentations
+			if exists {
+				oldReferences, _ := t.oldProgram.snapshot.referencedMap.getReferences(path)
+				newReferences, _ := t.snapshot.referencedMap.getReferences(path)
+				changed = changed || !newReferences.Equals(oldReferences)
+			}
+			if changed {
+				invalidateReferences(&t.snapshot.referencedMap, path)
+			}
+		}
+		return true
+	})
 }
 
 func (t *toProgramSnapshot) handleFileDelete() {

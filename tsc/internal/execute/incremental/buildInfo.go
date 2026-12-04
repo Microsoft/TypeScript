@@ -79,20 +79,22 @@ func (b *BuildInfoRoot) UnmarshalJSON(data []byte) error {
 }
 
 type buildInfoFileInfoNoSignature struct {
-	Version            string              `json:"version,omitzero"`
-	NoSignature        bool                `json:"noSignature,omitzero"`
-	AffectsGlobalScope bool                `json:"affectsGlobalScope,omitzero"`
-	ImpliedNodeFormat  core.ResolutionMode `json:"impliedNodeFormat,omitzero"`
+	Version             string              `json:"version,omitzero"`
+	NoSignature         bool                `json:"noSignature,omitzero"`
+	AffectsGlobalScope  bool                `json:"affectsGlobalScope,omitzero"`
+	ImpliedNodeFormat   core.ResolutionMode `json:"impliedNodeFormat,omitzero"`
+	ModuleAugmentations string              `json:"moduleAugmentations,omitzero"`
 }
 
 //	 Signature is
 //		 - undefined if FileInfo.version === FileInfo.signature
 //		 - string actual signature
 type buildInfoFileInfoWithSignature struct {
-	Version            string              `json:"version,omitzero"`
-	Signature          string              `json:"signature,omitzero"`
-	AffectsGlobalScope bool                `json:"affectsGlobalScope,omitzero"`
-	ImpliedNodeFormat  core.ResolutionMode `json:"impliedNodeFormat,omitzero"`
+	Version             string              `json:"version,omitzero"`
+	Signature           string              `json:"signature,omitzero"`
+	AffectsGlobalScope  bool                `json:"affectsGlobalScope,omitzero"`
+	ImpliedNodeFormat   core.ResolutionMode `json:"impliedNodeFormat,omitzero"`
+	ModuleAugmentations string              `json:"moduleAugmentations,omitzero"`
 }
 
 type BuildInfoFileInfo struct {
@@ -103,22 +105,24 @@ type BuildInfoFileInfo struct {
 
 func newBuildInfoFileInfo(fileInfo *FileInfo) *BuildInfoFileInfo {
 	if fileInfo.version == fileInfo.signature {
-		if !fileInfo.affectsGlobalScope && fileInfo.impliedNodeFormat == core.ResolutionModeCommonJS {
+		if !fileInfo.affectsGlobalScope && fileInfo.impliedNodeFormat == core.ResolutionModeCommonJS && fileInfo.moduleAugmentations == "" {
 			return &BuildInfoFileInfo{signature: fileInfo.signature}
 		}
 	} else if fileInfo.signature == "" {
 		return &BuildInfoFileInfo{noSignature: &buildInfoFileInfoNoSignature{
-			Version:            fileInfo.version,
-			NoSignature:        true,
-			AffectsGlobalScope: fileInfo.affectsGlobalScope,
-			ImpliedNodeFormat:  fileInfo.impliedNodeFormat,
+			Version:             fileInfo.version,
+			NoSignature:         true,
+			AffectsGlobalScope:  fileInfo.affectsGlobalScope,
+			ImpliedNodeFormat:   fileInfo.impliedNodeFormat,
+			ModuleAugmentations: fileInfo.moduleAugmentations,
 		}}
 	}
 	return &BuildInfoFileInfo{fileInfo: &buildInfoFileInfoWithSignature{
-		Version:            fileInfo.version,
-		Signature:          core.IfElse(fileInfo.signature == fileInfo.version, "", fileInfo.signature),
-		AffectsGlobalScope: fileInfo.affectsGlobalScope,
-		ImpliedNodeFormat:  fileInfo.impliedNodeFormat,
+		Version:             fileInfo.version,
+		Signature:           core.IfElse(fileInfo.signature == fileInfo.version, "", fileInfo.signature),
+		AffectsGlobalScope:  fileInfo.affectsGlobalScope,
+		ImpliedNodeFormat:   fileInfo.impliedNodeFormat,
+		ModuleAugmentations: fileInfo.moduleAugmentations,
 	}}
 }
 
@@ -135,16 +139,18 @@ func (b *BuildInfoFileInfo) GetFileInfo() *FileInfo {
 	}
 	if b.noSignature != nil {
 		return &FileInfo{
-			version:            b.noSignature.Version,
-			affectsGlobalScope: b.noSignature.AffectsGlobalScope,
-			impliedNodeFormat:  b.noSignature.ImpliedNodeFormat,
+			version:             b.noSignature.Version,
+			affectsGlobalScope:  b.noSignature.AffectsGlobalScope,
+			impliedNodeFormat:   b.noSignature.ImpliedNodeFormat,
+			moduleAugmentations: b.noSignature.ModuleAugmentations,
 		}
 	}
 	return &FileInfo{
-		version:            b.fileInfo.Version,
-		signature:          core.IfElse(b.fileInfo.Signature == "", b.fileInfo.Version, b.fileInfo.Signature),
-		affectsGlobalScope: b.fileInfo.AffectsGlobalScope,
-		impliedNodeFormat:  b.fileInfo.ImpliedNodeFormat,
+		version:             b.fileInfo.Version,
+		signature:           core.IfElse(b.fileInfo.Signature == "", b.fileInfo.Version, b.fileInfo.Signature),
+		affectsGlobalScope:  b.fileInfo.AffectsGlobalScope,
+		impliedNodeFormat:   b.fileInfo.ImpliedNodeFormat,
+		moduleAugmentations: b.fileInfo.ModuleAugmentations,
 	}
 }
 

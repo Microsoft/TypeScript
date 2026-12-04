@@ -45,6 +45,53 @@ func TestBuildInfoPathJSONRoundTrip(t *testing.T) {
 	assert.Equal(t, roundTripped.LatestChangedDtsFile, buildInfo.LatestChangedDtsFile)
 }
 
+func TestBuildInfoFileInfoModuleAugmentationsJSONRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	const fingerprint = "module-augmentation-fingerprint"
+
+	tests := []struct {
+		name string
+		info *BuildInfoFileInfo
+	}{
+		{
+			name: "with signature",
+			info: newBuildInfoFileInfo(&FileInfo{
+				version:             "version",
+				signature:           "signature",
+				moduleAugmentations: fingerprint,
+			}),
+		},
+		{
+			name: "without signature",
+			info: newBuildInfoFileInfo(&FileInfo{
+				version:             "version",
+				moduleAugmentations: fingerprint,
+			}),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data, err := json.Marshal(tt.info)
+			assert.NilError(t, err)
+
+			var restored BuildInfoFileInfo
+			assert.NilError(t, json.Unmarshal(data, &restored))
+			assert.Equal(t, restored.GetFileInfo().moduleAugmentations, fingerprint)
+		})
+	}
+
+	for _, input := range []string{
+		`{"version":"version","signature":"signature"}`,
+		`"signature"`,
+	} {
+		var restored BuildInfoFileInfo
+		assert.NilError(t, json.Unmarshal([]byte(input), &restored))
+		assert.Equal(t, restored.GetFileInfo().moduleAugmentations, "")
+	}
+}
+
 func TestBuildInfoCompilerOptionsJSONRoundTrip(t *testing.T) {
 	t.Parallel()
 	const input = `{"options":{"paths":{"second":["b","a"],"first":[]},"rootDirs":["./src","../generated"],"typeRoots":["./types"],"types":[],"customConditions":["custom"],"pathsBasePath":"../configs/first"}}`

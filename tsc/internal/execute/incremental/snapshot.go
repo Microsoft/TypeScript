@@ -13,21 +13,46 @@ import (
 	"github.com/microsoft/TypeScript/tsc/internal/compiler"
 	"github.com/microsoft/TypeScript/tsc/internal/core"
 	"github.com/microsoft/TypeScript/tsc/internal/diagnostics"
+	"github.com/microsoft/TypeScript/tsc/internal/scanner"
 	"github.com/microsoft/TypeScript/tsc/internal/tspath"
 	"github.com/zeebo/xxh3"
 )
 
 type FileInfo struct {
-	version            string
-	signature          string
-	affectsGlobalScope bool
-	impliedNodeFormat  core.ResolutionMode
+	version             string
+	signature           string
+	affectsGlobalScope  bool
+	impliedNodeFormat   core.ResolutionMode
+	moduleAugmentations string
 }
 
 func (f *FileInfo) Version() string                        { return f.version }
 func (f *FileInfo) Signature() string                      { return f.signature }
 func (f *FileInfo) AffectsGlobalScope() bool               { return f.affectsGlobalScope }
 func (f *FileInfo) ImpliedNodeFormat() core.ResolutionMode { return f.impliedNodeFormat }
+
+func moduleAugmentationsFingerprint(augmentations []*ast.ModuleName) string {
+	var builder strings.Builder
+
+	for _, augmentation := range augmentations {
+		declaration := augmentation.Parent
+		sourceFile := ast.GetSourceFileOfNode(augmentation)
+		if declaration == nil || sourceFile == nil {
+			continue
+		}
+
+		source := sourceFile.Text()
+		start, end := scanner.GetTokenPosOfNode(declaration, sourceFile, false), declaration.End()
+		if start < 0 || end < start || end > len(source) {
+			continue
+		}
+
+		text := source[start:end]
+		fmt.Fprintf(&builder, "%d:%d:%s;", declaration.Kind, len(text), text)
+	}
+
+	return builder.String()
+}
 
 func ComputeHash(text string, hashWithText bool) string {
 	hashBytes := xxh3.HashString128(text).Bytes()
