@@ -1807,6 +1807,11 @@ func GetContentMapperOptionDiagnosticLocation(config *ParsedCommandLine, mapper 
 	if node == nil {
 		node = mapperNode
 	}
+	// An entry inherited through "extends" has no syntax in this config file, so its diagnostic has
+	// no location, like other program-time config errors.
+	if node == nil {
+		return nil, core.UndefinedTextRange()
+	}
 	for _, segment := range path {
 		var next *ast.Node
 		switch {
@@ -1824,9 +1829,6 @@ func GetContentMapperOptionDiagnosticLocation(config *ParsedCommandLine, mapper 
 			break
 		}
 		node = next
-	}
-	if node == nil {
-		return nil, core.UndefinedTextRange()
 	}
 	file := config.ConfigFile.SourceFile
 	return file, core.NewTextRange(scanner.SkipTrivia(file.Text(), node.Pos()), node.End())
