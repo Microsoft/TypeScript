@@ -464,15 +464,15 @@ func (p *Parser) parseSourceFileWorker() *ast.SourceFile {
 			if p.contextFlags&ast.NodeFlagsJavaScriptFile != 0 {
 				p.commonJSModuleIndicator = findCommonJSModuleIndicator(reparse)
 			}
-			// Retained nodes now belong to the replacement file. Discard metadata for
-			// replaced nodes so a JSDoc node cannot resolve to a clone from the original parse.
+			result = reparse.AsSourceFile()
+			// Keep metadata only for nodes in the replacement file. Reparsing can
+			// also create detached clones of synthetic JSDoc declarations.
 			p.jsdocInfos = slices.DeleteFunc(p.jsdocInfos, func(info JSDocInfo) bool {
-				return ast.GetSourceFileOfNode(info.parent) == result
+				return ast.GetSourceFileOfNode(info.parent) != result
 			})
 			p.reparsedClones = slices.DeleteFunc(p.reparsedClones, func(clone *ast.Node) bool {
-				return ast.GetSourceFileOfNode(clone) == result
+				return ast.GetSourceFileOfNode(clone) != result
 			})
-			result = reparse.AsSourceFile()
 			p.finishSourceFile(result, isDeclarationFile)
 		}
 	}
