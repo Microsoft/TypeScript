@@ -15,10 +15,20 @@ import (
 func newContentMapperBuildSession(t *testing.T, runExternalCode bool) *Session {
 	t.Helper()
 	files := map[string]any{
-		"/home/project/tsconfig.json":                    `{"compilerOptions":{"noEmit":true,"incremental":true},"files":["app.box","main.ts"],"contentMappers":[{"package":"mapper","extensions":[".box"]}]}`,
+		"/home/project/tsconfig.json":                    `{"compilerOptions":{"noEmit":true,"incremental":true,"noLib":true},"files":["lib.d.ts","app.box","main.ts"],"contentMappers":[{"package":"mapper","extensions":[".box"]}]}`,
 		"/home/project/node_modules/mapper/package.json": contentmappertest.PackageJSON(contentmappertest.SupplementalMapper),
 		"/home/project/app.box":                          "declare const supplementalValue: number;",
 		"/home/project/main.ts":                          "const value: string = supplementalValue;",
+		"/home/project/lib.d.ts": `interface Array<T> {}
+interface Boolean {}
+interface CallableFunction {}
+interface Function {}
+interface IArguments {}
+interface NewableFunction {}
+interface Number {}
+interface Object {}
+interface RegExp {}
+interface String {}`,
 	}
 	init, _ := projecttestutil.GetSessionInitOptions(files, &project.SessionOptions{
 		CurrentDirectory:   "/home/project",
