@@ -68,6 +68,10 @@ func IsLineBreak(ch rune) bool {
 	return false
 }
 
+func ContainsLineBreak(s string) bool {
+	return strings.IndexFunc(s, IsLineBreak) >= 0
+}
+
 func IsDigit(ch rune) bool {
 	return ch >= '0' && ch <= '9'
 }
