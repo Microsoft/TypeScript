@@ -1,0 +1,74 @@
+webAssemblyPromiseIntegration.ts(5,31): error TS2694: Namespace 'WebAssembly' has no exported member 'Suspending'.
+webAssemblyPromiseIntegration.ts(5,60): error TS2339: Property 'Suspending' does not exist on type 'typeof WebAssembly'.
+webAssemblyPromiseIntegration.ts(13,39): error TS2339: Property 'promising' does not exist on type 'typeof WebAssembly'.
+webAssemblyPromiseIntegration.ts(20,32): error TS2339: Property 'Suspending' does not exist on type 'typeof WebAssembly'.
+webAssemblyPromiseIntegration.ts(25,34): error TS2339: Property 'SuspendError' does not exist on type 'typeof WebAssembly'.
+webAssemblyPromiseIntegration.ts(26,15): error TS2322: Type 'unknown' is not assignable to type 'Error'.
+webAssemblyPromiseIntegration.ts(30,25): error TS2694: Namespace 'WebAssembly' has no exported member 'SuspendError'.
+webAssemblyPromiseIntegration.ts(30,56): error TS2339: Property 'SuspendError' does not exist on type 'typeof WebAssembly'.
+webAssemblyPromiseIntegration.ts(31,25): error TS2694: Namespace 'WebAssembly' has no exported member 'SuspendError'.
+webAssemblyPromiseIntegration.ts(31,52): error TS2339: Property 'SuspendError' does not exist on type 'typeof WebAssembly'.
+webAssemblyPromiseIntegration.ts(33,17): error TS2339: Property 'Suspending' does not exist on type 'typeof WebAssembly'.
+webAssemblyPromiseIntegration.ts(34,13): error TS2339: Property 'promising' does not exist on type 'typeof WebAssembly'.
+
+
+==== webAssemblyPromiseIntegration.ts (12 errors) ====
+    function someAsyncFunction() {
+        return fetch("https://example.com").then(result => result.status);
+    }
+    
+    const suspending: WebAssembly.Suspending = new WebAssembly.Suspending(someAsyncFunction);
+                                  ~~~~~~~~~~
+!!! error TS2694: Namespace 'WebAssembly' has no exported member 'Suspending'.
+                                                               ~~~~~~~~~~
+!!! error TS2339: Property 'Suspending' does not exist on type 'typeof WebAssembly'.
+    
+    const importObj = {
+        someAsyncFunction: suspending,
+    };
+    
+    async function main() {
+        const { instance } = await WebAssembly.instantiateStreaming(fetch("module.wasm"), { importObj });
+        const run: Function = WebAssembly.promising(instance.exports.run as Function);
+                                          ~~~~~~~~~
+!!! error TS2339: Property 'promising' does not exist on type 'typeof WebAssembly'.
+        await run();
+    }
+    
+    const imports: WebAssembly.Imports = {
+        env: {
+            sync: () => 0,
+            async: new WebAssembly.Suspending(async () => 0),
+                                   ~~~~~~~~~~
+!!! error TS2339: Property 'Suspending' does not exist on type 'typeof WebAssembly'.
+        },
+    };
+    
+    function handle(e: unknown) {
+        if (e instanceof WebAssembly.SuspendError) {
+                                     ~~~~~~~~~~~~
+!!! error TS2339: Property 'SuspendError' does not exist on type 'typeof WebAssembly'.
+            const err: Error = e;
+                  ~~~
+!!! error TS2322: Type 'unknown' is not assignable to type 'Error'.
+        }
+    }
+    
+    const err1: WebAssembly.SuspendError = new WebAssembly.SuspendError("message");
+                            ~~~~~~~~~~~~
+!!! error TS2694: Namespace 'WebAssembly' has no exported member 'SuspendError'.
+                                                           ~~~~~~~~~~~~
+!!! error TS2339: Property 'SuspendError' does not exist on type 'typeof WebAssembly'.
+    const err2: WebAssembly.SuspendError = WebAssembly.SuspendError();
+                            ~~~~~~~~~~~~
+!!! error TS2694: Namespace 'WebAssembly' has no exported member 'SuspendError'.
+                                                       ~~~~~~~~~~~~
+!!! error TS2339: Property 'SuspendError' does not exist on type 'typeof WebAssembly'.
+    
+    new WebAssembly.Suspending(42); // error
+                    ~~~~~~~~~~
+!!! error TS2339: Property 'Suspending' does not exist on type 'typeof WebAssembly'.
+    WebAssembly.promising("not a function"); // error
+                ~~~~~~~~~
+!!! error TS2339: Property 'promising' does not exist on type 'typeof WebAssembly'.
+    

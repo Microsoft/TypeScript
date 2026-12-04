@@ -1,0 +1,27 @@
+webAssemblyPromiseIntegrationWebworker.ts(4,35): error TS2339: Property 'Suspending' does not exist on type 'typeof WebAssembly'.
+webAssemblyPromiseIntegrationWebworker.ts(7,39): error TS2339: Property 'promising' does not exist on type 'typeof WebAssembly'.
+webAssemblyPromiseIntegrationWebworker.ts(11,24): error TS2694: Namespace 'WebAssembly' has no exported member 'SuspendError'.
+webAssemblyPromiseIntegrationWebworker.ts(11,55): error TS2339: Property 'SuspendError' does not exist on type 'typeof WebAssembly'.
+
+
+==== webAssemblyPromiseIntegrationWebworker.ts (4 errors) ====
+    async function main(bytes: ArrayBuffer) {
+        const { instance } = await WebAssembly.instantiate(bytes, {
+            env: {
+                wait: new WebAssembly.Suspending(() => new Promise<void>(resolve => setTimeout(resolve, 10))),
+                                      ~~~~~~~~~~
+!!! error TS2339: Property 'Suspending' does not exist on type 'typeof WebAssembly'.
+            },
+        });
+        const run: Function = WebAssembly.promising(instance.exports.run as Function);
+                                          ~~~~~~~~~
+!!! error TS2339: Property 'promising' does not exist on type 'typeof WebAssembly'.
+        await run();
+    }
+    
+    const err: WebAssembly.SuspendError = new WebAssembly.SuspendError("message");
+                           ~~~~~~~~~~~~
+!!! error TS2694: Namespace 'WebAssembly' has no exported member 'SuspendError'.
+                                                          ~~~~~~~~~~~~
+!!! error TS2339: Property 'SuspendError' does not exist on type 'typeof WebAssembly'.
+    

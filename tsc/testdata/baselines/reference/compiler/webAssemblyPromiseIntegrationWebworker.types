@@ -1,0 +1,67 @@
+//// [tests/cases/compiler/webAssemblyPromiseIntegrationWebworker.ts] ////
+
+=== webAssemblyPromiseIntegrationWebworker.ts ===
+async function main(bytes: ArrayBuffer) {
+>main : (bytes: ArrayBuffer) => Promise<void>
+>bytes : ArrayBuffer
+
+    const { instance } = await WebAssembly.instantiate(bytes, {
+>instance : WebAssembly.Instance
+>await WebAssembly.instantiate(bytes, {        env: {            wait: new WebAssembly.Suspending(() => new Promise<void>(resolve => setTimeout(resolve, 10))),        },    }) : WebAssembly.WebAssemblyInstantiatedSource
+>WebAssembly.instantiate(bytes, {        env: {            wait: new WebAssembly.Suspending(() => new Promise<void>(resolve => setTimeout(resolve, 10))),        },    }) : Promise<WebAssembly.WebAssemblyInstantiatedSource>
+>WebAssembly.instantiate : { (bytes: AllowSharedBufferSource, importObject?: WebAssembly.Imports, options?: WebAssembly.WebAssemblyCompileOptions): Promise<WebAssembly.WebAssemblyInstantiatedSource>; (moduleObject: WebAssembly.Module, importObject?: WebAssembly.Imports): Promise<WebAssembly.Instance>; }
+>WebAssembly : typeof WebAssembly
+>instantiate : { (bytes: AllowSharedBufferSource, importObject?: WebAssembly.Imports, options?: WebAssembly.WebAssemblyCompileOptions): Promise<WebAssembly.WebAssemblyInstantiatedSource>; (moduleObject: WebAssembly.Module, importObject?: WebAssembly.Imports): Promise<WebAssembly.Instance>; }
+>bytes : ArrayBuffer
+>{        env: {            wait: new WebAssembly.Suspending(() => new Promise<void>(resolve => setTimeout(resolve, 10))),        },    } : { env: { wait: any; }; }
+
+        env: {
+>env : { wait: any; }
+>{            wait: new WebAssembly.Suspending(() => new Promise<void>(resolve => setTimeout(resolve, 10))),        } : { wait: any; }
+
+            wait: new WebAssembly.Suspending(() => new Promise<void>(resolve => setTimeout(resolve, 10))),
+>wait : any
+>new WebAssembly.Suspending(() => new Promise<void>(resolve => setTimeout(resolve, 10))) : any
+>WebAssembly.Suspending : any
+>WebAssembly : typeof WebAssembly
+>Suspending : any
+>() => new Promise<void>(resolve => setTimeout(resolve, 10)) : () => Promise<void>
+>new Promise<void>(resolve => setTimeout(resolve, 10)) : Promise<void>
+>Promise : PromiseConstructor
+>resolve => setTimeout(resolve, 10) : (resolve: (value: void | PromiseLike<void>) => void) => number
+>resolve : (value: void | PromiseLike<void>) => void
+>setTimeout(resolve, 10) : number
+>setTimeout : (handler: TimerHandler, timeout?: number, ...arguments: any[]) => number
+>resolve : (value: void | PromiseLike<void>) => void
+>10 : 10
+
+        },
+    });
+    const run: Function = WebAssembly.promising(instance.exports.run as Function);
+>run : Function
+>WebAssembly.promising(instance.exports.run as Function) : any
+>WebAssembly.promising : any
+>WebAssembly : typeof WebAssembly
+>promising : any
+>instance.exports.run as Function : Function
+>instance.exports.run : WebAssembly.ExportValue
+>instance.exports : WebAssembly.Exports
+>instance : WebAssembly.Instance
+>exports : WebAssembly.Exports
+>run : WebAssembly.ExportValue
+
+    await run();
+>await run() : any
+>run() : any
+>run : Function
+}
+
+const err: WebAssembly.SuspendError = new WebAssembly.SuspendError("message");
+>err : WebAssembly.SuspendError
+>WebAssembly : any
+>new WebAssembly.SuspendError("message") : any
+>WebAssembly.SuspendError : any
+>WebAssembly : typeof WebAssembly
+>SuspendError : any
+>"message" : "message"
+

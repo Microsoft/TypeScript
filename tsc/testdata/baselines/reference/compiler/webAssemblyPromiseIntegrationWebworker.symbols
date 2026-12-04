@@ -1,0 +1,47 @@
+//// [tests/cases/compiler/webAssemblyPromiseIntegrationWebworker.ts] ////
+
+=== webAssemblyPromiseIntegrationWebworker.ts ===
+async function main(bytes: ArrayBuffer) {
+>main : Symbol(main, Decl(webAssemblyPromiseIntegrationWebworker.ts, 0, 0))
+>bytes : Symbol(bytes, Decl(webAssemblyPromiseIntegrationWebworker.ts, 0, 20))
+>ArrayBuffer : Symbol(ArrayBuffer, Decl(lib.es5.d.ts, --, --), Decl(lib.es5.d.ts, --, --), Decl(lib.es2015.symbol.wellknown.d.ts, --, --), Decl(lib.es2024.arraybuffer.d.ts, --, --))
+
+    const { instance } = await WebAssembly.instantiate(bytes, {
+>instance : Symbol(instance, Decl(webAssemblyPromiseIntegrationWebworker.ts, 1, 11))
+>WebAssembly.instantiate : Symbol(WebAssembly.instantiate, Decl(lib.webworker.d.ts, --, --), Decl(lib.webworker.d.ts, --, --))
+>WebAssembly : Symbol(WebAssembly, Decl(lib.webworker.d.ts, --, --))
+>instantiate : Symbol(WebAssembly.instantiate, Decl(lib.webworker.d.ts, --, --), Decl(lib.webworker.d.ts, --, --))
+>bytes : Symbol(bytes, Decl(webAssemblyPromiseIntegrationWebworker.ts, 0, 20))
+
+        env: {
+>env : Symbol(env, Decl(webAssemblyPromiseIntegrationWebworker.ts, 1, 63))
+
+            wait: new WebAssembly.Suspending(() => new Promise<void>(resolve => setTimeout(resolve, 10))),
+>wait : Symbol(wait, Decl(webAssemblyPromiseIntegrationWebworker.ts, 2, 14))
+>WebAssembly : Symbol(WebAssembly, Decl(lib.webworker.d.ts, --, --))
+>Promise : Symbol(Promise, Decl(lib.es5.d.ts, --, --), Decl(lib.es2015.iterable.d.ts, --, --), Decl(lib.es2015.promise.d.ts, --, --), Decl(lib.es2015.symbol.wellknown.d.ts, --, --), Decl(lib.es2018.promise.d.ts, --, --))
+>resolve : Symbol(resolve, Decl(webAssemblyPromiseIntegrationWebworker.ts, 3, 69))
+>setTimeout : Symbol(setTimeout, Decl(lib.webworker.d.ts, --, --))
+>resolve : Symbol(resolve, Decl(webAssemblyPromiseIntegrationWebworker.ts, 3, 69))
+
+        },
+    });
+    const run: Function = WebAssembly.promising(instance.exports.run as Function);
+>run : Symbol(run, Decl(webAssemblyPromiseIntegrationWebworker.ts, 6, 9))
+>Function : Symbol(Function, Decl(lib.es5.d.ts, --, --), Decl(lib.es5.d.ts, --, --), Decl(lib.es2015.core.d.ts, --, --), Decl(lib.es2015.symbol.wellknown.d.ts, --, --), Decl(lib.esnext.decorators.d.ts, --, --))
+>WebAssembly : Symbol(WebAssembly, Decl(lib.webworker.d.ts, --, --))
+>instance.exports : Symbol(WebAssembly.Instance.exports, Decl(lib.webworker.d.ts, --, --))
+>instance : Symbol(instance, Decl(webAssemblyPromiseIntegrationWebworker.ts, 1, 11))
+>exports : Symbol(WebAssembly.Instance.exports, Decl(lib.webworker.d.ts, --, --))
+>Function : Symbol(Function, Decl(lib.es5.d.ts, --, --), Decl(lib.es5.d.ts, --, --), Decl(lib.es2015.core.d.ts, --, --), Decl(lib.es2015.symbol.wellknown.d.ts, --, --), Decl(lib.esnext.decorators.d.ts, --, --))
+
+    await run();
+>run : Symbol(run, Decl(webAssemblyPromiseIntegrationWebworker.ts, 6, 9))
+}
+
+const err: WebAssembly.SuspendError = new WebAssembly.SuspendError("message");
+>err : Symbol(err, Decl(webAssemblyPromiseIntegrationWebworker.ts, 10, 5))
+>WebAssembly : Symbol(WebAssembly, Decl(lib.webworker.d.ts, --, --))
+>SuspendError : Symbol(WebAssembly.SuspendError)
+>WebAssembly : Symbol(WebAssembly, Decl(lib.webworker.d.ts, --, --))
+

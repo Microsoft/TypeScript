@@ -1,0 +1,148 @@
+//// [tests/cases/compiler/webAssemblyPromiseIntegration.ts] ////
+
+=== webAssemblyPromiseIntegration.ts ===
+function someAsyncFunction() {
+>someAsyncFunction : () => Promise<number>
+
+    return fetch("https://example.com").then(result => result.status);
+>fetch("https://example.com").then(result => result.status) : Promise<number>
+>fetch("https://example.com").then : <TResult1 = Response, TResult2 = never>(onfulfilled?: ((value: Response) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>
+>fetch("https://example.com") : Promise<Response>
+>fetch : (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+>"https://example.com" : "https://example.com"
+>then : <TResult1 = Response, TResult2 = never>(onfulfilled?: ((value: Response) => TResult1 | PromiseLike<TResult1>) | null | undefined, onrejected?: ((reason: any) => TResult2 | PromiseLike<TResult2>) | null | undefined) => Promise<TResult1 | TResult2>
+>result => result.status : (result: Response) => number
+>result : Response
+>result.status : number
+>result : Response
+>status : number
+}
+
+const suspending: WebAssembly.Suspending = new WebAssembly.Suspending(someAsyncFunction);
+>suspending : WebAssembly.Suspending
+>WebAssembly : any
+>new WebAssembly.Suspending(someAsyncFunction) : any
+>WebAssembly.Suspending : any
+>WebAssembly : typeof WebAssembly
+>Suspending : any
+>someAsyncFunction : () => Promise<number>
+
+const importObj = {
+>importObj : { someAsyncFunction: WebAssembly.Suspending; }
+>{    someAsyncFunction: suspending,} : { someAsyncFunction: WebAssembly.Suspending; }
+
+    someAsyncFunction: suspending,
+>someAsyncFunction : WebAssembly.Suspending
+>suspending : WebAssembly.Suspending
+
+};
+
+async function main() {
+>main : () => Promise<void>
+
+    const { instance } = await WebAssembly.instantiateStreaming(fetch("module.wasm"), { importObj });
+>instance : WebAssembly.Instance
+>await WebAssembly.instantiateStreaming(fetch("module.wasm"), { importObj }) : WebAssembly.WebAssemblyInstantiatedSource
+>WebAssembly.instantiateStreaming(fetch("module.wasm"), { importObj }) : Promise<WebAssembly.WebAssemblyInstantiatedSource>
+>WebAssembly.instantiateStreaming : (source: Response | PromiseLike<Response>, importObject?: WebAssembly.Imports, options?: WebAssembly.WebAssemblyCompileOptions) => Promise<WebAssembly.WebAssemblyInstantiatedSource>
+>WebAssembly : typeof WebAssembly
+>instantiateStreaming : (source: Response | PromiseLike<Response>, importObject?: WebAssembly.Imports, options?: WebAssembly.WebAssemblyCompileOptions) => Promise<WebAssembly.WebAssemblyInstantiatedSource>
+>fetch("module.wasm") : Promise<Response>
+>fetch : (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
+>"module.wasm" : "module.wasm"
+>{ importObj } : { importObj: { someAsyncFunction: WebAssembly.Suspending; }; }
+>importObj : { someAsyncFunction: WebAssembly.Suspending; }
+
+    const run: Function = WebAssembly.promising(instance.exports.run as Function);
+>run : Function
+>WebAssembly.promising(instance.exports.run as Function) : any
+>WebAssembly.promising : any
+>WebAssembly : typeof WebAssembly
+>promising : any
+>instance.exports.run as Function : Function
+>instance.exports.run : WebAssembly.ExportValue
+>instance.exports : WebAssembly.Exports
+>instance : WebAssembly.Instance
+>exports : WebAssembly.Exports
+>run : WebAssembly.ExportValue
+
+    await run();
+>await run() : any
+>run() : any
+>run : Function
+}
+
+const imports: WebAssembly.Imports = {
+>imports : WebAssembly.Imports
+>WebAssembly : any
+>{    env: {        sync: () => 0,        async: new WebAssembly.Suspending(async () => 0),    },} : { env: { sync: () => number; async: any; }; }
+
+    env: {
+>env : { sync: () => number; async: any; }
+>{        sync: () => 0,        async: new WebAssembly.Suspending(async () => 0),    } : { sync: () => number; async: any; }
+
+        sync: () => 0,
+>sync : () => number
+>() => 0 : () => number
+>0 : 0
+
+        async: new WebAssembly.Suspending(async () => 0),
+>async : any
+>new WebAssembly.Suspending(async () => 0) : any
+>WebAssembly.Suspending : any
+>WebAssembly : typeof WebAssembly
+>Suspending : any
+>async () => 0 : () => Promise<number>
+>0 : 0
+
+    },
+};
+
+function handle(e: unknown) {
+>handle : (e: unknown) => void
+>e : unknown
+
+    if (e instanceof WebAssembly.SuspendError) {
+>e instanceof WebAssembly.SuspendError : boolean
+>e : unknown
+>WebAssembly.SuspendError : any
+>WebAssembly : typeof WebAssembly
+>SuspendError : any
+
+        const err: Error = e;
+>err : Error
+>e : unknown
+    }
+}
+
+const err1: WebAssembly.SuspendError = new WebAssembly.SuspendError("message");
+>err1 : WebAssembly.SuspendError
+>WebAssembly : any
+>new WebAssembly.SuspendError("message") : any
+>WebAssembly.SuspendError : any
+>WebAssembly : typeof WebAssembly
+>SuspendError : any
+>"message" : "message"
+
+const err2: WebAssembly.SuspendError = WebAssembly.SuspendError();
+>err2 : WebAssembly.SuspendError
+>WebAssembly : any
+>WebAssembly.SuspendError() : any
+>WebAssembly.SuspendError : any
+>WebAssembly : typeof WebAssembly
+>SuspendError : any
+
+new WebAssembly.Suspending(42); // error
+>new WebAssembly.Suspending(42) : any
+>WebAssembly.Suspending : any
+>WebAssembly : typeof WebAssembly
+>Suspending : any
+>42 : 42
+
+WebAssembly.promising("not a function"); // error
+>WebAssembly.promising("not a function") : any
+>WebAssembly.promising : any
+>WebAssembly : typeof WebAssembly
+>promising : any
+>"not a function" : "not a function"
+
