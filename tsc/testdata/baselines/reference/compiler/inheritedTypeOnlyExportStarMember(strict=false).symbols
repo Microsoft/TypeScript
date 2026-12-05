@@ -1,0 +1,36 @@
+//// [tests/cases/compiler/inheritedTypeOnlyExportStarMember.ts] ////
+
+=== values.ts ===
+export const x = 1;
+>x : Symbol(x, Decl(values.ts, 0, 12))
+
+=== reexports.ts ===
+
+export type * from "./values";
+
+=== main.ts ===
+import * as ns from "./reexports";
+>ns : Symbol(ns, Decl(main.ts, 0, 6))
+
+declare const Base: new () => typeof ns;
+>Base : Symbol(Base, Decl(main.ts, 2, 13))
+>ns : Symbol(ns, Decl(main.ts, 0, 6))
+
+class Derived extends Base {}
+>Derived : Symbol(Derived, Decl(main.ts, 2, 40))
+>Base : Symbol(Base, Decl(main.ts, 2, 13))
+
+declare const value: Derived;
+>value : Symbol(value, Decl(main.ts, 5, 13))
+>Derived : Symbol(Derived, Decl(main.ts, 2, 40))
+
+const copy = { ...value };
+>copy : Symbol(copy, Decl(main.ts, 6, 5))
+>value : Symbol(value, Decl(main.ts, 5, 13))
+
+const n: number = value.x;
+>n : Symbol(n, Decl(main.ts, 7, 5))
+>value.x : Symbol(ns.x, Decl(values.ts, 0, 12))
+>value : Symbol(value, Decl(main.ts, 5, 13))
+>x : Symbol(ns.x, Decl(values.ts, 0, 12))
+
