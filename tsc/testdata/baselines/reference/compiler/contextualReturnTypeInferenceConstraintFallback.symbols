@@ -1,0 +1,231 @@
+//// [tests/cases/compiler/contextualReturnTypeInferenceConstraintFallback.ts] ////
+
+=== contextualReturnTypeInferenceConstraintFallback.ts ===
+// A nested generic call whose contextual type is a large union that fails the type parameter's
+// constraint (it includes null). Inferences from that contextual type should fall back to the
+// constraint instead of keeping every constituent that satisfies it.
+
+interface Ref<T> {
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 4, 14))
+
+    unwrap(): T;
+>unwrap : Symbol(Ref.unwrap, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 4, 18))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 4, 14))
+}
+type Loose<T> = T | Ref<T> | EntityData<T>;
+>Loose : Symbol(Loose, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 6, 1))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 7, 11))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 7, 11))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 7, 11))
+>EntityData : Symbol(EntityData, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 8, 57))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 7, 11))
+
+type DataProp<T> = T extends Ref<infer U> ? Loose<U> : T;
+>DataProp : Symbol(DataProp, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 7, 43))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 8, 14))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 8, 14))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>U : Symbol(U, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 8, 38))
+>Loose : Symbol(Loose, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 6, 1))
+>U : Symbol(U, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 8, 38))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 8, 14))
+
+type EntityData<T> = { [K in keyof T]?: DataProp<NonNullable<T[K]>> | Extract<T[K], null | undefined> };
+>EntityData : Symbol(EntityData, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 8, 57))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 9, 16))
+>K : Symbol(K, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 9, 24))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 9, 16))
+>DataProp : Symbol(DataProp, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 7, 43))
+>NonNullable : Symbol(NonNullable, Decl(lib.es5.d.ts, --, --))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 9, 16))
+>K : Symbol(K, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 9, 24))
+>Extract : Symbol(Extract, Decl(lib.es5.d.ts, --, --))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 9, 16))
+>K : Symbol(K, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 9, 24))
+
+type RequiredData<T> =
+>RequiredData : Symbol(RequiredData, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 9, 104))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 10, 18))
+
+    & { [K in keyof T as undefined extends T[K] ? never : K]: DataProp<NonNullable<T[K]>> | Extract<T[K], null> }
+>K : Symbol(K, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 11, 9))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 10, 18))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 10, 18))
+>K : Symbol(K, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 11, 9))
+>K : Symbol(K, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 11, 9))
+>DataProp : Symbol(DataProp, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 7, 43))
+>NonNullable : Symbol(NonNullable, Decl(lib.es5.d.ts, --, --))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 10, 18))
+>K : Symbol(K, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 11, 9))
+>Extract : Symbol(Extract, Decl(lib.es5.d.ts, --, --))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 10, 18))
+>K : Symbol(K, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 11, 9))
+
+    & EntityData<T>;
+>EntityData : Symbol(EntityData, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 8, 57))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 10, 18))
+
+type IsSubset<T, U> = keyof U extends keyof T ? {} : { [K in keyof U as K extends keyof T ? never : K]: never };
+>IsSubset : Symbol(IsSubset, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 12, 20))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 14))
+>U : Symbol(U, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 16))
+>U : Symbol(U, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 16))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 14))
+>K : Symbol(K, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 56))
+>U : Symbol(U, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 16))
+>K : Symbol(K, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 56))
+>T : Symbol(T, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 14))
+>K : Symbol(K, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 56))
+
+declare function create<E extends object, D extends RequiredData<E> = RequiredData<E>>(
+>create : Symbol(create, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 112))
+>E : Symbol(E, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 15, 24))
+>D : Symbol(D, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 15, 41))
+>RequiredData : Symbol(RequiredData, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 9, 104))
+>E : Symbol(E, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 15, 24))
+>RequiredData : Symbol(RequiredData, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 9, 104))
+>E : Symbol(E, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 15, 24))
+
+    type: new () => E,
+>type : Symbol(type, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 15, 87))
+>E : Symbol(E, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 15, 24))
+
+    data: D & IsSubset<RequiredData<E>, D>,
+>data : Symbol(data, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 16, 22))
+>D : Symbol(D, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 15, 41))
+>IsSubset : Symbol(IsSubset, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 12, 20))
+>RequiredData : Symbol(RequiredData, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 9, 104))
+>E : Symbol(E, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 15, 24))
+>D : Symbol(D, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 15, 41))
+
+): E;
+>E : Symbol(E, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 15, 24))
+
+class Item0 {
+>Item0 : Symbol(Item0, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 18, 5))
+
+    id!: number;
+>id : Symbol(Item0.id, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 20, 13))
+
+    title0!: string;
+>title0 : Symbol(Item0.title0, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 21, 16))
+
+    owner!: Ref<User> | null;
+>owner : Symbol(Item0.owner, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 22, 20))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>User : Symbol(User, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 49, 1))
+}
+class Item1 {
+>Item1 : Symbol(Item1, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 24, 1))
+
+    id!: number;
+>id : Symbol(Item1.id, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 25, 13))
+
+    title1!: string;
+>title1 : Symbol(Item1.title1, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 26, 16))
+
+    owner!: Ref<User> | null;
+>owner : Symbol(Item1.owner, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 27, 20))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>User : Symbol(User, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 49, 1))
+}
+class Item2 {
+>Item2 : Symbol(Item2, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 29, 1))
+
+    id!: number;
+>id : Symbol(Item2.id, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 30, 13))
+
+    title2!: string;
+>title2 : Symbol(Item2.title2, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 31, 16))
+
+    owner!: Ref<User> | null;
+>owner : Symbol(Item2.owner, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 32, 20))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>User : Symbol(User, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 49, 1))
+}
+class Item3 {
+>Item3 : Symbol(Item3, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 34, 1))
+
+    id!: number;
+>id : Symbol(Item3.id, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 35, 13))
+
+    title3!: string;
+>title3 : Symbol(Item3.title3, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 36, 16))
+
+    owner!: Ref<User> | null;
+>owner : Symbol(Item3.owner, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 37, 20))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>User : Symbol(User, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 49, 1))
+}
+class Item4 {
+>Item4 : Symbol(Item4, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 39, 1))
+
+    id!: number;
+>id : Symbol(Item4.id, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 40, 13))
+
+    title4!: string;
+>title4 : Symbol(Item4.title4, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 41, 16))
+
+    owner!: Ref<User> | null;
+>owner : Symbol(Item4.owner, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 42, 20))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>User : Symbol(User, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 49, 1))
+}
+class Item5 {
+>Item5 : Symbol(Item5, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 44, 1))
+
+    id!: number;
+>id : Symbol(Item5.id, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 45, 13))
+
+    title5!: string;
+>title5 : Symbol(Item5.title5, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 46, 16))
+
+    owner!: Ref<User> | null;
+>owner : Symbol(Item5.owner, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 47, 20))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>User : Symbol(User, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 49, 1))
+}
+class User {
+>User : Symbol(User, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 49, 1))
+
+    id!: string;
+>id : Symbol(User.id, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 50, 12))
+
+    name!: string;
+>name : Symbol(User.name, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 51, 16))
+}
+class Bookmark {
+>Bookmark : Symbol(Bookmark, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 53, 1))
+
+    id!: number;
+>id : Symbol(Bookmark.id, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 54, 16))
+
+    target!: Ref<Item0> | Ref<Item1> | Ref<Item2> | Ref<Item3> | Ref<Item4> | Ref<Item5> | null;
+>target : Symbol(Bookmark.target, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 55, 16))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>Item0 : Symbol(Item0, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 18, 5))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>Item1 : Symbol(Item1, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 24, 1))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>Item2 : Symbol(Item2, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 29, 1))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>Item3 : Symbol(Item3, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 34, 1))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>Item4 : Symbol(Item4, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 39, 1))
+>Ref : Symbol(Ref, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 0, 0))
+>Item5 : Symbol(Item5, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 44, 1))
+}
+
+create(Bookmark, { id: 1, target: create(Item0, { id: 1, title0: "a", owner: null }) });
+>create : Symbol(create, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 112))
+>Bookmark : Symbol(Bookmark, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 53, 1))
+>id : Symbol(id, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 59, 18))
+>target : Symbol(target, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 59, 25))
+>create : Symbol(create, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 13, 112))
+>Item0 : Symbol(Item0, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 18, 5))
+>id : Symbol(id, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 59, 49))
+>title0 : Symbol(title0, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 59, 56))
+>owner : Symbol(owner, Decl(contextualReturnTypeInferenceConstraintFallback.ts, 59, 69))
+

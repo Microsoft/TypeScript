@@ -273,6 +273,7 @@ const (
 	InferenceFlagsAnyDefault             InferenceFlags = 1 << 1 // Infer anyType (in JS files) for no inferences (otherwise unknownType)
 	InferenceFlagsSkippedGenericFunction InferenceFlags = 1 << 2 // A generic function was skipped during inference
 	InferenceFlagsNoConstraintChecks     InferenceFlags = 1 << 3
+	InferenceFlagsReturnMapper           InferenceFlags = 1 << 4 // Inferences for a return mapper, which only instantiates contextual types
 )
 
 // InferenceContext
@@ -9707,7 +9708,7 @@ func (c *Checker) inferTypeArguments(node *ast.Node, signature *Signature, args 
 				// replaced with inferences produced from the outer return type or preceding outer arguments.
 				// This protects against circular inferences, i.e. avoiding situations where inferences reference
 				// type parameters for which the inferences are being made.
-				returnContext := c.newInferenceContext(signature.TypeParameters(), signature, context.flags, nil)
+				returnContext := c.newInferenceContext(signature.TypeParameters(), signature, context.flags|InferenceFlagsReturnMapper, nil)
 				var outerReturnMapper *TypeMapper
 				if outerContext != nil {
 					outerReturnMapper = c.createOuterReturnMapper(outerContext)
