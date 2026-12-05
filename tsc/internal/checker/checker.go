@@ -179,11 +179,10 @@ type CachedSignatureKey struct {
 }
 
 var (
-	SignatureKeyErased    = CacheHashKey(xxh3.HashString128("-"))
-	SignatureKeyCanonical = CacheHashKey(xxh3.HashString128("*"))
-	SignatureKeyBase      = CacheHashKey(xxh3.HashString128("#"))
-	SignatureKeyInner     = CacheHashKey(xxh3.HashString128("<"))
-	SignatureKeyOuter     = CacheHashKey(xxh3.HashString128(">"))
+	SignatureKeyErased = CacheHashKey(xxh3.HashString128("-"))
+	SignatureKeyBase   = CacheHashKey(xxh3.HashString128("#"))
+	SignatureKeyInner  = CacheHashKey(xxh3.HashString128("<"))
+	SignatureKeyOuter  = CacheHashKey(xxh3.HashString128(">"))
 )
 
 // StringMappingKey
@@ -17988,39 +17987,33 @@ func (b *keyBuilder) writeAlias(alias *TypeAlias) {
 	}
 }
 
-func (b *keyBuilder) writeGenericTypeReferences(source *Type, target *Type, ignoreConstraints bool) bool {
-	var constrained bool
+func (b *keyBuilder) writeGenericTypeReferences(source *Type, target *Type) {
 	typeParameters := make([]*Type, 0, 8)
-	var writeTypeReference func(*Type, int)
-	writeTypeReference = func(ref *Type, depth int) {
+	var writeTypeReference func(*Type)
+	writeTypeReference = func(ref *Type) {
 		b.writeType(ref.Target())
 		for _, t := range ref.AsTypeReference().resolvedTypeArguments {
 			if t.flags&TypeFlagsTypeParameter != 0 {
-				if ignoreConstraints || t.checker.getConstraintOfTypeParameter(t) == nil {
-					index := slices.Index(typeParameters, t)
-					if index < 0 {
-						index = len(typeParameters)
-						typeParameters = append(typeParameters, t)
-					}
-					b.writeByte('=')
-					b.writeInt(index)
-					continue
+				index := slices.Index(typeParameters, t)
+				if index < 0 {
+					index = len(typeParameters)
+					typeParameters = append(typeParameters, t)
 				}
-				constrained = true
-			} else if depth < 4 && isTypeReferenceWithGenericArguments(t) {
+				b.writeByte('=')
+				b.writeInt(index)
+			} else if !t.checker.couldContainTypeVariables(t) {
+				b.writeByte('-')
+				b.writeType(t)
+			} else {
 				b.writeByte('<')
-				writeTypeReference(t, depth+1)
+				writeTypeReference(t)
 				b.writeByte('>')
-				continue
 			}
-			b.writeByte('-')
-			b.writeType(t)
 		}
 	}
-	writeTypeReference(source, 0)
+	writeTypeReference(source)
 	b.writeByte(',')
-	writeTypeReference(target, 0)
-	return constrained
+	writeTypeReference(target)
 }
 
 func (b *keyBuilder) writeNodeId(id ast.NodeId) {
@@ -18154,11 +18147,11 @@ func getRelationKey(source *Type, target *Type, intersectionState IntersectionSt
 	if isIdentity && source.id > target.id {
 		source, target = target, source
 	}
-	var b keyBuilder
 	var constrained bool
-	if isTypeReferenceWithGenericArguments(source) && isTypeReferenceWithGenericArguments(target) {
+	var b keyBuilder
+	if isTypeReferenceWithGenericArguments(source, 4, ignoreConstraints, &constrained) && isTypeReferenceWithGenericArguments(target, 4, ignoreConstraints, &constrained) && !constrained {
 		b.writeByte('g')
-		constrained = b.writeGenericTypeReferences(source, target, ignoreConstraints)
+		b.writeGenericTypeReferences(source, target)
 	} else {
 		b.writeByte('s')
 		b.writeType(source)
@@ -18168,40 +18161,31 @@ func getRelationKey(source *Type, target *Type, intersectionState IntersectionSt
 	return b.hash(), constrained
 }
 
-func getNodeListKey(nodes []*ast.Node) CacheHashKey {
-	var b keyBuilder
-	b.writeInt(len(nodes))
-	for _, n := range nodes {
-		b.writeNode(n)
+// Return true if the given type is a non-deferred type reference for which every type argument is either
+// a type parameter, a type that doesn't contain type variables, or itself a non-deferred type reference
+// that satisfies these conditions. When ignoreConstraints is false, record in the constrained flag whether
+// any type argument has a constraint.
+func isTypeReferenceWithGenericArguments(t *Type, maxDepth int, ignoreConstraints bool, constrained *bool) bool {
+	if !isNonDeferredTypeReference(t) {
+		return false
 	}
-	return b.hash()
-}
-
-func isTypeReferenceWithGenericArguments(t *Type) bool {
-	return isNonDeferredTypeReference(t) && core.Some(t.checker.getTypeArguments(t), func(t *Type) bool {
-		return t.flags&TypeFlagsTypeParameter != 0 || isTypeReferenceWithGenericArguments(t)
-	})
+	for _, t := range t.checker.getTypeArguments(t) {
+		if t.flags&TypeFlagsTypeParameter != 0 {
+			if !ignoreConstraints && t.checker.getConstraintOfTypeParameter(t) != nil {
+				*constrained = true
+			}
+			continue
+		}
+		if !t.checker.couldContainTypeVariables(t) || (maxDepth > 0 && isTypeReferenceWithGenericArguments(t, maxDepth-1, ignoreConstraints, constrained)) {
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func isNonDeferredTypeReference(t *Type) bool {
 	return t.objectFlags&ObjectFlagsReference != 0 && t.AsTypeReference().node == nil
-}
-
-// Return true if type parameter originates in an unconstrained declaration in a type parameter list
-func isUnconstrainedTypeParameter(tp *Type) bool {
-	target := tp.Target()
-	if target == nil {
-		target = tp
-	}
-	if target.symbol == nil {
-		return false
-	}
-	for _, d := range target.symbol.Declarations() {
-		if ast.IsTypeParameterDeclaration(d) && (d.AsTypeParameterDeclaration().Constraint != nil || ast.IsMappedTypeNode(d.Parent) || ast.IsInferTypeNode(d.Parent)) {
-			return false
-		}
-	}
-	return true
 }
 
 func (c *Checker) isNullOrUndefined(node *ast.Node) bool {
@@ -20156,35 +20140,6 @@ func (c *Checker) getErasedSignature(signature *Signature) *Signature {
 	return erased
 }
 
-func (c *Checker) getCanonicalSignature(signature *Signature) *Signature {
-	if len(signature.TypeParameters()) == 0 {
-		return signature
-	}
-	key := CachedSignatureKey{sig: signature, key: SignatureKeyCanonical}
-	canonical := c.cachedSignatures[key]
-	if canonical == nil {
-		canonical = c.createCanonicalSignature(signature)
-		c.cachedSignatures[key] = canonical
-	}
-	return canonical
-}
-
-func (c *Checker) createCanonicalSignature(signature *Signature) *Signature {
-	// Create an instantiation of the signature where each unconstrained type parameter is replaced with
-	// its original. When a generic class or interface is instantiated, each generic method in the class or
-	// interface is instantiated with a fresh set of cloned type parameters (which we need to handle scenarios
-	// where different generations of the same type parameter are in scope). This leads to a lot of new type
-	// identities, and potentially a lot of work comparing those identities, so here we create an instantiation
-	// that uses the original type identities for all unconstrained type parameters.
-	typeArguments := core.Map(signature.TypeParameters(), func(tp *Type) *Type {
-		if tp.Target() != nil && c.getConstraintOfTypeParameter(tp.Target()) == nil {
-			return tp.Target()
-		}
-		return tp
-	})
-	return c.getSignatureInstantiation(signature, typeArguments, ast.IsInJSFile(signature.declaration), nil /*inferredTypeParameters*/)
-}
-
 func (c *Checker) getBaseSignature(signature *Signature) *Signature {
 	typeParameters := signature.TypeParameters()
 	if len(typeParameters) == 0 {
@@ -20237,7 +20192,9 @@ func (c *Checker) instantiateSignatureInContextOf(signature *Signature, contextu
 		// Type parameters from outer context referenced by source type are fixed by instantiation of the source type
 		c.inferTypes(context.inferences, source, target, InferencePriorityNone, false)
 	})
-	if inferenceContext == nil {
+	// Inferences from return types have lower priority than inferences from parameter types, so they can only
+	// affect type parameters for which the parameters provided no inferences.
+	if inferenceContext == nil && core.Some(context.inferences, func(info *InferenceInfo) bool { return info.priority >= InferencePriorityReturnType }) {
 		c.applyToReturnTypes(contextualSignature, signature, func(source *Type, target *Type) {
 			c.inferTypes(context.inferences, source, target, InferencePriorityReturnType, false)
 		})
@@ -21094,7 +21051,9 @@ func (c *Checker) checkAndAggregateYieldOperandTypes(fn *ast.Node, checkMode Che
 		if yieldExpr.Expression() != nil && c.isConstContext(yieldExpr.Expression()) {
 			yieldExprType = c.getRegularTypeOfLiteralType(yieldExprType)
 		}
-		yieldTypes = core.AppendIfUnique(yieldTypes, c.getYieldedTypeOfYieldExpression(yieldExpr, yieldExprType, c.anyType, isAsync))
+		if yieldedType := c.getYieldedTypeOfYieldExpression(yieldExpr, yieldExprType, c.anyType, isAsync); yieldedType != nil {
+			yieldTypes = core.AppendIfUnique(yieldTypes, yieldedType)
+		}
 		var nextType *Type
 		if yieldExpr.AsYieldExpression().AsteriskToken != nil {
 			iterationTypes := c.getIterationTypesOfIterable(yieldExprType, core.IfElse(isAsync, IterationUseAsyncYieldStar, IterationUseYieldStar), yieldExpr.Expression())
