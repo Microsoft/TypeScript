@@ -72,9 +72,9 @@ func makeUnitsFromTest(code string, fileName string, configuration harnessutil.T
 	}
 	configFS := tsoptionstest.NewVFSWithSymlinks(allFiles, symlinks, currentDirectory, tspath.CaseSensitive /*caseSensitivity*/)
 
-	// Content mappers are gated behind --runExternalCode, a command-line-only option. A test
-	// opts in with a top-level `// @runExternalCode: true` (or `true,false` to test both), which we
-	// surface to the config parse as an existing option so the gate passes and the mappers register.
+	// Content mappers only run with --runExternalCode, a command-line-only option. A test opts in
+	// with a top-level `// @runExternalCode: true` (or `true,false` to test both), which we surface to
+	// the config parse as an existing option so the compilation runs its mappers.
 	runExternalCode, ok := configuration["runexternalcode"]
 	if !ok {
 		runExternalCode = globalOptions["runexternalcode"]

@@ -268,10 +268,15 @@ func TestContentMapperInProject(t *testing.T) {
 		ls, err := session.GetLanguageService(context.Background(), "file:///home/project/main.ts")
 		assert.NilError(t, err)
 
-		// Without workspace trust, the content mapper gate drops the mappers, so .box is not a recognized
-		// extension and app.box never enters the program.
-		boxFile := ls.GetProgram().GetSourceFile("/home/project/app.box")
-		assert.Assert(t, boxFile == nil, "app.box should not be loaded without trust")
+		// Without workspace trust, app.box is still part of the project, but its mapper is not run.
+		program := ls.GetProgram()
+		boxFile := program.GetSourceFile("/home/project/app.box")
+		assert.Assert(t, boxFile != nil, "expected app.box to be loaded into the program")
+		assert.Equal(t, boxFile.Text(), "")
+		expectedCode := diagnostics.Content_mappers_require_the_runExternalCode_command_line_flag_to_be_enabled.Code()
+		assert.Assert(t, slices.ContainsFunc(program.GetProgramDiagnostics(), func(d *ast.Diagnostic) bool {
+			return d.Code() == expectedCode && d.File() != nil && d.File().FileName() == "/home/project/tsconfig.json"
+		}), "expected diagnostic %d in tsconfig.json", expectedCode)
 
 		// No content mapper extensions should be registered without trust.
 		session.WaitForBackgroundTasks()
