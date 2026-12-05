@@ -2040,6 +2040,13 @@ func (l *LanguageService) getCompletionEntriesFromSymbols(
 		sortedEntries = append(sortedEntries, &CompletionItem{CompletionItem: entry, Symbol: sym})
 	}
 
+	type newImportCompletionKey struct {
+		fix        lsproto.AutoImportFix
+		insertText string
+		kind       lsproto.CompletionItemKind
+		deprecated bool
+	}
+	var seenNewImports collections.Set[newImportCompletionKey]
 	for _, autoImport := range data.autoImports {
 		// !!! check for type-only in JS
 		// !!! deprecation
@@ -2092,6 +2099,19 @@ func (l *LanguageService) getCompletionEntriesFromSymbols(
 			} else if data.importStatementCompletion == nil && autoImport.Export.Flags&ast.SymbolFlagsValue == 0 {
 				continue
 			}
+		}
+
+		// A module augmentation and the file it augments can be indexed
+		// separately but resolve to the same new import. Keep distinct edits
+		// and presentation details, not duplicate suggestions.
+		if autoImport.Fix.Kind == lsproto.AutoImportFixKindAddNew &&
+			!seenNewImports.AddIfAbsent(newImportCompletionKey{
+				fix:        *autoImport.Fix.AutoImportFix,
+				insertText: insertText,
+				kind:       getCompletionsSymbolKind(autoImport.Export.ScriptElementKind),
+				deprecated: autoImport.Export.ScriptElementKindModifiers&lsutil.ScriptElementKindModifierDeprecated != 0,
+			}) {
+			continue
 		}
 
 		entry := l.createLSPCompletionItem(
