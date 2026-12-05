@@ -614,6 +614,7 @@ func (w *filesParser) getProcessedFiles(ctx context.Context, loader *fileLoader)
 		}
 	}
 
+	_, usesDefaultModuleResolver := loader.resolver.(*module.DefaultResolver)
 	return processedFiles{
 		finishedProcessing:                   true,
 		files:                                allFiles,
@@ -621,6 +622,7 @@ func (w *filesParser) getProcessedFiles(ctx context.Context, loader *fileLoader)
 		filesByPath:                          filesByPath,
 		projectReferenceFileMapper:           loader.projectReferences.projectReferenceFileMapper,
 		resolvedModules:                      resolvedModules,
+		usesDefaultModuleResolver:            usesDefaultModuleResolver,
 		typeResolutionsInFile:                typeResolutionsInFile,
 		sourceFileMetaDatas:                  sourceFileMetaDatas,
 		jsxRuntimeImportSpecifiers:           jsxRuntimeImportSpecifiers,
